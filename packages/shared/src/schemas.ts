@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PLATFORMS } from "./adapter";
-import { VIDEO_LIMITS } from "./limits";
+import { UPLOAD, VIDEO_LIMITS } from "./limits";
 
 /** Shared client + server validation. Never trust the client: the API re-runs these. */
 
@@ -11,12 +11,41 @@ export const videoMetaSchema = z.object({
 });
 export type VideoMeta = z.infer<typeof videoMetaSchema>;
 
-/** Request for a presigned PUT URL (browser uploads straight to R2). */
+/** Request for a simple presigned PUT URL (used by the publish spike; the app uses multipart below). */
 export const presignUploadSchema = z.object({
   workspaceId: z.string().min(1),
   fileName: z.string().min(1).max(200),
   mimeType: z.enum(VIDEO_LIMITS.mimeTypes),
   sizeBytes: z.number().int().positive().max(VIDEO_LIMITS.maxSizeBytes),
+});
+
+/**
+ * Resumable multipart upload to R2. Flow: create -> sign each part -> browser PUTs the part and
+ * keeps its ETag -> complete (or abort). The API re-checks workspace membership on every call.
+ */
+export const createMultipartSchema = presignUploadSchema;
+
+export const signPartSchema = z.object({
+  workspaceId: z.string().min(1),
+  videoId: z.string().min(1),
+  uploadId: z.string().min(1),
+  partNumber: z.number().int().min(1).max(UPLOAD.maxParts),
+});
+
+export const completeMultipartSchema = z.object({
+  workspaceId: z.string().min(1),
+  videoId: z.string().min(1),
+  uploadId: z.string().min(1),
+  parts: z
+    .array(z.object({ partNumber: z.number().int().min(1).max(UPLOAD.maxParts), etag: z.string().min(1) }))
+    .min(1)
+    .max(UPLOAD.maxParts),
+});
+
+export const abortMultipartSchema = z.object({
+  workspaceId: z.string().min(1),
+  videoId: z.string().min(1),
+  uploadId: z.string().min(1),
 });
 
 /**

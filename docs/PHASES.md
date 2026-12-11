@@ -28,7 +28,7 @@ Phase 0 and the publish spike come first because they are the riskiest path.
 - [ ] USD virtual card for hosting
 
 ### 1. Publish spike (prove the riskiest path)
-- [ ] Upload one video to R2 with a presigned URL
+- [ ] Upload one video to R2 with a simple presigned PUT URL (the spike only; the resumable multipart upload comes in step 4)
 - [ ] Enqueue a pg-boss job (direct connection string, not the pooler)
 - [ ] Worker publishes it to YouTube (private upload is fine)
 
@@ -44,7 +44,10 @@ Phase 0 and the publish spike come first because they are the riskiest path.
 - [ ] YouTube adapter (`PlatformAdapter`)
 
 ### 4. Upload and composer
-- [ ] Upload UI (progress, validation, thumbnail capture), video library
+- [ ] Resumable multipart upload to R2 (create, sign part, complete, abort endpoints; Uppy S3 plugin; 8 MB parts, 3 in parallel, per-part retry, resume after refresh)
+- [ ] Upload UI: starts on file select, progress bar, validation (200 MB, 60 s, MP4/MOV), thumbnail capture while uploading, keep screen awake, "keep this tab open" notice
+- [ ] Video library
+- [ ] Log upload speed and failure rate to Sentry; test on throttled and real mobile networks
 - [ ] Composer: shared caption/title, per-platform overrides, character counters, account selection, pre-publish warnings
 - [ ] Publishing engine: states, backoff retries, idempotency, readable errors, store post URL/ID
 
@@ -71,4 +74,6 @@ Phase 2: Instagram, scheduling, FFmpeg trim/crop, notifications, Paystack billin
 - Build against sandbox or private-upload mode and don't wait on approvals.
 - TikTok is new to us; keep the spike small and don't polish UI before the publish path works.
 - One person means no second reviewer: keep PRs small, self-review the diff, and let CI catch the rest.
+- Uploads: a creator's phone video can be over 100 MB, so the cap is 200 MB. Compression in the browser is a later feature.
+- No money yet: build in mock mode (`STORAGE_DRIVER=local`, `PLATFORM_DRIVER=mock`) and do the paid or approval-gated setup later. See `docs/NO_COST_MODE.md`.
 - Free-tier limits: the worker sleeps after about 15 minutes (cron pings it), Supabase free pauses on inactivity, Vercel Hobby is non-commercial.

@@ -17,7 +17,7 @@ Architecture must serve: one upload, many destinations with per-platform caption
 | 2 Core growth | Make it sellable                                      | Instagram, scheduling, FFmpeg trim/crop, notifications, Paystack billing, analytics dashboard |
 | 3 Expansion   | Widen reach                                           | More platform adapters, client reports, captions and text overlays                            |
 
-MVP video limits: MP4 or MOV, up to 60 seconds, up to 50 MB.
+MVP video limits: MP4 or MOV, up to 60 seconds, up to 200 MB. (Raised from 50 MB: a 60-second 1080p phone video is often 90 to 150 MB, so 50 MB would reject many creators' files. YouTube and TikTok accept far larger files, so the cap is ours, and R2 has no egress fees.)
 
 ## 3. Tech stack
 
@@ -44,7 +44,7 @@ Components: **web app** (UI + API: auth, workspaces, composer, library, dashboar
 
 Publish flow (most important path):
 
-1. User uploads a video. The browser gets a presigned URL and uploads straight to R2 (the server never handles file bytes).
+1. User picks a video and the upload starts immediately. The browser uploads straight to R2 in resumable parts (the server never handles file bytes) while the user writes the caption in the composer.
 2. User opens the composer, picks accounts, writes the shared caption, adds per-platform overrides.
 3. On publish, the API validates the request, creates a `posts` row plus one `post_targets` row per platform, and enqueues one job per target.
 4. The worker picks up each job, refreshes the token if needed, and calls the platform adapter's `publish()`.
@@ -90,7 +90,18 @@ Approvals take longest and can't be sped up, so they start in Phase 0 and run in
 
 ## 9. Upload and storage
 
-Presigned PUT URL from the API, browser uploads straight to R2 with a progress bar. Client-side validation first (type, size, duration), server-side again before accepting. Thumbnail captured in the browser in the MVP (no FFmpeg yet). Private bucket; playback and platform handoff use short-lived signed URLs (Instagram needs a public URL at publish time, Phase 2). Deleting a video or account removes the R2 objects too.
+Upload speed matters most for Nigerian mobile connections, and a slow connection should only ever cost the user one upload, because publishing runs from the worker's server connection.
+
+- **Direct to R2, in parts.** The API creates an S3 multipart upload and signs each part. The browser sends 8 MB parts, 3 in parallel, retries each failed part on its own with backoff, and resumes after a dropped connection or a refresh (upload state is saved in the browser). Uppy's S3 plugin can do the resume, retry and progress. Part size is 5 MiB or more, as R2 requires (except the last part). The API aborts abandoned uploads so they don't sit in the bucket.
+- **Upload starts on file select.** The user writes the caption and picks accounts while the video uploads. Publish unlocks when the upload completes.
+- **The user can leave after the upload.** The post shows as queued, and the worker publishes. Uploads can pause when a mobile browser is backgrounded, especially iOS, so keep the screen awake with the Wake Lock API and tell users to keep the tab open until it finishes.
+- **Validation.** Client-side first (type, size, duration), then server-side again before accepting. Limits: MP4 or MOV, up to 60 seconds, up to 200 MB (see section 2).
+- **Bucket.** Private. Use a European location hint, the closest region to Lagos (check Cloudflare's current list when creating the bucket). Playback and platform handoff use short-lived signed URLs (Instagram needs a public URL at publish time, Phase 2).
+- **Worker.** Stream from R2 to the platform in chunks. Never buffer a whole video in memory (free Render has about 512 MB of RAM).
+- **Thumbnail.** Captured in the browser in the MVP (no FFmpeg yet), generated while the upload runs.
+- **Measure it.** Log upload speed and failure rate to Sentry. Test with DevTools "Slow 3G" and "Fast 3G" throttling and with a real file on a real Nigerian mobile connection.
+- **Later.** In-browser compression (WebCodecs, or ffmpeg.wasm which is heavy on phones) to shrink big phone videos before upload.
+- Deleting a video or account removes the R2 objects too.
 
 ## 10. Publishing engine
 
@@ -139,6 +150,7 @@ Zero-cost setup: the worker is a free Render web service with a `/health` endpoi
 | Workspace data leaks                                                     | Serious trust problem                | Scoped queries everywhere plus automated isolation tests                           |
 | FFmpeg cost and load (Phase 2)                                           | Slow or expensive worker             | Resource limits, temp cleanup, scale the worker separately                         |
 | Naira card declines on hosting                                           | Cannot pay for infra                 | Get a USD virtual card early                                                       |
+| Slow or flaky mobile uploads | Abandoned uploads, frustrated creators | Resumable multipart upload, start on select, keep screen awake, measure speed and failures |
 | Free-tier limits (worker sleeps, Supabase pauses, Vercel non-commercial) | Delayed or lost jobs, forced upgrade | Cron keep-alive pings, jobs persisted in Postgres, cost triggers in section 13     |
 
 Both devs are now full-time, so the old 6 to 8 hrs/week assumption no longer applies. Keep scope tight, small PRs, no gold plating.
