@@ -1,0 +1,74 @@
+# Phases and plan (solo until MVP)
+
+Kola is building alone until the MVP. Femi's original lane (infra, auth, workspaces, YouTube) is folded in, so scope is trimmed without changing the schema. `workspaceId` stays on every tenant table, so nothing needs rewriting when the cut features come back.
+
+## Scope cuts for the solo MVP
+
+| Feature | MVP | Comes back |
+| --- | --- | --- |
+| Auth | Google sign-in only (Auth.js, JWT sessions) | Email/password with verification and reset after MVP |
+| Workspaces | One workspace auto-created at signup; all queries still go through `workspaceDb()` | Switcher, invites and the roles UI after MVP |
+| Post status | Simple list with retry | Richer status screen |
+| Stats | Basic per-post views/likes/comments | Analytics dashboard (Phase 2) |
+| Design | Small shadcn/ui set, mobile friendly, no polish pass | After MVP |
+| Billing, Instagram, scheduling, FFmpeg | Not in MVP | Phase 2 |
+
+## Build order
+
+Phase 0 and the publish spike come first because they are the riskiest path.
+
+### 0. Foundation
+- [x] Monorepo, CI, GitHub repo (Femi), renamed to Vywal
+- [x] Prisma schema v1, seed data, adapter interface, queue interface, Zod schemas (`packages/db`, `packages/shared`)
+- [ ] Shared Gmail for the project, with 2-step verification, recovery email and Bitwarden
+- [ ] Check the Vywal domain and social handles are free, then buy the domain (needed for Google and TikTok reviews)
+- [ ] Supabase project from the shared account; run `pnpm db:migrate` and commit the first migration
+- [ ] Cloudflare R2 bucket (private) + API token + CORS for browser uploads
+- [ ] Vercel (web), Render free web service (worker), cron-job.org pings (worker `/health` every 10 min, plus a cheap Supabase query)
+- [ ] USD virtual card for hosting
+
+### 1. Publish spike (prove the riskiest path)
+- [ ] Upload one video to R2 with a presigned URL
+- [ ] Enqueue a pg-boss job (direct connection string, not the pooler)
+- [ ] Worker publishes it to YouTube (private upload is fine)
+
+### 2. Auth and app shell
+- [ ] Auth.js with Google sign-in; user + auto-created workspace on first login
+- [ ] App shell: layout, nav, route guards, loading/empty/error states, shadcn/ui basics
+- [ ] Permission layer that resolves the current workspace on every request
+- [ ] Workspace-isolation tests (user in A cannot read or write B)
+
+### 3. YouTube
+- [ ] Google Cloud project, YouTube Data API v3, OAuth consent screen named **Vywal** (start the audit early; it takes longest)
+- [ ] YouTube OAuth connect: encrypted tokens, expiry/revoke detection, reconnect prompt, disconnect
+- [ ] YouTube adapter (`PlatformAdapter`)
+
+### 4. Upload and composer
+- [ ] Upload UI (progress, validation, thumbnail capture), video library
+- [ ] Composer: shared caption/title, per-platform overrides, character counters, account selection, pre-publish warnings
+- [ ] Publishing engine: states, backoff retries, idempotency, readable errors, store post URL/ID
+
+### 5. TikTok (sandbox)
+- [ ] Register the TikTok developer account and create the app named **Vywal**
+- [ ] TikTok OAuth and adapter; composer disclosure UI per `docs/TIKTOK.md`
+- [ ] Metrics job for both platforms
+
+### 6. Launch readiness
+- [ ] Privacy policy and terms on the live site, visible without opening a menu
+- [ ] Account and data deletion flow
+- [ ] Sentry, security review (token encryption, isolation tests, permissions)
+- [ ] Mobile responsive and accessibility pass
+- [ ] Record the TikTok sandbox demo video, then submit for review (and the YouTube audit)
+- [ ] End-to-end test: upload, publish to both, see stats
+
+## Later (Phase 2 and 3)
+
+Phase 2: Instagram, scheduling, FFmpeg trim/crop, notifications, Paystack billing, analytics dashboard, Meta app review, email/password auth, workspace switcher and invites. Phase 3: more adapters, client reports, captions and text overlays, reliability pass against the 95% publish success target. Details in `docs/TECH_DOC.md` section 2.
+
+## Things to watch
+
+- Approvals (YouTube audit, TikTok review) are the long pole and can't be sped up. Both need a live site on the real domain, so register the domain and put up the legal pages early.
+- Build against sandbox or private-upload mode and don't wait on approvals.
+- TikTok is new to us; keep the spike small and don't polish UI before the publish path works.
+- One person means no second reviewer: keep PRs small, self-review the diff, and let CI catch the rest.
+- Free-tier limits: the worker sleeps after about 15 minutes (cron pings it), Supabase free pauses on inactivity, Vercel Hobby is non-commercial.

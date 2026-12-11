@@ -1,0 +1,72 @@
+import { PrismaClient } from "@prisma/client";
+
+export * from "@prisma/client";
+
+const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
+
+/** Shared Prisma client. Reused across hot reloads in dev. */
+export const prisma: PrismaClient = globalForPrisma.prisma ?? new PrismaClient();
+if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+
+/** Models that carry workspaceId. Every query against these MUST be workspace-scoped. */
+export const TENANT_MODELS = new Set([
+  "SocialAccount",
+  "Video",
+  "Post",
+  "PostTarget",
+  "Metric",
+  "Subscription",
+  "Notification",
+]);
+
+const FILTERED_OPS = new Set([
+  "findMany",
+  "findFirst",
+  "findFirstOrThrow",
+  "findUnique",
+  "findUniqueOrThrow",
+  "count",
+  "aggregate",
+  "groupBy",
+  "update",
+  "updateMany",
+  "delete",
+  "deleteMany",
+]);
+
+/**
+ * A Prisma client locked to one workspace. Use this in API routes and the worker instead of the
+ * bare `prisma` client for any tenant model: it injects `workspaceId` into every where / create,
+ * so a bug in a route can't read or write another workspace's rows.
+ *
+ * This is a safety net, NOT a replacement for the permission layer (role checks) or the
+ * workspace-isolation tests. Raw SQL ($queryRaw) bypasses it.
+ */
+export function workspaceDb(workspaceId: string) {
+  return prisma.$extends({
+    name: "workspace-scope",
+    query: {
+      $allModels: {
+        async $allOperations({ model, operation, args, query }) {
+          if (!TENANT_MODELS.has(model)) return query(args);
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const a = args as any;
+          if (FILTERED_OPS.has(operation)) {
+            a.where = { ...(a.where ?? {}), workspaceId };
+          } else if (operation === "create") {
+            a.data = { ...a.data, workspaceId };
+          } else if (operation === "createMany") {
+            const rows = Array.isArray(a.data) ? a.data : [a.data];
+            a.data = rows.map((r: object) => ({ ...r, workspaceId }));
+          } else if (operation === "upsert") {
+            a.where = { ...(a.where ?? {}), workspaceId };
+            a.create = { ...a.create, workspaceId };
+          }
+          return query(a);
+        },
+      },
+    },
+  });
+}
+
+export type WorkspaceDb = ReturnType<typeof workspaceDb>;
