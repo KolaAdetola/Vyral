@@ -1,10 +1,18 @@
 import { createServer } from "node:http";
 import { decryptToken, encryptToken } from "@vywal/db";
 import { QUEUES, type PublishJobData } from "@vywal/shared";
-import { PgBossQueue, getStorage } from "@vywal/shared/server";
-import { YouTubeAdapter } from "./adapters/youtube";
+import { PgBossQueue, assertDriversAllowed, getStorage, mockModeInfo } from "@vywal/shared/server";
+import { createAdapters } from "./adapters";
 import { handlePublish, type Logger } from "./jobs/publish";
 import { prismaPublishStore } from "./jobs/publish-store";
+
+// A mock driver must never reach real users: refuse to start at all (docs/NO_COST_MODE.md).
+try {
+  assertDriversAllowed();
+} catch (e) {
+  console.error(`worker: ${(e as Error).message}`);
+  process.exit(1);
+}
 
 const server = createServer((request, response) => {
   if (request.method === "GET" && request.url === "/health") {
@@ -28,28 +36,20 @@ const log: Logger = {
   warn: (msg, fields) => console.warn(JSON.stringify({ level: "warn", msg, ...fields })),
 };
 
-function requireEnv(name: string): string {
-  const value = process.env[name];
-  if (!value) throw new Error(`${name} is not set`);
-  return value;
-}
-
 let queue: PgBossQueue | undefined;
 
 async function startJobs() {
+  const drivers = mockModeInfo();
+  if (drivers.active) log.warn("worker: MOCK MODE", { storage: drivers.storage, platforms: drivers.platforms });
   queue = new PgBossQueue();
-  const adapters = {
-    YOUTUBE: new YouTubeAdapter({
-      clientId: requireEnv("YOUTUBE_CLIENT_ID"),
-      clientSecret: requireEnv("YOUTUBE_CLIENT_SECRET"),
-    }),
-  };
+  const adapters = createAdapters();
+  const storage = getStorage();
   await queue.work<PublishJobData>(
     QUEUES.publish,
     handlePublish({
       storeFor: prismaPublishStore,
       adapters,
-      signVideoUrl: (key) => getStorage().signGet(key),
+      signVideoUrl: (key) => storage.signGet(key),
       encrypt: (plaintext) => encryptToken(plaintext),
       decrypt: (stored) => decryptToken(stored),
       log,
