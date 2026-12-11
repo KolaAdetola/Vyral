@@ -20,6 +20,23 @@ export const presignUploadSchema = z.object({
 });
 
 /**
+ * Publish spike (PHASES.md step 1). Removed once auth (step 2) and the composer (step 4) land:
+ * workspaceId will come from the session, not the request body.
+ */
+export const spikeUploadSchema = presignUploadSchema.extend({
+  durationSec: videoMetaSchema.shape.durationSec,
+});
+export type SpikeUploadInput = z.infer<typeof spikeUploadSchema>;
+
+export const spikePublishSchema = z.object({
+  workspaceId: z.string().min(1),
+  videoId: z.string().min(1),
+  socialAccountId: z.string().min(1),
+  title: z.string().trim().min(1, "Add a title").max(100),
+});
+export type SpikePublishInput = z.infer<typeof spikePublishSchema>;
+
+/**
  * TikTok publish options, built from TikTok's Content Sharing Guidelines:
  *  - privacyLevel has NO default: the user must pick it from the creator's allowed options;
  *  - comment/duet/stitch are off by default (the user opts in, or the creator disabled them);
