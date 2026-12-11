@@ -61,7 +61,12 @@ export const spikePublishSchema = z.object({
   workspaceId: z.string().min(1),
   videoId: z.string().min(1),
   socialAccountId: z.string().min(1),
+  /** The spike uploads the whole video as one multipart part. */
+  uploadId: z.string().min(1),
+  etag: z.string().min(1),
   title: z.string().trim().min(1, "Add a title").max(100),
+  /** Mock mode reads [fail:...] and [slow] tags from here. */
+  caption: z.string().max(5000).optional(),
 });
 export type SpikePublishInput = z.infer<typeof spikePublishSchema>;
 

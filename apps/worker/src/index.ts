@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { decryptToken, encryptToken } from "@vywal/db";
 import { QUEUES, type PublishJobData } from "@vywal/shared";
-import { PgBossQueue, presignGet } from "@vywal/shared/server";
+import { PgBossQueue, getStorage } from "@vywal/shared/server";
 import { YouTubeAdapter } from "./adapters/youtube";
 import { handlePublish, type Logger } from "./jobs/publish";
 import { prismaPublishStore } from "./jobs/publish-store";
@@ -49,7 +49,7 @@ async function startJobs() {
     handlePublish({
       storeFor: prismaPublishStore,
       adapters,
-      signVideoUrl: (key) => presignGet(key),
+      signVideoUrl: (key) => getStorage().signGet(key),
       encrypt: (plaintext) => encryptToken(plaintext),
       decrypt: (stored) => decryptToken(stored),
       log,

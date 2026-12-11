@@ -1,10 +1,11 @@
 /**
- * POST /api/spike/uploads: validate the file's metadata, create a Video row, and return a
- * presigned PUT URL so the browser uploads straight to R2. The server never sees the bytes.
+ * POST /api/spike/uploads: validate the file's metadata, create a Video row, start a multipart
+ * upload and sign its single part, so the browser uploads straight to storage. Works with R2 or
+ * the local mock driver (STORAGE_DRIVER).
  */
 import { workspaceDb } from "@vywal/db";
 import { spikeUploadSchema } from "@vywal/shared";
-import { presignPut, videoKey } from "@vywal/shared/server";
+import { getStorage, videoKey } from "@vywal/shared/server";
 import { badRequest, notFound, spikeActingUserId, spikeEnabled } from "@/lib/spike";
 
 export async function POST(request: Request) {
@@ -32,6 +33,10 @@ export async function POST(request: Request) {
   const key = videoKey(workspaceId, video.id, mimeType);
   await db.video.update({ where: { id: video.id }, data: { r2Key: key } });
 
-  const uploadUrl = await presignPut(key, mimeType, sizeBytes);
-  return Response.json({ videoId: video.id, uploadUrl });
+  // One part is enough for the spike (the last part of an upload may be any size).
+  // The resumable multi-part upload UI comes in PHASES.md step 4.
+  const storage = getStorage();
+  const { uploadId } = await storage.createMultipart(key, mimeType);
+  const partUrl = await storage.signPart(key, uploadId, 1);
+  return Response.json({ videoId: video.id, uploadId, partUrl });
 }

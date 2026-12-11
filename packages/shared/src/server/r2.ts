@@ -1,81 +1,122 @@
 /**
- * Cloudflare R2 (S3-compatible) helpers. Server-only: never import from client components.
- *
- * The bucket is private. The browser uploads straight to R2 with a short-lived presigned PUT, and
- * the worker reads with a short-lived presigned GET, so our servers never handle video bytes
- * (CLAUDE.md rule 6).
+ * Cloudflare R2 (S3-compatible) storage driver. Server-only.
+ * The bucket is private: the browser uploads parts with presigned URLs and reads use short-lived
+ * presigned GETs, so our servers never handle video bytes (CLAUDE.md rule 6).
  */
-import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  AbortMultipartUploadCommand,
+  CompleteMultipartUploadCommand,
+  CreateMultipartUploadCommand,
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  S3Client,
+  UploadPartCommand,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import type { VIDEO_LIMITS } from "../limits";
+import {
+  SIGNED_GET_TTL_SEC,
+  SIGNED_PART_TTL_SEC,
+  StorageError,
+  type ObjectStorage,
+} from "./object-storage";
 
-export const PRESIGN_PUT_TTL_SEC = 5 * 60;
-export const PRESIGN_GET_TTL_SEC = 15 * 60;
+export interface R2Config {
+  accountId: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  bucket: string;
+}
 
-type VideoMime = (typeof VIDEO_LIMITS.mimeTypes)[number];
+function httpStatus(e: unknown): number | undefined {
+  return (e as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+}
 
-let client: S3Client | undefined;
+export function createR2Storage(config: R2Config): ObjectStorage {
+  const client = new S3Client({
+    region: "auto",
+    endpoint: `https://${config.accountId}.r2.cloudflarestorage.com`,
+    credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
+  });
+  const Bucket = config.bucket;
+
+  return {
+    driver: "r2",
+
+    async createMultipart(key, mimeType) {
+      const res = await client.send(
+        new CreateMultipartUploadCommand({ Bucket, Key: key, ContentType: mimeType }),
+      );
+      if (!res.UploadId) throw new Error("R2 did not return an upload id");
+      return { uploadId: res.UploadId };
+    },
+
+    signPart(key, uploadId, partNumber) {
+      return getSignedUrl(
+        client,
+        new UploadPartCommand({ Bucket, Key: key, UploadId: uploadId, PartNumber: partNumber }),
+        { expiresIn: SIGNED_PART_TTL_SEC },
+      );
+    },
+
+    async completeMultipart(key, uploadId, parts) {
+      const sorted = [...parts].sort((a, b) => a.partNumber - b.partNumber);
+      await client.send(
+        new CompleteMultipartUploadCommand({
+          Bucket,
+          Key: key,
+          UploadId: uploadId,
+          MultipartUpload: { Parts: sorted.map((p) => ({ PartNumber: p.partNumber, ETag: p.etag })) },
+        }),
+      );
+    },
+
+    async abortMultipart(key, uploadId) {
+      await client.send(new AbortMultipartUploadCommand({ Bucket, Key: key, UploadId: uploadId }));
+    },
+
+    signGet(key, ttlSec = SIGNED_GET_TTL_SEC) {
+      return getSignedUrl(client, new GetObjectCommand({ Bucket, Key: key }), { expiresIn: ttlSec });
+    },
+
+    async getStream(key) {
+      try {
+        const res = await client.send(new GetObjectCommand({ Bucket, Key: key }));
+        if (!res.Body) throw new StorageError("NOT_FOUND", "Object not found");
+        return res.Body.transformToWebStream() as ReadableStream<Uint8Array>;
+      } catch (e) {
+        if (httpStatus(e) === 404) throw new StorageError("NOT_FOUND", "Object not found");
+        throw e;
+      }
+    },
+
+    async head(key) {
+      try {
+        const res = await client.send(new HeadObjectCommand({ Bucket, Key: key }));
+        return { sizeBytes: res.ContentLength ?? 0, contentType: res.ContentType };
+      } catch (e) {
+        if (httpStatus(e) === 404) return null;
+        throw e;
+      }
+    },
+
+    async delete(key) {
+      await client.send(new DeleteObjectCommand({ Bucket, Key: key }));
+    },
+  };
+}
 
 function requireEnv(name: string): string {
   const value = process.env[name];
-  if (!value) throw new Error(`${name} is not set`);
+  if (!value) throw new Error(`${name} is not set (needed for STORAGE_DRIVER=r2)`);
   return value;
 }
 
-function r2(): S3Client {
-  client ??= new S3Client({
-    region: "auto",
-    endpoint: `https://${requireEnv("R2_ACCOUNT_ID")}.r2.cloudflarestorage.com`,
-    credentials: {
-      accessKeyId: requireEnv("R2_ACCESS_KEY_ID"),
-      secretAccessKey: requireEnv("R2_SECRET_ACCESS_KEY"),
-    },
+export function createR2StorageFromEnv(): ObjectStorage {
+  return createR2Storage({
+    accountId: requireEnv("R2_ACCOUNT_ID"),
+    accessKeyId: requireEnv("R2_ACCESS_KEY_ID"),
+    secretAccessKey: requireEnv("R2_SECRET_ACCESS_KEY"),
+    bucket: requireEnv("R2_BUCKET"),
   });
-  return client;
-}
-
-function bucket(): string {
-  return requireEnv("R2_BUCKET");
-}
-
-/** Object key for a video. Prefixed by workspace so a key can't collide across tenants. */
-export function videoKey(workspaceId: string, videoId: string, mimeType: VideoMime): string {
-  const ext = mimeType === "video/quicktime" ? "mov" : "mp4";
-  return `ws/${workspaceId}/videos/${videoId}.${ext}`;
-}
-
-/**
- * Presigned PUT. Content-Type and Content-Length are part of the signature, so the browser can't
- * upload a different type or a bigger file than the one the server validated.
- */
-export async function presignPut(key: string, mimeType: VideoMime, sizeBytes: number) {
-  return getSignedUrl(
-    r2(),
-    new PutObjectCommand({
-      Bucket: bucket(),
-      Key: key,
-      ContentType: mimeType,
-      ContentLength: sizeBytes,
-    }),
-    { expiresIn: PRESIGN_PUT_TTL_SEC, signableHeaders: new Set(["content-type", "content-length"]) },
-  );
-}
-
-/** Short-lived GET URL for the worker (and, later, platforms that pull from a URL). */
-export async function presignGet(key: string, expiresIn = PRESIGN_GET_TTL_SEC) {
-  return getSignedUrl(r2(), new GetObjectCommand({ Bucket: bucket(), Key: key }), { expiresIn });
-}
-
-/** What actually landed in the bucket, so the server can re-validate after the upload. */
-export async function headObject(
-  key: string,
-): Promise<{ sizeBytes: number; contentType?: string } | null> {
-  try {
-    const res = await r2().send(new HeadObjectCommand({ Bucket: bucket(), Key: key }));
-    return { sizeBytes: res.ContentLength ?? 0, contentType: res.ContentType };
-  } catch (e) {
-    const status = (e as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
-    if (status === 404) return null;
-    throw e;
-  }
 }

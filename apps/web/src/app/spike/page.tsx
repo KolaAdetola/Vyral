@@ -33,13 +33,19 @@ function readDuration(file: File): Promise<number> {
   });
 }
 
-function putToR2(url: string, file: File, onProgress: (pct: number) => void): Promise<void> {
+/** PUT one multipart part (R2, or /api/dev-storage in mock mode) and return its ETag. */
+function putPart(url: string, file: File, onProgress: (pct: number) => void): Promise<string> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);
-    xhr.setRequestHeader("Content-Type", file.type);
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
-    xhr.onload = () => (xhr.status < 300 ? resolve() : reject(new Error(`Upload failed (HTTP ${xhr.status})`)));
+    xhr.onload = () => {
+      // R2's bucket CORS must expose ETag, or this header reads as null.
+      const etag = xhr.getResponseHeader("ETag");
+      if (xhr.status >= 300) reject(new Error(`Upload failed (HTTP ${xhr.status})`));
+      else if (!etag) reject(new Error("Upload finished but storage sent no ETag (check the bucket's CORS)"));
+      else resolve(etag);
+    };
     xhr.onerror = () => reject(new Error("Upload failed. Check your connection and try again."));
     xhr.send(file);
   });
@@ -60,6 +66,7 @@ export default function SpikePage() {
   const [workspaceId, setWorkspaceId] = useState("seed_ws_a");
   const [socialAccountId, setSocialAccountId] = useState("");
   const [title, setTitle] = useState("");
+  const [caption, setCaption] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [progress, setProgress] = useState(0);
@@ -91,18 +98,22 @@ export default function SpikePage() {
 
       setPhase("uploading");
       setProgress(0);
-      const { videoId, uploadUrl } = await postJson<{ videoId: string; uploadUrl: string }>(
-        "/api/spike/uploads",
-        { workspaceId, fileName: file.name, ...meta.data },
-      );
-      await putToR2(uploadUrl, file, setProgress);
+      const { videoId, uploadId, partUrl } = await postJson<{
+        videoId: string;
+        uploadId: string;
+        partUrl: string;
+      }>("/api/spike/uploads", { workspaceId, fileName: file.name, ...meta.data });
+      const etag = await putPart(partUrl, file, setProgress);
 
       setPhase("publishing");
       const result = await postJson<{ postTargetId: string }>("/api/spike/publish", {
         workspaceId,
         videoId,
         socialAccountId,
+        uploadId,
+        etag,
         title,
+        caption,
       });
       setPostTargetId(result.postTargetId);
       setPhase("queued");
@@ -119,8 +130,13 @@ export default function SpikePage() {
     <main className="mx-auto flex w-full max-w-lg flex-col gap-4 p-6">
       <h1 className="text-2xl font-semibold">Vywal publish spike</h1>
       <p className="text-sm text-zinc-500">
-        Uploads one video to R2 and publishes it to YouTube as a private video. MP4 or MOV, up to{" "}
-        {VIDEO_LIMITS.maxDurationSec}s and {maxMb} MB.
+        Uploads one video to storage and publishes it to YouTube as a private video. MP4 or MOV, up
+        to {VIDEO_LIMITS.maxDurationSec}s and {maxMb} MB.
+      </p>
+      <p className="text-sm text-zinc-500">
+        In mock mode, put a tag in the caption to try an error path: <code>[fail:auth]</code>,{" "}
+        <code>[fail:media]</code>, <code>[fail:rate]</code>, <code>[fail:down]</code> (add{" "}
+        <code>:N</code> to fail N times) or <code>[slow]</code>.
       </p>
 
       <label className="flex flex-col gap-1 text-sm">
@@ -128,12 +144,16 @@ export default function SpikePage() {
         <input className="rounded border px-3 py-2" value={workspaceId} onChange={(e) => setWorkspaceId(e.target.value)} />
       </label>
       <label className="flex flex-col gap-1 text-sm">
-        YouTube socialAccountId (printed by connect:youtube)
+        YouTube socialAccountId (printed by db:seed or connect:youtube)
         <input className="rounded border px-3 py-2" value={socialAccountId} onChange={(e) => setSocialAccountId(e.target.value)} />
       </label>
       <label className="flex flex-col gap-1 text-sm">
         Title
         <input className="rounded border px-3 py-2" maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} />
+      </label>
+      <label className="flex flex-col gap-1 text-sm">
+        Caption
+        <textarea className="rounded border px-3 py-2" maxLength={5000} value={caption} onChange={(e) => setCaption(e.target.value)} />
       </label>
       <label className="flex flex-col gap-1 text-sm">
         Video
