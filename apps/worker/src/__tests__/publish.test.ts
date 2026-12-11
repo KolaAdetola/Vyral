@@ -1,0 +1,181 @@
+import { describe, expect, it, vi } from "vitest";
+import { PlatformError, type PlatformAdapter } from "@vywal/shared";
+import { MAX_PUBLISH_ATTEMPTS, handlePublish, type PublishDeps } from "../jobs/publish";
+import type { PublishStore, PublishTargetRecord } from "../jobs/publish-store";
+
+const ACCESS = "ya29.ACCESS-SECRET";
+const REFRESH = "1//REFRESH-SECRET";
+const NEW_ACCESS = "ya29.NEW-ACCESS-SECRET";
+const NOW = new Date("2026-12-11T12:00:00Z");
+
+function record(overrides: Partial<PublishTargetRecord> = {}): PublishTargetRecord {
+  return {
+    id: "target_a",
+    status: "QUEUED",
+    attempts: 0,
+    idempotencyKey: "idem_a",
+    externalPostId: null,
+    title: "Title",
+    caption: "Caption",
+    platformOptions: { privacyStatus: "private" },
+    video: { r2Key: "ws/A/videos/v.mp4", mimeType: "video/mp4", sizeBytes: 1000, durationSec: 10 },
+    account: {
+      id: "acct_a",
+      platform: "YOUTUBE",
+      status: "ACTIVE",
+      externalAccountId: "UC1",
+      encryptedAccessToken: `enc(${ACCESS})`,
+      encryptedRefreshToken: `enc(${REFRESH})`,
+      tokenExpiresAt: new Date(NOW.getTime() + 3600_000),
+    },
+    ...overrides,
+  };
+}
+
+/** In-memory store holding targets per workspace, mimicking workspaceDb scoping. */
+function fakeStores(targets: Record<string, PublishTargetRecord[]>) {
+  const stores: Record<string, PublishStore & Record<string, ReturnType<typeof vi.fn>>> = {};
+  const storeFor = (workspaceId: string) => {
+    stores[workspaceId] ??= {
+      loadTarget: vi.fn(async (id: string) => targets[workspaceId]?.find((t) => t.id === id) ?? null),
+      markPosting: vi.fn(async () => {}),
+      markPublished: vi.fn(async () => {}),
+      markError: vi.fn(async () => {}),
+      saveTokens: vi.fn(async () => {}),
+      markAccountExpired: vi.fn(async () => {}),
+    };
+    return stores[workspaceId]!;
+  };
+  return { storeFor, stores };
+}
+
+function fakeAdapter(publish: PlatformAdapter["publish"]) {
+  return {
+    platform: "YOUTUBE" as const,
+    publish: vi.fn(publish),
+    refreshToken: vi.fn(async () => ({ accessToken: NEW_ACCESS, expiresAt: "2026-12-11T13:00:00Z" })),
+    fetchMetrics: vi.fn(),
+    validate: vi.fn(() => []),
+  };
+}
+
+function setup(targets: Record<string, PublishTargetRecord[]>, adapter = fakeAdapter(async () => ({ externalPostId: "vid1", externalPostUrl: "https://youtu.be/vid1" }))) {
+  const { storeFor, stores } = fakeStores(targets);
+  const logs: unknown[] = [];
+  const deps: PublishDeps = {
+    storeFor,
+    adapters: { YOUTUBE: adapter },
+    signVideoUrl: vi.fn(async (key: string) => `https://r2.example/${key}?sig`),
+    encrypt: (p) => `enc(${p})`,
+    decrypt: (s) => s.replace(/^enc\((.*)\)$/, "$1"),
+    log: {
+      info: (msg, f) => logs.push({ msg, ...f }),
+      warn: (msg, f) => logs.push({ msg, ...f }),
+    },
+    now: () => NOW,
+  };
+  return { run: handlePublish(deps), stores, adapter, logs };
+}
+
+const job = (workspaceId: string, postTargetId = "target_a") => ({ id: "job1", data: { workspaceId, postTargetId } });
+
+describe("handlePublish", () => {
+  it("publishes and stores the external id", async () => {
+    const { run, stores, adapter } = setup({ A: [record()] });
+    await run(job("A"));
+    expect(stores.A!.markPosting).toHaveBeenCalledWith("target_a");
+    expect(stores.A!.markPublished).toHaveBeenCalledWith("target_a", "vid1", "https://youtu.be/vid1");
+    expect(adapter.publish.mock.calls[0]![0].account.accessToken).toBe(ACCESS);
+  });
+
+  it("a job naming workspace B cannot load or touch workspace A's target", async () => {
+    const { run, stores, adapter } = setup({ A: [record()] });
+    await run(job("B"));
+    expect(stores.B!.loadTarget).toHaveBeenCalledWith("target_a");
+    expect(stores.B!.markPosting).not.toHaveBeenCalled();
+    expect(stores.A).toBeUndefined();
+    expect(adapter.publish).not.toHaveBeenCalled();
+  });
+
+  it("skips a target that is already published (no double post)", async () => {
+    const { run, stores, adapter } = setup({ A: [record({ status: "PUBLISHED", externalPostId: "vid0" })] });
+    await run(job("A"));
+    expect(adapter.publish).not.toHaveBeenCalled();
+    expect(stores.A!.markPosting).not.toHaveBeenCalled();
+  });
+
+  it("requeues and rethrows a retryable error", async () => {
+    const adapter = fakeAdapter(async () => {
+      throw new PlatformError("RATE_LIMITED", "slow down");
+    });
+    const { run, stores } = setup({ A: [record()] }, adapter);
+    await expect(run(job("A"))).rejects.toThrow(/RATE_LIMITED/);
+    expect(stores.A!.markError).toHaveBeenCalledWith("target_a", "QUEUED", "RATE_LIMITED", "slow down");
+  });
+
+  it("fails without rethrowing when retries are used up", async () => {
+    const adapter = fakeAdapter(async () => {
+      throw new PlatformError("PLATFORM_DOWN", "down");
+    });
+    const { run, stores } = setup({ A: [record({ attempts: MAX_PUBLISH_ATTEMPTS - 1 })] }, adapter);
+    await expect(run(job("A"))).resolves.toBeUndefined();
+    expect(stores.A!.markError).toHaveBeenCalledWith("target_a", "FAILED", "PLATFORM_DOWN", "down");
+  });
+
+  it("fails fast on invalid media", async () => {
+    const adapter = fakeAdapter(async () => {
+      throw new PlatformError("INVALID_MEDIA", "bad file");
+    });
+    const { run, stores } = setup({ A: [record()] }, adapter);
+    await expect(run(job("A"))).resolves.toBeUndefined();
+    expect(stores.A!.markError).toHaveBeenCalledWith("target_a", "FAILED", "INVALID_MEDIA", "bad file");
+    expect(adapter.publish).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes an expiring token first and stores it encrypted", async () => {
+    const expiring = record();
+    expiring.account.tokenExpiresAt = new Date(NOW.getTime() + 10_000);
+    const { run, stores, adapter } = setup({ A: [expiring] });
+    await run(job("A"));
+    expect(adapter.refreshToken).toHaveBeenCalledTimes(1);
+    expect(stores.A!.saveTokens).toHaveBeenCalledWith("acct_a", {
+      encryptedAccessToken: `enc(${NEW_ACCESS})`,
+      encryptedRefreshToken: undefined,
+      tokenExpiresAt: new Date("2026-12-11T13:00:00Z"),
+    });
+    expect(adapter.publish.mock.calls[0]![0].account.accessToken).toBe(NEW_ACCESS);
+  });
+
+  it("on AUTH_EXPIRED refreshes once and retries once", async () => {
+    let calls = 0;
+    const adapter = fakeAdapter(async () => {
+      if (calls++ === 0) throw new PlatformError("AUTH_EXPIRED", "expired");
+      return { externalPostId: "vid2" };
+    });
+    const { run, stores } = setup({ A: [record()] }, adapter);
+    await run(job("A"));
+    expect(adapter.refreshToken).toHaveBeenCalledTimes(1);
+    expect(stores.A!.markPublished).toHaveBeenCalledWith("target_a", "vid2", undefined);
+  });
+
+  it("marks the account expired when the refresh is rejected", async () => {
+    const adapter = fakeAdapter(async () => {
+      throw new PlatformError("AUTH_EXPIRED", "expired");
+    });
+    adapter.refreshToken.mockRejectedValue(new PlatformError("AUTH_EXPIRED", "revoked"));
+    const { run, stores } = setup({ A: [record()] }, adapter);
+    await run(job("A"));
+    expect(stores.A!.markAccountExpired).toHaveBeenCalledWith("acct_a");
+    expect(stores.A!.markError).toHaveBeenCalledWith("target_a", "FAILED", "AUTH_EXPIRED", "revoked");
+  });
+
+  it("never logs a token", async () => {
+    const adapter = fakeAdapter(async () => {
+      throw new PlatformError("RATE_LIMITED", "slow down");
+    });
+    const { run, logs } = setup({ A: [record()] }, adapter);
+    await run(job("A")).catch(() => {});
+    const out = JSON.stringify(logs);
+    for (const secret of [ACCESS, REFRESH, NEW_ACCESS]) expect(out).not.toContain(secret);
+  });
+});

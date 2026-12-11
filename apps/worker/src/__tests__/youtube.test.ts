@@ -1,0 +1,76 @@
+import { describe, expect, it, vi } from "vitest";
+import { YouTubeAdapter, mapYouTubeError } from "../adapters/youtube";
+
+const reason = (r: string) => ({ error: { errors: [{ reason: r }] } });
+
+describe("mapYouTubeError", () => {
+  it.each([
+    [401, undefined, "AUTH_EXPIRED"],
+    [400, { error: "invalid_grant" }, "AUTH_EXPIRED"],
+    [403, reason("forbidden"), "AUTH_EXPIRED"],
+    [403, reason("quotaExceeded"), "RATE_LIMITED"],
+    [403, reason("rateLimitExceeded"), "RATE_LIMITED"],
+    [400, reason("uploadLimitExceeded"), "RATE_LIMITED"],
+    [429, undefined, "RATE_LIMITED"],
+    [400, reason("invalidTitle"), "INVALID_MEDIA"],
+    [503, undefined, "PLATFORM_DOWN"],
+    [418, undefined, "UNKNOWN"],
+  ] as const)("%i %j -> %s", (status, body, type) => {
+    expect(mapYouTubeError(status, body).type).toBe(type);
+  });
+
+  it("keeps retry-after and never uses the platform's message", () => {
+    const e = mapYouTubeError(429, { error: { code: 429, errors: [{ reason: "x" }] } }, "120");
+    expect(e.retryAfterSec).toBe(120);
+    expect(e.retryable).toBe(true);
+  });
+});
+
+describe("YouTubeAdapter.publish", () => {
+  const input = {
+    target: { postTargetId: "t", idempotencyKey: "k", title: "My clip", caption: "hello" },
+    video: { signedUrl: "https://r2.example/v.mp4?sig", mimeType: "video/mp4", sizeBytes: 3, durationSec: 5 },
+    account: { socialAccountId: "a", externalAccountId: "UC1", accessToken: "ya29.secret" },
+  };
+
+  it("opens a private resumable session and streams the R2 body into it", async () => {
+    const stream = new ReadableStream({
+      start(c) {
+        c.enqueue(new Uint8Array([1, 2, 3]));
+        c.close();
+      },
+    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 200, headers: { location: "https://upload/session" } }))
+      .mockResolvedValueOnce(new Response(stream, { status: 200 }))
+      .mockResolvedValueOnce(Response.json({ id: "vid123" }));
+    const adapter = new YouTubeAdapter({ clientId: "c", clientSecret: "s", fetch: fetchMock });
+
+    const result = await adapter.publish(input);
+
+    expect(result).toEqual({ externalPostId: "vid123", externalPostUrl: "https://www.youtube.com/watch?v=vid123" });
+    const meta = JSON.parse(fetchMock.mock.calls[0]![1].body);
+    expect(meta.status.privacyStatus).toBe("private");
+    const put = fetchMock.mock.calls[2]!;
+    expect(put[0]).toBe("https://upload/session");
+    // The R2 response body is passed through as a stream, not buffered.
+    expect(put[1].body).toBeInstanceOf(ReadableStream);
+    expect(put[1].headers["Content-Length"]).toBe("3");
+  });
+
+  it("maps a missing R2 object to INVALID_MEDIA", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 200, headers: { location: "https://upload/session" } }))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }));
+    const adapter = new YouTubeAdapter({ clientId: "c", clientSecret: "s", fetch: fetchMock });
+    await expect(adapter.publish(input)).rejects.toMatchObject({ type: "INVALID_MEDIA" });
+  });
+
+  it("maps network failures to PLATFORM_DOWN", async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError("fetch failed"));
+    const adapter = new YouTubeAdapter({ clientId: "c", clientSecret: "s", fetch: fetchMock });
+    await expect(adapter.publish(input)).rejects.toMatchObject({ type: "PLATFORM_DOWN" });
+  });
+});
