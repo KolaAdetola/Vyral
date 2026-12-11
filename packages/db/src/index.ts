@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 
 export * from "@prisma/client";
+export { encryptToken, decryptToken } from "./crypto";
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
