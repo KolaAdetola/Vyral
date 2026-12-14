@@ -1,0 +1,70 @@
+{
+  "v": 1,
+  "mode": "omelette",
+  "root": "project/",
+  "title": "Design system and composer prototype",
+  "entry": "Vyral Landing Board.dc.html",
+  "pages": [
+    {
+      "path": "VyralApp.dc.html",
+      "title": "VyralApp",
+      "kind": "component"
+    },
+    {
+      "path": "Vyral Landing Board.dc.html",
+      "title": "Vyral Landing Board",
+      "kind": "page"
+    },
+    {
+      "path": "VyralLegal.dc.html",
+      "title": "VyralLegal",
+      "kind": "component"
+    },
+    {
+      "path": "VyralLanding.dc.html",
+      "title": "VyralLanding",
+      "kind": "component"
+    },
+    {
+      "path": "Vyral.dc.html",
+      "title": "Vyral",
+      "kind": "page"
+    },
+    {
+      "path": "Vyral Composer Desktop.dc.html",
+      "title": "Vyral Composer Desktop",
+      "kind": "page"
+    },
+    {
+      "path": "Vyral Composer Mobile.dc.html",
+      "title": "Vyral Composer Mobile",
+      "kind": "page"
+    },
+    {
+      "path": "Vyral Composer.dc.html",
+      "title": "Vyral Composer",
+      "kind": "page"
+    }
+  ],
+  "migratorVersion": "artifact-migrator (claude-design-backend ed667f7ac9c1)",
+  "createdAt": "2026-11-09T20:15:50.619Z",
+  "source": {
+    "v": 1,
+    "app": "claude-design",
+    "url": "https://claude.ai/design/p/3db829b4-50f1-41f5-a3c4-f7232d3f11c5",
+    "projectId": "3db829b4-50f1-41f5-a3c4-f7232d3f11c5",
+    "exportedAt": "2026-11-09T20:15:50.619Z"
+  },
+  "report": {
+    "itemsVersion": 2,
+    "pages": {
+      "total": 5,
+      "ok": 5,
+      "partial": 0,
+      "notMigrated": 0
+    },
+    "items": [],
+    "truncated": 0,
+    "truncatedLeftOut": 0
+  }
+}

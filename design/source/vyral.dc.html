@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="design_doc_mode" content="canvas">
+<link rel="stylesheet" href="styles.css">
+<script src="vy-icon.js"></script>
+<style>
+body{margin:0}
+a{color:var(--color-accent-700)} a:hover{color:var(--color-accent)}
+[data-theme]{--vy-muted:#5d5d60;--vy-ok:#2c6e50;--vy-ok-bg:#dff0e7;--vy-warn:#7d5300;--vy-warn-bg:#f8ecd2;--vy-err:#ad2a20;--vy-err-bg:#f9e2df;--vy-field:#1d2d3d;--vy-paper:#f2f2f3}
+[data-theme=dark]{--color-bg:#131517;--color-surface:#1c1f22;--color-text:#e7e9eb;--color-accent:#82a8cd;--color-divider:color-mix(in srgb,#e7e9eb 17%,transparent);--color-accent-100:#1d2d3d;--color-accent-200:#2c455d;--color-accent-300:#416180;--color-accent-400:#597ea3;--color-accent-500:#749dc4;--color-accent-600:#94bce3;--color-accent-700:#b5d9fd;--color-accent-800:#d6ebff;--color-accent-900:#eef6ff;--color-neutral-100:#2b2b2d;--color-neutral-800:#e7e7ea;--shadow-lg:0 12px 32px rgb(0 0 0/.55);--vy-muted:#a7aaad;--vy-ok:#86d3ad;--vy-ok-bg:#163126;--vy-warn:#ecc46a;--vy-warn-bg:#352a11;--vy-err:#f39a91;--vy-err-bg:#3a1b18;--vy-field:#0c141c}
+[data-theme] .btn{min-height:44px;font-size:15px}
+[data-theme] .input{min-height:44px;font-size:15px}
+@keyframes vy-spin{to{transform:rotate(360deg)}}
+@keyframes vy-pulse{0%,100%{opacity:1}50%{opacity:.4}}
+</style>
+</helmet>
+<div data-theme="{{ theme }}" style="background:var(--color-bg);color:var(--color-text);font-family:var(--font-body);min-height:100vh;padding:64px;display:flex;flex-direction:column;gap:96px;width:max-content;min-width:100%;box-sizing:border-box">
+
+<section id="intro" style="max-width:900px;display:flex;flex-direction:column;gap:12px">
+  <div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700)">Vyral · Pass 1 of 2 · Nov 2026</div>
+  <h1 style="font-size:72px;margin:0;line-height:.95">Upload once.<br>Post everywhere.</h1>
+  <p style="margin:0;font-size:18px;max-width:680px;color:var(--vy-muted)">This pass covers the design system, the post composer in every state, and a clickable prototype of the three key flows on mobile (375) and desktop (1280). The remaining screens arrive in pass 2.</p>
+  <div style="display:flex;gap:20px;font-size:15px;flex-wrap:wrap"><a href="#ds">01 Design system</a><a href="#proto">02 Prototype</a><a href="#composer-m">03 Composer · mobile</a><a href="#composer-d">04 Composer · desktop</a><a href="#notes">05 Developer notes</a></div>
+</section>
+
+<section id="ds" style="width:1280px;display:flex;flex-direction:column;gap:40px">
+  <div><div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700)">01</div><h2 style="margin:0;font-size:48px">Design system</h2><p style="margin:0;max-width:720px;color:var(--vy-muted)">Built on Industry: steel accent, square hairline objects with registration marks, Barlow Condensed over Barlow, Lucide icons at 1.5 stroke. Vyral adds 44px touch targets, status colors, platform badges and a dark theme.</p></div>
+
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:24px">
+    <div style="display:flex;flex-direction:column;gap:10px"><h4 style="margin:0">Base</h4>
+      <div style="display:flex;gap:10px;align-items:center"><span style="width:44px;height:44px;background:var(--color-bg);border:1px solid var(--color-divider)"></span><span style="font-size:13px">Ground<br><span style="color:var(--vy-muted)">--color-bg</span></span></div>
+      <div style="display:flex;gap:10px;align-items:center"><span style="width:44px;height:44px;background:var(--color-surface);border:1px solid var(--color-divider)"></span><span style="font-size:13px">Surface<br><span style="color:var(--vy-muted)">--color-surface</span></span></div>
+      <div style="display:flex;gap:10px;align-items:center"><span style="width:44px;height:44px;background:var(--color-text)"></span><span style="font-size:13px">Ink<br><span style="color:var(--vy-muted)">--color-text</span></span></div>
+      <div style="display:flex;gap:10px;align-items:center"><span style="width:44px;height:44px;background:var(--vy-muted)"></span><span style="font-size:13px">Muted text<br><span style="color:var(--vy-muted)">--vy-muted · 4.9:1</span></span></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px"><h4 style="margin:0">Accent (one voice)</h4>
+      <div style="display:flex;gap:10px;align-items:center"><span style="width:44px;height:44px;background:var(--color-accent)"></span><span style="font-size:13px">Steel<br><span style="color:var(--vy-muted)">Primary button, focus, selection</span></span></div>
+      <div style="display:flex;gap:10px;align-items:center"><span style="width:44px;height:44px;background:var(--color-accent-700)"></span><span style="font-size:13px">Steel 700<br><span style="color:var(--vy-muted)">Accent text, kickers, links</span></span></div>
+      <div style="display:flex;gap:10px;align-items:center"><span style="width:44px;height:44px;background:var(--color-accent-100);border:1px solid var(--color-divider)"></span><span style="font-size:13px">Steel 100<br><span style="color:var(--vy-muted)">Tinted tags, posting state</span></span></div>
+      <div style="display:flex;gap:10px;align-items:center"><span style="width:44px;height:44px;background:var(--vy-field)"></span><span style="font-size:13px">Steel field<br><span style="color:var(--vy-muted)">Auth brand panel only</span></span></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px"><h4 style="margin:0">Status (functional only)</h4>
+      <div style="display:flex;gap:10px;align-items:center"><span style="width:44px;height:44px;background:var(--vy-ok-bg);color:var(--vy-ok);display:inline-flex;align-items:center;justify-content:center"><vy-icon name="circle-check" size="20"></vy-icon></span><span style="font-size:13px">Success<br><span style="color:var(--vy-muted)">Published, connected</span></span></div>
+      <div style="display:flex;gap:10px;align-items:center"><span style="width:44px;height:44px;background:var(--vy-warn-bg);color:var(--vy-warn);display:inline-flex;align-items:center;justify-content:center"><vy-icon name="clock" size="20"></vy-icon></span><span style="font-size:13px">Warning<br><span style="color:var(--vy-muted)">Expiring, near a limit</span></span></div>
+      <div style="display:flex;gap:10px;align-items:center"><span style="width:44px;height:44px;background:var(--vy-err-bg);color:var(--vy-err);display:inline-flex;align-items:center;justify-content:center"><vy-icon name="circle-alert" size="20"></vy-icon></span><span style="font-size:13px">Error<br><span style="color:var(--vy-muted)">Failed, over a limit, disconnected</span></span></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px"><h4 style="margin:0">Platform badges</h4>
+      <div style="display:flex;gap:10px;align-items:center"><span style="width:20px;height:20px;background:#FF0033;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:8px">▶︎</span><span style="font-size:14px">YouTube</span></div>
+      <div style="display:flex;gap:10px;align-items:center"><span style="width:20px;height:20px;background:#000;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px;box-shadow:inset 0 0 0 1px rgb(255 255 255/.25)">♪</span><span style="font-size:14px">TikTok</span></div>
+      <div style="display:flex;gap:10px;align-items:center"><span style="width:20px;height:20px;background:#C13584;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;opacity:.5">◎</span><span style="font-size:14px;color:var(--vy-muted)">Instagram · soon</span></div>
+      <p style="margin:0;font-size:13px;color:var(--vy-muted)">Square 20px (16 in counters, 28–40 in pickers). Always paired with the platform name or handle, never color alone.</p>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:2fr 1fr;gap:40px">
+    <div style="display:flex;flex-direction:column;gap:6px"><h4 style="margin:0 0 6px">Type</h4>
+      <div style="display:flex;align-items:baseline;gap:16px"><span style="width:110px;font-size:12px;color:var(--vy-muted)">H1 42/1.1</span><span style="font:600 42px/1.1 var(--font-heading)">Publish to 2 accounts</span></div>
+      <div style="display:flex;align-items:baseline;gap:16px"><span style="width:110px;font-size:12px;color:var(--vy-muted)">H1 mobile 32</span><span style="font:600 32px/1.1 var(--font-heading)">Connected accounts</span></div>
+      <div style="display:flex;align-items:baseline;gap:16px"><span style="width:110px;font-size:12px;color:var(--vy-muted)">H3 25</span><span style="font:600 25px/1.1 var(--font-heading)">Summary</span></div>
+      <div style="display:flex;align-items:baseline;gap:16px"><span style="width:110px;font-size:12px;color:var(--vy-muted)">Metric 30</span><span style="font:600 30px/1.1 var(--font-heading);font-variant-numeric:tabular-nums">48.2K</span></div>
+      <div style="display:flex;align-items:baseline;gap:16px"><span style="width:110px;font-size:12px;color:var(--vy-muted)">Body 15/1.5</span><span style="font-size:15px">Your video and caption are saved.</span></div>
+      <div style="display:flex;align-items:baseline;gap:16px"><span style="width:110px;font-size:12px;color:var(--vy-muted)">Small 13</span><span style="font-size:13px;color:var(--vy-muted)">Last updated 4 min ago</span></div>
+      <div style="display:flex;align-items:baseline;gap:16px"><span style="width:110px;font-size:12px;color:var(--vy-muted)">Kicker 11 caps</span><span style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--color-accent-700)">2 · Post to</span></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px"><h4 style="margin:0 0 6px">Spacing &amp; shape</h4>
+      <div style="display:flex;align-items:center;gap:10px;font-size:12px"><span style="width:40px;color:var(--vy-muted)">4</span><span style="height:10px;width:4px;background:var(--color-accent)"></span></div>
+      <div style="display:flex;align-items:center;gap:10px;font-size:12px"><span style="width:40px;color:var(--vy-muted)">8</span><span style="height:10px;width:8px;background:var(--color-accent)"></span></div>
+      <div style="display:flex;align-items:center;gap:10px;font-size:12px"><span style="width:40px;color:var(--vy-muted)">12</span><span style="height:10px;width:12px;background:var(--color-accent)"></span></div>
+      <div style="display:flex;align-items:center;gap:10px;font-size:12px"><span style="width:40px;color:var(--vy-muted)">16</span><span style="height:10px;width:16px;background:var(--color-accent)"></span></div>
+      <div style="display:flex;align-items:center;gap:10px;font-size:12px"><span style="width:40px;color:var(--vy-muted)">24</span><span style="height:10px;width:24px;background:var(--color-accent)"></span></div>
+      <div style="display:flex;align-items:center;gap:10px;font-size:12px"><span style="width:40px;color:var(--vy-muted)">32</span><span style="height:10px;width:32px;background:var(--color-accent)"></span></div>
+      <p style="margin:6px 0 0;font-size:13px;color:var(--vy-muted)">Corners are square. Mobile gutters 16, desktop 32. Every tap target is at least 44px.</p>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:32px">
+    <div class="blueprint" style="padding:20px;display:flex;flex-direction:column;gap:14px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <h4 style="margin:0">Buttons</h4>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn btn-primary blueprint"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>Publish</button>
+        <button class="btn btn-secondary">Change</button>
+        <button class="btn btn-ghost">Manage</button>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn btn-primary" disabled="{{ true }}">Publish</button>
+        <button class="btn btn-primary"><span style="display:inline-flex;animation:vy-spin 1s linear infinite"><vy-icon name="loader-circle" size="18"></vy-icon></span>Publishing…</button>
+        <button class="btn" style="background:var(--vy-err);color:var(--color-bg);border-color:var(--vy-err)">Delete</button>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center"><button class="btn btn-secondary" style="outline:2px solid var(--color-accent);outline-offset:2px">Focus ring</button><span style="font-size:13px;color:var(--vy-muted)">2px steel, offset 2</span></div>
+      <p style="margin:0;font-size:13px;color:var(--vy-muted)">Only the main action on a screen gets the solid fill and corner marks.</p>
+    </div>
+    <div class="blueprint" style="padding:20px;display:flex;flex-direction:column;gap:12px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <h4 style="margin:0">Inputs</h4>
+      <div class="field"><label>Workspace name</label><input class="input" value="Lagos Eats Co."></div>
+      <div class="field"><div style="display:flex;justify-content:space-between"><label>Title</label><span style="font-size:12px;color:var(--vy-err);font-weight:600">112 / 100</span></div><input class="input" value="Puff-puff 3 ways: sweet, spicy and savoury, plus…" style="border-color:var(--vy-err)"><div style="font-size:13px;color:var(--vy-err);margin-top:5px;display:flex;gap:6px"><vy-icon name="circle-alert" size="16"></vy-icon>Remove 12 characters. YouTube's limit is 100.</div></div>
+      <div class="field"><label>Email</label><input class="input" value="ada@adacreates.ng" disabled="{{ true }}" style="opacity:.45"></div>
+    </div>
+    <div class="blueprint" style="padding:20px;display:flex;flex-direction:column;gap:14px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <h4 style="margin:0">Status badges</h4>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 8px;font-size:12px;font-weight:500;background:var(--color-surface);color:var(--vy-muted)"><vy-icon name="clock" size="14"></vy-icon>Queued</span>
+        <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 8px;font-size:12px;font-weight:500;background:var(--color-accent-100);color:var(--color-accent-800)"><span style="display:inline-flex;animation:vy-spin 1s linear infinite"><vy-icon name="loader-circle" size="14"></vy-icon></span>Posting</span>
+        <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 8px;font-size:12px;font-weight:500;background:var(--vy-ok-bg);color:var(--vy-ok)"><vy-icon name="circle-check" size="14"></vy-icon>Published</span>
+        <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 8px;font-size:12px;font-weight:500;background:var(--vy-err-bg);color:var(--vy-err)"><vy-icon name="circle-alert" size="14"></vy-icon>Failed</span>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 8px;font-size:12px;font-weight:500;background:var(--vy-ok-bg);color:var(--vy-ok)"><vy-icon name="circle-check" size="14"></vy-icon>Connected</span>
+        <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 8px;font-size:12px;font-weight:500;background:var(--vy-warn-bg);color:var(--vy-warn)"><vy-icon name="clock" size="14"></vy-icon>Expires in 3 days</span>
+        <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 8px;font-size:12px;font-weight:500;background:var(--vy-err-bg);color:var(--vy-err)"><vy-icon name="unlink" size="14"></vy-icon>Needs reconnect</span>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="tag" style="background:var(--color-accent-100);color:var(--color-accent-800)">Ready</span><span class="tag" style="background:var(--vy-warn-bg);color:var(--vy-warn)">Processing</span><span class="tag" style="background:var(--vy-ok-bg);color:var(--vy-ok)">Posted</span><span class="tag tag-accent">Custom</span></div>
+      <p style="margin:0;font-size:13px;color:var(--vy-muted)">Every status pairs an icon with a word.</p>
+    </div>
+
+    <div class="blueprint" style="padding:20px;display:flex;flex-direction:column;gap:14px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <h4 style="margin:0">Tabs, switch, segmented</h4>
+      <div style="display:flex;gap:4px;border-bottom:1px solid var(--color-divider)">
+        <span style="min-height:44px;padding:0 12px;display:inline-flex;align-items:center;font-weight:600;box-shadow:inset 0 -2px 0 var(--color-accent)">Shared</span>
+        <span style="min-height:44px;padding:0 12px;display:inline-flex;align-items:center;gap:8px;color:var(--vy-muted)"><span style="width:18px;height:18px;background:#FF0033;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:8px">▶︎</span>YouTube</span>
+        <span style="min-height:44px;padding:0 12px;display:inline-flex;align-items:center;gap:8px;color:var(--vy-muted)"><span style="width:18px;height:18px;background:#000;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px">♪</span>TikTok<span class="tag tag-accent" style="padding:1px 6px">Custom</span><span style="width:7px;height:7px;background:var(--vy-err)"></span></span>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px"><span style="width:44px;height:24px;background:var(--color-accent);position:relative"><span style="position:absolute;top:3px;left:23px;width:18px;height:18px;background:var(--color-bg)"></span></span>Custom caption for TikTok</div>
+      <div class="seg" style="align-self:flex-start"><span style="padding:0 16px;min-height:40px;display:inline-flex;align-items:center;background:var(--color-accent);color:var(--color-bg)">Public</span><span style="padding:0 16px;min-height:40px;display:inline-flex;align-items:center;border-left:1px solid var(--color-divider)">Unlisted</span><span style="padding:0 16px;min-height:40px;display:inline-flex;align-items:center;border-left:1px solid var(--color-divider)">Private</span></div>
+    </div>
+    <div class="blueprint" style="padding:20px;display:flex;flex-direction:column;gap:12px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <h4 style="margin:0">Toasts &amp; inline alerts</h4>
+      <div style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:#1d1f20;color:#f2f2f3;font-size:14px;box-shadow:var(--shadow-lg)"><span style="color:#86d3ad;display:inline-flex"><vy-icon name="circle-check" size="18"></vy-icon></span><span style="flex:1">Published to every account.</span><span style="color:#b5d9fd;font-weight:600">View stats</span></div>
+      <div style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:#1d1f20;color:#f2f2f3;font-size:14px;box-shadow:var(--shadow-lg)"><span style="color:#ecc46a;display:inline-flex"><vy-icon name="wifi-off" size="18"></vy-icon></span><span style="flex:1">You're offline. Uploads resume when you reconnect.</span></div>
+      <div style="display:flex;gap:10px;padding:10px 12px;background:var(--vy-err-bg);font-size:14px"><span style="color:var(--vy-err);display:inline-flex"><vy-icon name="circle-alert" size="18"></vy-icon></span>TikTok caption is 2,412 characters. The limit is 2,200, so remove 212.</div>
+      <p style="margin:0;font-size:13px;color:var(--vy-muted)">Toasts sit top on mobile, bottom-right on desktop, auto-dismiss after 5s, max 3. Errors say what happened and what to do.</p>
+    </div>
+    <div class="blueprint" style="padding:20px;display:flex;flex-direction:column;gap:12px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <h4 style="margin:0">Table</h4>
+      <table class="table"><thead><tr><th>Post</th><th>Target</th><th>Status</th></tr></thead><tbody>
+        <tr><td>Jollof taste test</td><td>@lagoseats</td><td><span style="color:var(--vy-ok)">Published</span></td></tr>
+        <tr><td>Jollof taste test</td><td>@lagoseats</td><td><span style="color:var(--vy-err)">Failed</span></td></tr>
+        <tr><td>Suya spot in Wuse</td><td>@lagoseats</td><td><span style="color:var(--vy-ok)">Published</span></td></tr>
+      </tbody></table>
+      <p style="margin:0;font-size:13px;color:var(--vy-muted)">Desktop only. On mobile, rows become stacked cards.</p>
+    </div>
+
+    <div class="blueprint" style="padding:20px;display:flex;flex-direction:column;gap:12px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <h4 style="margin:0">Card</h4>
+      <div class="blueprint" style="padding:14px;display:flex;flex-direction:column;gap:4px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><div style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--vy-muted)"><vy-icon name="eye" size="15"></vy-icon>Views</div><div style="font:600 30px/1.05 var(--font-heading)">24.6K</div><svg viewBox="0 0 120 36" preserveAspectRatio="none" style="width:100%;height:32px;display:block"><polyline points="2,33 18.6,30 35.2,24 51.8,17 68.4,12 85,8 101.6,6 118.2,4" fill="none" stroke="var(--color-accent)" stroke-width="1.5" vector-effect="non-scaling-stroke"></polyline></svg><div style="font-size:12px;color:var(--vy-ok)">+3.1K today</div></div>
+    </div>
+    <div class="blueprint" style="padding:20px;display:flex;flex-direction:column;gap:12px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <h4 style="margin:0">Empty state &amp; skeleton</h4>
+      <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:16px;border:1px dashed var(--color-divider)"><span style="color:var(--color-accent-700)"><vy-icon name="film" size="26"></vy-icon></span><div style="font:600 20px var(--font-heading)">No videos yet</div><div style="font-size:13px;color:var(--vy-muted)">One line on why, one button for what next.</div></div>
+      <div style="display:flex;gap:10px"><span style="width:48px;height:64px;background:var(--color-surface);animation:vy-pulse 1.4s ease-in-out infinite"></span><span style="flex:1;display:flex;flex-direction:column;gap:8px;padding-top:6px"><span style="height:12px;width:80%;background:var(--color-surface);animation:vy-pulse 1.4s ease-in-out infinite"></span><span style="height:10px;width:50%;background:var(--color-surface);animation:vy-pulse 1.4s ease-in-out infinite"></span></span></div>
+    </div>
+    <div class="blueprint" style="padding:20px;display:flex;flex-direction:column;gap:12px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <h4 style="margin:0">Modal</h4>
+      <div style="border:1px solid var(--color-divider);box-shadow:var(--shadow-lg);padding:16px;display:flex;flex-direction:column;gap:10px;background:var(--color-bg)"><div style="font:600 22px var(--font-heading)">Disconnect @lagoseats?</div><div style="font-size:14px">Posts already published stay live. Anything queued for it will fail.</div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn btn-secondary">Keep connected</button><button class="btn" style="background:var(--vy-err);color:var(--color-bg);border-color:var(--vy-err)">Disconnect</button></div></div>
+      <p style="margin:0;font-size:13px;color:var(--vy-muted)">Bottom sheet on mobile, centered on desktop. Tap outside or Esc closes.</p>
+    </div>
+  </div>
+</section>
+
+<section id="proto" style="display:flex;flex-direction:column;gap:28px">
+  <div><div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700)">02</div><h2 style="margin:0;font-size:48px">Clickable prototype</h2><p style="margin:0;max-width:720px;color:var(--vy-muted)">Pick a flow, then follow the steps. Switch device at any point; your place is kept.</p></div>
+  <div style="display:flex;gap:40px;align-items:flex-start">
+    <div style="width:320px;flex:none;display:flex;flex-direction:column;gap:16px">
+      <div class="seg" role="radiogroup" style="align-self:flex-start">
+        <sc-for list="{{ devOpts }}" as="d"><button role="radio" aria-checked="{{ d.on }}" onClick="{{ d.set }}" style="all:unset;box-sizing:border-box;cursor:pointer;padding:0 18px;min-height:44px;display:inline-flex;align-items:center;gap:8px;background:{{ d.bg }};color:{{ d.fg }};border-right:1px solid var(--color-divider)"><vy-icon name="{{ d.icon }}" size="18"></vy-icon>{{ d.label }}</button></sc-for>
+      </div>
+      <sc-for list="{{ flows }}" as="f" hint-placeholder-count="3">
+        <div class="blueprint" style="padding:14px;display:flex;flex-direction:column;gap:10px;background:{{ f.bg }}"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div><div style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--color-accent-700)">Flow {{ f.n }}</div><div style="font:600 20px/1.1 var(--font-heading)">{{ f.title }}</div></div><button class="btn btn-secondary" onClick="{{ f.start }}">{{ f.cta }}</button></div>
+          <sc-if value="{{ f.active }}">
+            <ol style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px">
+              <sc-for list="{{ f.steps }}" as="st"><li style="display:flex;gap:10px;font-size:14px;line-height:1.35;color:{{ st.fg }};font-weight:{{ st.fw }}"><span style="width:20px;height:20px;flex:none;background:{{ st.dotBg }};color:{{ st.dotFg }};border:1px solid {{ st.dotBd }};display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600">{{ st.mark }}</span><span>{{ st.text }}</span></li></sc-for>
+            </ol>
+          </sc-if>
+        </div>
+      </sc-for>
+    </div>
+    <div style="width:{{ protoW }};height:{{ protoH }};flex:none;border:{{ protoBorder }};border-radius:{{ protoR }};overflow:hidden;box-shadow:var(--shadow-lg)">
+      <dc-import name="VyralApp" device="{{ device }}" theme="{{ theme }}" flow="{{ flow }}" flow-key="{{ flowKey }}" on-state="{{ onState }}" hint-size="100%,100%" style="width:100%;height:100%;display:block"></dc-import>
+    </div>
+  </div>
+</section>
+
+<section id="composer-m" style="display:flex;flex-direction:column;gap:28px">
+  <div><div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700)">03</div><h2 style="margin:0;font-size:48px">Post composer · mobile</h2><p style="margin:0;max-width:720px;color:var(--vy-muted)">Full-length screens. Sections are numbered in the order people fill them; the publish bar stays pinned to the bottom.</p></div>
+  <div style="display:flex;gap:40px;align-items:flex-start">
+    <sc-for list="{{ mBoards }}" as="b" hint-placeholder-count="5">
+      <div style="display:flex;flex-direction:column;gap:12px;width:375px">
+        <div><div style="font:600 20px/1.1 var(--font-heading)">{{ b.title }}</div><div style="font-size:13px;color:var(--vy-muted);min-height:40px">{{ b.note }}</div></div>
+        <div data-k="{{ b.k }}" style="width:375px;height:{{ b.h }};border:1px solid var(--color-divider);overflow:hidden">
+          <dc-import name="VyralApp" device="mobile" theme="{{ theme }}" preset="{{ b.preset }}" hint-size="375px,100%" style="width:100%;height:100%;display:block"></dc-import>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+</section>
+
+<section id="composer-d" style="display:flex;flex-direction:column;gap:28px">
+  <div><div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700)">04</div><h2 style="margin:0;font-size:48px">Post composer · desktop</h2><p style="margin:0;max-width:720px;color:var(--vy-muted)">Form on the left, a sticky summary with the publish action on the right.</p></div>
+  <div style="display:grid;grid-template-columns:repeat(2,1280px);gap:48px">
+    <sc-for list="{{ dBoards }}" as="b" hint-placeholder-count="4">
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div><div style="font:600 20px/1.1 var(--font-heading)">{{ b.title }}</div><div style="font-size:13px;color:var(--vy-muted)">{{ b.note }}</div></div>
+        <div data-k="{{ b.k }}" style="width:1280px;height:{{ b.h }};border:1px solid var(--color-divider);overflow:hidden">
+          <dc-import name="VyralApp" device="desktop" theme="{{ theme }}" preset="{{ b.preset }}" hint-size="1280px,1000px" style="width:100%;height:100%;display:block"></dc-import>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+</section>
+
+<section id="notes" style="width:1280px;display:flex;flex-direction:column;gap:28px">
+  <div><div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700)">05</div><h2 style="margin:0;font-size:48px">Developer notes</h2></div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:32px">
+    <sc-for list="{{ notes }}" as="nt">
+      <div class="blueprint" style="padding:18px;display:flex;flex-direction:column;gap:8px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+        <div style="display:flex;align-items:center;gap:8px;color:var(--color-accent-700)"><vy-icon name="{{ nt.icon }}" size="18"></vy-icon><span style="font-size:11px;letter-spacing:.1em;text-transform:uppercase">{{ nt.kicker }}</span></div>
+        <h4 style="margin:0">{{ nt.title }}</h4>
+        <ul style="margin:0;padding-left:18px;font-size:14px;display:flex;flex-direction:column;gap:6px"><sc-for list="{{ nt.items }}" as="it"><li style="text-wrap:pretty">{{ it }}</li></sc-for></ul>
+      </div>
+    </sc-for>
+  </div>
+</section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;light&quot;,&quot;dark&quot;],&quot;default&quot;:&quot;light&quot;,&quot;tsType&quot;:&quot;'light'|'dark'&quot;}}">
+class Component extends DCLogic {
+  state = { device: 'mobile', flow: 'f1', flowKey: 0, sig: {}, hs: {} };
+  componentDidMount() {
+   this.mt = setInterval(() => { const hs = {}; document.querySelectorAll('[data-k]').forEach(el => { const sc = el.querySelector('[data-scroll]'); if (!sc) return; const extra = sc.scrollHeight - sc.clientHeight; if (extra > 1) hs[el.dataset.k] = el.clientHeight + extra; }); if (Object.keys(hs).length) this.setState(s => ({ hs: Object.assign({}, s.hs, hs) })); }, 800); }
+  componentWillUnmount() { clearInterval(this.mt); }
+  onState = sig => this.setState({ sig });
+  renderVals() {
+    const S = this.state, g = S.sig || {};
+    const theme = this.props.theme || 'light';
+    const isM = S.device === 'mobile';
+    const devOpts = [['mobile', 'Mobile', 'smartphone'], ['desktop', 'Desktop', 'monitor']].map(([k, l, ic]) => { const on = S.device === k; return { label: l, icon: ic, on, bg: on ? 'var(--color-accent)' : 'transparent', fg: on ? 'var(--color-bg)' : 'var(--color-text)', set: () => this.setState({ device: k }) }; });
+    const defs = [
+      { k: 'f1', title: 'First-time creator', steps: [
+        ['Create an account with email or Google', g.screen === 'signup'],
+        ["Tap \"I've verified\" on the inbox screen", g.screen === 'verify'],
+        ['Continue to workspace setup', g.screen === 'verified'],
+        ['Name the workspace and create it', g.screen === 'createws'],
+        ['Connect YouTube and approve access', g.screen === 'accounts' && !g.hasYt],
+        ['Upload a video', g.screen === 'accounts' || g.screen === 'upload'],
+        ['Select your YouTube account, publish', g.screen === 'composer' || g.screen === 'library'],
+        ['Watch the status reach Published', g.screen === 'post']] },
+      { k: 'f2', title: 'Returning manager', steps: [
+        ['Open the workspace switcher, choose Lagos Eats Co.', g.ws === 'ada'],
+        ['Tap the Ready video "Puff-puff 3 ways"', g.screen === 'library'],
+        ['Select both @lagoseats accounts', g.screen === 'composer' && g.sel < 2],
+        ['Open the TikTok tab, turn on a custom caption', g.screen === 'composer' && !g.ttOv],
+        ['Publish and check the summary', g.screen === 'composer'],
+        ['Wait for both, then tap View stats in the toast', g.screen === 'post'],
+        ['Read views, likes, comments and shares', g.screen === 'stats']] },
+      { k: 'f3', title: 'Recovery: expired token', steps: [
+        ['Open the post with the failed TikTok target', g.screen === 'posts'],
+        ['Read the error, tap Reconnect TikTok', g.screen === 'post' && g.ttOff && g.modal !== 'connect'],
+        ['Approve access to reconnect', g.modal === 'connect'],
+        ['Tap Retry', g.screen === 'post' && g.failed],
+        ['Both targets published', g.screen === 'post' && g.allPub]] }];
+    const flows = defs.map((d, i) => {
+      const active = S.flow === d.k; const cur = active ? d.steps.findIndex(x => x[1]) : -1;
+      return { n: i + 1, title: d.title, active, bg: active ? 'color-mix(in srgb,var(--color-accent) 6%,transparent)' : 'transparent', cta: active ? 'Restart' : 'Start', start: () => this.setState(st => ({ flow: d.k, flowKey: st.flowKey + 1, sig: {} })),
+        steps: d.steps.map((x, j) => { const done = cur > -1 && j < cur, now = j === cur; return { text: x[0], mark: done ? '✓' : String(j + 1), fg: now ? 'var(--color-text)' : 'var(--vy-muted)', fw: now ? '600' : '400', dotBg: now ? 'var(--color-accent)' : done ? 'var(--color-accent-100)' : 'transparent', dotFg: now ? 'var(--color-bg)' : done ? 'var(--color-accent-800)' : 'var(--vy-muted)', dotBd: now ? 'var(--color-accent)' : 'var(--color-divider)' }; }) };
+    });
+    const mBoards = [
+      { title: 'Default', preset: 'composer', note: 'Video picked, two accounts selected, shared title and caption with live per-platform counters.', h: '1180px' },
+      { title: 'TikTok override', preset: 'composer:tt', note: 'Custom caption for TikTok. The tab is marked "Custom"; YouTube keeps the shared text.', h: '1180px' },
+      { title: 'Validation errors', preset: 'composer:error', note: 'Title and caption over the limit. Each error names the platform, the count and the fix. Publish is disabled.', h: '1380px' },
+      { title: 'Nothing selected', preset: 'composer:empty', note: 'No accounts picked. The bar explains why publish is unavailable.', h: '1000px' },
+      { title: 'Confirm summary', preset: 'composer#publish', note: 'Bottom sheet showing exactly what goes to each account before anything is sent.', h: '780px' },
+      { title: 'Publishing', preset: 'composer:publishing', note: 'Button locks and shows progress. Double taps are ignored.', h: '780px' }];
+    const dBoards = [
+      { title: 'Default', preset: 'composer', note: 'Shared tab with both platform counters.' },
+      { title: 'TikTok override', preset: 'composer:tt', note: 'Custom TikTok caption, privacy and comments.' },
+      { title: 'Validation errors', preset: 'composer:error', note: 'Errors inline and in the summary; publish disabled.' },
+      { title: 'Confirm summary', preset: 'composer#publish', note: 'What goes where, before sending.' }];
+    const hs = S.hs || {};
+    mBoards.forEach(b => { b.k = 'm-' + b.preset; if (hs[b.k]) b.h = hs[b.k] + 'px'; });
+    dBoards.forEach(b => { b.k = 'd-' + b.preset; b.h = hs[b.k] ? hs[b.k] + 'px' : '1000px'; });
+    const notes = [
+      { icon: 'upload', kicker: 'Upload', title: 'Validate early, resume always', items: ['Check type, size and duration on the device before uploading. Read duration from a hidden video element\'s metadata.', 'Use chunked, resumable uploads (about 5 MB chunks) so a dropped connection resumes from the last chunk, not from zero.', 'Listen for online/offline events: pause, show "Connection lost", offer Retry.', 'Throttle progress updates to roughly 4 per second to keep low-end phones smooth.', 'Grab 4 cover frames client-side with canvas (0%, 25%, 50%, 75%).'] },
+      { icon: 'send', kicker: 'Publishing', title: 'One request, many targets', items: ['Send an idempotency key with Publish so a double tap or retry never creates two posts.', 'Each target is its own job: queued, posting, published or failed. One failure never blocks the others.', 'Retry re-queues only the failed target and is disabled while that account needs reconnecting.', 'Map platform error codes to plain-language messages; keep the raw code in a "details for support" field.'] },
+      { icon: 'refresh-cw', kicker: 'Status polling', title: 'Fast while it matters', items: ['Poll post status every 5s while any target is queued or posting; back off to 30s after 2 minutes; stop when all are final.', 'Pause polling when the tab is hidden. Use server-sent events instead if available.', 'Stats refresh every 15 minutes in the background. Manual refresh is limited to once a minute. "Last updated" comes from the server\'s fetch time.'] },
+      { icon: 'pencil', kicker: 'Composer', title: 'Counters and drafts', items: ['Count characters per platform rules (YouTube title 100, description 5,000; TikTok caption 2,200). Confirm current limits with each API.', 'Counters update per keystroke; errors appear once a limit is crossed, not on empty fields before blur.', 'Save the draft locally every few seconds so a reload or lost connection keeps the text.', 'Turning on a per-platform override copies the shared text in as a starting point.'] },
+      { icon: 'link', kicker: 'Accounts', title: 'Token health', items: ['Check token validity daily. Show "Expires in N days" from 7 days out, and a banner on every screen when an account is disconnected.', 'OAuth opens in a new tab; the waiting modal polls for completion and closes itself.', 'Only Admins can connect or disconnect accounts. Enforce on the server too.'] },
+      { icon: 'gauge', kicker: 'Performance', title: 'Light on slow networks', items: ['Thumbnails are small WebP (about 15 KB) with a striped placeholder until loaded.', 'Show skeletons, never blank screens. Library paginates 24 at a time.', 'Self-host Barlow subsets and the icon sprite; avoid loading the full icon library in production.', 'Currency (₦ or $) defaults from locale; prices are set per currency, not converted live.'] }];
+    return {
+      theme, devOpts, flows, flow: S.flow, flowKey: S.flowKey, device: S.device, onState: this.onState,
+      protoW: isM ? '375px' : '1280px', protoH: isM ? '780px' : '800px', protoBorder: isM ? '10px solid #111' : '1px solid var(--color-divider)', protoR: isM ? '36px' : '0',
+      mBoards, dBoards, notes
+    };
+  }
+}
+</script>
+</body>
+</html>

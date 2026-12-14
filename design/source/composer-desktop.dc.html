@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="design_doc_mode" content="canvas">
+<link rel="stylesheet" href="styles.css">
+<script src="_ds/industry-5b225f71-5ef6-4c49-87a8-f446a8db85ef/_ds_bundle.js"></script>
+<script src="vy-icon.js"></script>
+<style>
+body{margin:0}
+a{color:var(--color-accent-700)} a:hover{color:var(--color-accent)}
+[data-theme]{--vy-muted:#5d5d60;--vy-ok:#2c6e50;--vy-ok-bg:#dff0e7;--vy-warn:#7d5300;--vy-warn-bg:#f8ecd2;--vy-err:#ad2a20;--vy-err-bg:#f9e2df;--vy-field:#1d2d3d;--vy-paper:#f2f2f3}
+[data-theme=dark]{--color-bg:#131517;--color-surface:#1c1f22;--color-text:#e7e9eb;--color-accent:#82a8cd;--color-divider:color-mix(in srgb,#e7e9eb 17%,transparent);--color-accent-100:#1d2d3d;--color-accent-200:#2c455d;--color-accent-300:#416180;--color-accent-400:#597ea3;--color-accent-500:#749dc4;--color-accent-600:#94bce3;--color-accent-700:#b5d9fd;--color-accent-800:#d6ebff;--color-accent-900:#eef6ff;--color-neutral-100:#2b2b2d;--color-neutral-800:#e7e7ea;--shadow-lg:0 12px 32px rgb(0 0 0/.55);--vy-muted:#a7aaad;--vy-ok:#86d3ad;--vy-ok-bg:#163126;--vy-warn:#ecc46a;--vy-warn-bg:#352a11;--vy-err:#f39a91;--vy-err-bg:#3a1b18;--vy-field:#0c141c}
+[data-theme] .btn{min-height:44px;font-size:15px}
+[data-theme] .input{min-height:44px;font-size:15px}
+@keyframes vy-spin{to{transform:rotate(360deg)}}
+@keyframes vy-pulse{0%,100%{opacity:1}50%{opacity:.4}}
+</style>
+</helmet>
+<div data-theme="{{ theme }}" style="background:var(--color-bg);color:var(--color-text);font-family:var(--font-body);min-height:100vh;padding:64px;display:flex;flex-direction:column;gap:56px;width:max-content;min-width:100%;box-sizing:border-box">
+  <section style="max-width:900px;display:flex;flex-direction:column;gap:10px">
+    <div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700)">Vyral · Post composer · Desktop 1280</div>
+    <h1 style="font-size:64px;margin:0;line-height:.95">Desktop states</h1>
+    <p style="margin:0;max-width:700px;color:var(--vy-muted)">Form on the left (60%). Video, what will happen and Publish on the right (40%), pinned while the form scrolls. Frames load as they scroll into view.</p>
+    <div style="display:flex;gap:20px;font-size:15px"><a href="Vyral Composer.dc.html">Prototype and notes</a><a href="Vyral Composer Mobile.dc.html">Mobile states</a></div>
+  </section>
+  <div style="display:grid;grid-template-columns:repeat(2,1280px);gap:56px 48px">
+    <sc-for list="{{ boards }}" as="b" hint-placeholder-count="4">
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div><div style="font:600 19px/1.1 var(--font-heading)">{{ b.title }}</div><div style="font-size:13px;color:var(--vy-muted)">{{ b.note }}</div></div>
+        <div data-k="{{ b.k }}" style="width:1280px;height:{{ b.h }};border:1px solid var(--color-divider);overflow:hidden">
+          <sc-if value="{{ b.show }}"><dc-import name="VyralApp" device="desktop" theme="{{ theme }}" preset="{{ b.preset }}" hint-size="1280px,100%" style="width:100%;height:100%;display:block"></dc-import></sc-if>
+          <sc-if value="{{ b.hide }}"><div style="height:100%;background:var(--color-surface);display:flex;align-items:center;justify-content:center;font:500 12px ui-monospace,monospace;color:var(--vy-muted)">frame loads when visible</div></sc-if>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;light&quot;,&quot;dark&quot;],&quot;default&quot;:&quot;light&quot;,&quot;tsType&quot;:&quot;'light'|'dark'&quot;}}">
+class Component extends DCLogic {
+  state = { vis: {}, hs: {} };
+  startMeasure() { this.mt = setInterval(() => { const hs = {}; document.querySelectorAll('[data-k]').forEach(el => { const sc = el.querySelector('[data-scroll]'); if (!sc) return; const extra = sc.scrollHeight - sc.clientHeight; if (extra > 1) hs[el.dataset.k] = el.clientHeight + extra; }); if (Object.keys(hs).length) this.setState(s => ({ hs: Object.assign({}, s.hs, hs) })); }, 800); }
+  componentDidMount() {
+    this.io = new IntersectionObserver(es => {
+      const add = {}; es.forEach(e => { if (e.isIntersecting) { add[e.target.dataset.k] = true; this.io.unobserve(e.target); } });
+      if (Object.keys(add).length) this.setState(s => ({ vis: Object.assign({}, s.vis, add) }));
+    }, { rootMargin: '300px' });
+    this.observe();
+    this.startMeasure();
+  }
+  componentDidUpdate() { this.observe(); }
+  componentWillUnmount() { this.io && this.io.disconnect(); clearInterval(this.mt); }
+  observe() { if (!this.io) return; document.querySelectorAll('[data-k]').forEach(el => { if (!this.state.vis[el.dataset.k]) this.io.observe(el); }); }
+  renderVals() {
+    const vis = this.state.vis, hs = this.state.hs;
+    const D = (preset, title, note, h) => ({ k: preset, preset, title, note, h: hs[preset] ? hs[preset] + 'px' : (h || '1100px'), show: !!vis[preset], hide: !vis[preset] });
+    const boards = [
+      D('composer', 'Default', 'Nothing selected yet; the reason sits under the disabled Publish button.'),
+      D('composer:filled', 'Filled', 'Two accounts, ready to publish.'),
+      D('composer:error', 'Errors', 'Inline next to each field, and listed under What will happen. Tap a row to jump to it.', '1500px'),
+      D('composer:noaccounts', 'No accounts connected', 'One clear action.'),
+      D('composer:loading', 'Loading', 'Skeleton layout.', '900px'),
+      D('composer:one', 'One account selected', 'YouTube only.'),
+      D('composer:tt', 'TikTok customized', 'Override on, with privacy and comments.', '1300px'),
+      D('composer:overlimit', 'Over on TikTok, fine on YouTube', 'Shared counter shows the strictest limit.', '1300px'),
+      D('composer:reconnect', 'Account needs reconnecting', 'Inline Reconnect on the card.'),
+      D('composer:viewer', 'Viewer, read-only', 'Locked fields with the reason.'),
+      D('composer:offline', 'Offline while editing', 'Draft saved on this device.'),
+      D('composer:servererror', 'Publish failed to start', 'Input kept, clear retry.'),
+      D('composer#publish', 'Confirming', 'Centered dialog.', '900px'),
+      D('post:p3', 'After publishing', 'Per-account status with a failed example.', '900px')];
+    return { theme: this.props.theme || 'light', boards };
+  }
+}
+</script>
+</body>
+</html>
