@@ -4,6 +4,13 @@ import { TEXT_LIMITS, UPLOAD, VIDEO_LIMITS } from "./limits";
 
 /** Shared client + server validation. Never trust the client: the API re-runs these. */
 
+export const MADE_FOR_KIDS_REQUIRED = "Say whether this video is made for kids. YouTube requires an answer.";
+/**
+ * YouTube's "made for kids" declaration (COPPA). It is the creator's own legal statement, so it has
+ * NO default and Vywal never answers it for them.
+ */
+export const madeForKidsSchema = z.boolean({ required_error: MADE_FOR_KIDS_REQUIRED, invalid_type_error: MADE_FOR_KIDS_REQUIRED });
+
 export const videoMetaSchema = z.object({
   mimeType: z.enum(VIDEO_LIMITS.mimeTypes),
   sizeBytes: z.number().int().positive().max(VIDEO_LIMITS.maxSizeBytes),
@@ -81,6 +88,8 @@ export const spikePublishSchema = z.object({
   title: z.string().trim().min(1, "Add a title").max(100),
   /** Mock mode reads [fail:...] and [slow] tags from here. */
   caption: z.string().max(5000).optional(),
+  /** YouTube's "made for kids" declaration: required, never defaulted (see youtubeOptionsSchema). */
+  madeForKids: madeForKidsSchema,
 });
 export type SpikePublishInput = z.infer<typeof spikePublishSchema>;
 
@@ -128,10 +137,11 @@ export type YouTubePrivacy = (typeof YOUTUBE_PRIVACY)[number];
 /**
  * YouTube publish options. The worker uploads as private regardless until the YouTube API audit
  * passes (YOUTUBE_AUDIT_PASSED, docs/YOUTUBE.md); the choice is stored so it applies after that.
+ * madeForKids has no default (madeForKidsSchema above).
  */
 export const youtubeOptionsSchema = z.object({
   privacyStatus: z.enum(YOUTUBE_PRIVACY).default("private"),
-  madeForKids: z.boolean().default(false),
+  madeForKids: madeForKidsSchema,
 });
 export type YouTubeOptions = z.infer<typeof youtubeOptionsSchema>;
 

@@ -49,9 +49,16 @@ export class YouTubeAdapter implements PlatformAdapter {
   }
 
   async publish({ target, video, account }: PublishInput): Promise<PublishResult> {
-    // Validated on the way in; parsed again so a stored row from an older version can't break this.
+    // Validated on the way in; checked again here. Without the creator's own "made for kids"
+    // answer we don't upload: guessing it would be a legal declaration made on their behalf.
     const parsed = youtubeOptionsSchema.safeParse(target.platformOptions ?? {});
-    const options = parsed.success ? parsed.data : youtubeOptionsSchema.parse({});
+    if (!parsed.success) {
+      throw new PlatformError(
+        "INVALID_MEDIA",
+        "This post is missing YouTube's \"made for kids\" answer. Create the post again and answer it.",
+      );
+    }
+    const options = parsed.data;
     try {
       // 1. Open a resumable upload session with the video's metadata.
       const init = await this.fetch(UPLOAD_URL, {

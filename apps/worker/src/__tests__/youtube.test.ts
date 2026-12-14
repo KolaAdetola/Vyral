@@ -28,7 +28,13 @@ describe("mapYouTubeError", () => {
 
 describe("YouTubeAdapter.publish", () => {
   const input = {
-    target: { postTargetId: "t", idempotencyKey: "k", title: "My clip", caption: "hello" },
+    target: {
+      postTargetId: "t",
+      idempotencyKey: "k",
+      title: "My clip",
+      caption: "hello",
+      platformOptions: { privacyStatus: "private", madeForKids: false },
+    },
     video: { signedUrl: "https://r2.example/v.mp4?sig", mimeType: "video/mp4", sizeBytes: 3, durationSec: 5 },
     account: { socialAccountId: "a", externalAccountId: "UC1", accessToken: "ya29.secret" },
   };
@@ -80,11 +86,20 @@ describe("YouTubeAdapter.publish", () => {
     expect(JSON.parse(fetchMock.mock.calls[0]![1].body).status.privacyStatus).toBe("public");
   });
 
-  it("falls back to private for stored options it can't read", async () => {
+  it("passes the creator's made-for-kids answer through", async () => {
     const fetchMock = session();
-    const odd = { ...input, target: { ...input.target, platformOptions: { privacyStatus: "everyone" } } };
-    await new YouTubeAdapter({ clientId: "c", clientSecret: "s", auditPassed: true, fetch: fetchMock }).publish(odd);
-    expect(JSON.parse(fetchMock.mock.calls[0]![1].body).status.privacyStatus).toBe("private");
+    const no = { ...input, target: { ...input.target, platformOptions: { privacyStatus: "public", madeForKids: false } } };
+    await new YouTubeAdapter({ clientId: "c", clientSecret: "s", fetch: fetchMock }).publish(no);
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body).status.selfDeclaredMadeForKids).toBe(false);
+  });
+
+  it("refuses to upload without a made-for-kids answer, and calls nothing", async () => {
+    const fetchMock = vi.fn();
+    const missing = { ...input, target: { ...input.target, platformOptions: { privacyStatus: "public" } } };
+    const err = await new YouTubeAdapter({ clientId: "c", clientSecret: "s", fetch: fetchMock }).publish(missing).catch((e) => e);
+    expect(err).toMatchObject({ type: "INVALID_MEDIA" });
+    expect(err.message).toContain("made for kids");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("maps a missing R2 object to INVALID_MEDIA", async () => {
