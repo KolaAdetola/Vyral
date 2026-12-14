@@ -9,7 +9,7 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@vywal/db";
 import { auth } from "./auth";
-import { resolveContext, type MembershipLookup, type WorkspaceContext } from "./permissions";
+import { landingFor, resolveContext, type MembershipLookup, type WorkspaceContext } from "./permissions";
 
 export { hasRole, type WorkspaceContext } from "./permissions";
 
@@ -28,10 +28,13 @@ export async function getApiContext(): Promise<WorkspaceContext | null> {
   return resolveContext(session?.user?.id, prismaMemberships);
 }
 
-/** For pages: redirects to /login when there's no session or workspace. */
+/** For pages: redirects to /login without a session, and to /welcome before the first workspace. */
 export async function getCurrentContext(): Promise<WorkspaceContext> {
-  const ctx = await getApiContext();
-  if (!ctx) redirect("/login");
+  const session = await auth();
+  const userId = session?.user?.id;
+  const ctx = await resolveContext(userId, prismaMemberships);
+  const to = landingFor(userId, ctx);
+  if (to || !ctx) redirect(to ?? "/login");
   return ctx;
 }
 

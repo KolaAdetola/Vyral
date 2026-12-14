@@ -42,13 +42,13 @@ function fakeDb() {
 const identity = { provider: "google", providerAccountId: "g-123", email: "Ada@Example.com", name: "Ada Obi" };
 
 describe("provisionUser (first Google sign-in)", () => {
-  it("creates the user, links the identity and gives them their own workspace as ADMIN", async () => {
+  it("creates the user and links the identity, but no workspace (that happens on /welcome)", async () => {
     const f = fakeDb();
     const id = await provisionUser(f.db, identity);
     expect(f.users).toEqual([expect.objectContaining({ id, email: "ada@example.com" })]);
     expect(f.authAccounts).toEqual([{ userId: id, type: "oidc", provider: "google", providerAccountId: "g-123" }]);
-    expect(f.workspaces).toEqual([{ id: "ws1", name: "Ada's workspace" }]);
-    expect(f.memberships).toEqual([{ userId: id, workspaceId: "ws1", role: "ADMIN" }]);
+    expect(f.workspaces).toEqual([]);
+    expect(f.memberships).toEqual([]);
   });
 
   it("is idempotent: a second sign-in creates no new user, link or workspace", async () => {
@@ -58,7 +58,7 @@ describe("provisionUser (first Google sign-in)", () => {
     expect(second).toBe(first);
     expect(f.users).toHaveLength(1);
     expect(f.authAccounts).toHaveLength(1);
-    expect(f.workspaces).toHaveLength(1);
+    expect(f.workspaces).toHaveLength(0);
   });
 
   it("stores no Google tokens on the AuthAccount", async () => {

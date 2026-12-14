@@ -32,3 +32,16 @@ const ROLE_RANK: Record<Role, number> = { VIEWER: 0, EDITOR: 1, ADMIN: 2 };
 export function hasRole(ctx: WorkspaceContext, min: Role): boolean {
   return ROLE_RANK[ctx.role] >= ROLE_RANK[min];
 }
+
+/**
+ * Where a page sends someone it can't serve: no session goes to /login, signed in with no
+ * workspace yet goes to /welcome (the first-run screen). null means they can stay.
+ */
+export function landingFor(
+  userId: string | undefined,
+  ctx: WorkspaceContext | null,
+): "/login" | "/welcome" | null {
+  if (!userId) return "/login";
+  if (!ctx) return "/welcome";
+  return null;
+}

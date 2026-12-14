@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasRole, resolveContext, type MembershipLookup } from "../permissions";
+import { hasRole, landingFor, resolveContext, type MembershipLookup } from "../permissions";
 
 // Mirrors the seed: Kola is ADMIN of A and VIEWER of B; the manager is ADMIN of B only.
 const memberships: Record<string, { workspaceId: string; role: "ADMIN" | "EDITOR" | "VIEWER" }[]> = {
@@ -41,5 +41,18 @@ describe("hasRole", () => {
     expect(hasRole(ctx("VIEWER"), "EDITOR")).toBe(false);
     expect(hasRole(ctx("EDITOR"), "EDITOR")).toBe(true);
     expect(hasRole(ctx("ADMIN"), "EDITOR")).toBe(true);
+  });
+});
+
+describe("landingFor", () => {
+  const ctx = { userId: "u1", workspaceId: "ws1", role: "ADMIN" as const };
+  it("sends someone with no session to /login", () => {
+    expect(landingFor(undefined, null)).toBe("/login");
+  });
+  it("sends a signed-in user with no workspace to /welcome", () => {
+    expect(landingFor("u1", null)).toBe("/welcome");
+  });
+  it("lets a user with a workspace stay", () => {
+    expect(landingFor("u1", ctx)).toBeNull();
   });
 });

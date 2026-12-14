@@ -1,10 +1,11 @@
 /**
  * First sign-in provisioning (PHASES.md step 2): find or create the user, link the Google sign-in
- * identity (provider + account id only; we never store Google sign-in tokens), and give a new user
- * their own workspace as ADMIN.
+ * identity (provider + account id only; we never store Google sign-in tokens). It creates no
+ * workspace: a signed-in user with no membership is sent to /welcome to create one
+ * (see workspaces.ts and landingFor in permissions.ts).
  *
  * Google sign-in is identity only. It never creates or touches a SocialAccount (CLAUDE.md rule 3).
- * User, AuthAccount and Membership are not tenant tables, so the bare client is correct here.
+ * User and AuthAccount are not tenant tables, so the bare client is correct here.
  */
 import type { PrismaClient } from "@vywal/db";
 
@@ -41,16 +42,6 @@ export async function provisionUser(db: Db, identity: SignInIdentity): Promise<s
         providerAccountId: identity.providerAccountId,
       },
     });
-    const memberships = await tx.membership.count({ where: { userId: user.id } });
-    if (memberships === 0) {
-      const firstName = identity.name?.split(" ")[0];
-      await tx.workspace.create({
-        data: {
-          name: firstName ? `${firstName}'s workspace` : "My workspace",
-          memberships: { create: { userId: user.id, role: "ADMIN" } },
-        },
-      });
-    }
     return user.id;
   });
 }
