@@ -16,5 +16,8 @@
     "overrides": {
       "@babel/helper-module-transforms": "7.29.13"
     }
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }

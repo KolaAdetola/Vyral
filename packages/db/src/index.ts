@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 
 export * from "@prisma/client";
+export { encryptToken, decryptToken } from "./crypto";
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
@@ -10,6 +11,7 @@ if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
 
 /** Models that carry workspaceId. Every query against these MUST be workspace-scoped. */
 export const TENANT_MODELS = new Set([
+  "OAuthState",
   "SocialAccount",
   "Video",
   "Post",

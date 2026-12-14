@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="design_doc_mode" content="canvas">
+<link rel="stylesheet" href="styles.css">
+<script src="_ds/industry-5b225f71-5ef6-4c49-87a8-f446a8db85ef/_ds_bundle.js"></script>
+<script src="vy-icon.js"></script>
+<style>
+body{margin:0}
+a{color:var(--color-accent-700)} a:hover{color:var(--color-accent)}
+[data-theme]{--vy-muted:#5d5d60;--vy-ok:#2c6e50;--vy-ok-bg:#dff0e7;--vy-warn:#7d5300;--vy-warn-bg:#f8ecd2;--vy-err:#ad2a20;--vy-err-bg:#f9e2df;--vy-field:#1d2d3d;--vy-paper:#f2f2f3}
+[data-theme=dark]{--color-bg:#131517;--color-surface:#1c1f22;--color-text:#e7e9eb;--color-accent:#82a8cd;--color-divider:color-mix(in srgb,#e7e9eb 17%,transparent);--color-accent-100:#1d2d3d;--color-accent-200:#2c455d;--color-accent-300:#416180;--color-accent-400:#597ea3;--color-accent-500:#749dc4;--color-accent-600:#94bce3;--color-accent-700:#b5d9fd;--color-accent-800:#d6ebff;--color-accent-900:#eef6ff;--color-neutral-100:#2b2b2d;--color-neutral-800:#e7e7ea;--shadow-lg:0 12px 32px rgb(0 0 0/.55);--vy-muted:#a7aaad;--vy-ok:#86d3ad;--vy-ok-bg:#163126;--vy-warn:#ecc46a;--vy-warn-bg:#352a11;--vy-err:#f39a91;--vy-err-bg:#3a1b18;--vy-field:#0c141c}
+[data-theme] .btn{min-height:44px;font-size:15px}
+@keyframes vy-spin{to{transform:rotate(360deg)}}
+@keyframes vy-pulse{0%,100%{opacity:1}50%{opacity:.4}}
+</style>
+</helmet>
+<div data-theme="light" style="background:var(--color-bg);color:var(--color-text);font-family:var(--font-body);min-height:100vh;padding:64px;display:flex;flex-direction:column;gap:96px;width:max-content;min-width:100%;box-sizing:border-box">
+
+<section style="max-width:1200px;display:flex;flex-direction:column;gap:20px">
+  <div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700)">Vyral · Public site · Nov 2026</div>
+  <h1 style="font-size:72px;margin:0;line-height:.95">Landing page</h1>
+  <p style="margin:0;font-size:18px;max-width:760px;color:var(--vy-muted)">One page that turns visitors into waitlist sign-ups and tells platform reviewers plainly what Vyral does, who runs it and where the policies are. Open <a href="VyralLanding.dc.html">VyralLanding.dc.html</a> for the live, responsive page; its Tweaks switch theme, pricing variant and form state.</p>
+  <div style="display:flex;gap:20px;flex-wrap:wrap;font-size:15px"><a href="#copy">Copy options</a><a href="#desk">Desktop</a><a href="#mob">Mobile</a><a href="#pricing">Pricing</a><a href="#form">Waitlist form</a><a href="#menu">Mobile menu</a><a href="#legal">Legal and 404</a><a href="#og">Share image</a><a href="#notes">Developer notes</a></div>
+  <div id="copy" style="display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:20px">
+    <div class="blueprint" style="padding:20px;display:flex;flex-direction:column;gap:12px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <h4 style="margin:0">Headline options</h4>
+      <sc-for list="{{ headlines }}" as="hl"><div style="display:flex;gap:10px"><span style="font:500 12px ui-monospace,monospace;color:var(--color-accent-700);padding-top:6px">{{ hl.k }}</span><div><div style="font:600 26px/1.05 var(--font-heading)">{{ hl.t }}</div><div style="font-size:13px;color:var(--vy-muted)">{{ hl.why }}</div></div></div></sc-for>
+    </div>
+    <div class="blueprint" style="padding:20px;display:flex;flex-direction:column;gap:12px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <h4 style="margin:0">Subline options</h4>
+      <sc-for list="{{ sublines }}" as="sl"><div style="display:flex;gap:10px"><span style="font:500 12px ui-monospace,monospace;color:var(--color-accent-700);padding-top:3px">{{ sl.k }}</span><div style="font-size:15px;text-wrap:pretty">{{ sl.t }}</div></div></sc-for>
+    </div>
+    <div class="blueprint" style="padding:20px;display:flex;flex-direction:column;gap:12px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <h4 style="margin:0">Page metadata</h4>
+      <div style="font-size:13px;color:var(--vy-muted)">Title (52 characters)</div><div style="font-size:15px">Vyral · Upload once. Post everywhere.</div>
+      <div style="font-size:13px;color:var(--vy-muted)">Meta description (154 characters)</div><div style="font-size:15px;text-wrap:pretty">Publish one video to YouTube and TikTok with a caption made for each, then track every post in one place. Built for creators and social media managers.</div>
+      <div style="font-size:13px;color:var(--vy-muted)">Open Graph image</div><div style="font-size:15px">1200 × 630, see <a href="#og">Share image</a></div>
+    </div>
+  </div>
+</section>
+
+<sc-for list="{{ groups }}" as="gr">
+  <section id="{{ gr.id }}" style="display:flex;flex-direction:column;gap:24px">
+    <div><div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700)">{{ gr.kicker }}</div><h2 style="margin:0;font-size:48px">{{ gr.title }}</h2><p style="margin:0;max-width:760px;color:var(--vy-muted)">{{ gr.note }}</p></div>
+    <div style="display:flex;gap:48px;align-items:flex-start">
+      <sc-for list="{{ gr.frames }}" as="b">
+        <div style="display:flex;flex-direction:column;gap:10px;width:{{ b.w }}">
+          <div><div style="font:600 19px/1.1 var(--font-heading)">{{ b.title }}</div><div style="font-size:13px;color:var(--vy-muted);text-wrap:pretty">{{ b.note }}</div></div>
+          <div data-k="{{ b.k }}" style="width:{{ b.w }};min-height:{{ b.minH }};border:1px solid var(--color-divider);box-shadow:var(--shadow-md)">
+            <sc-if value="{{ b.showLanding }}"><dc-import name="VyralLanding" dc-props="{{ b.props }}" hint-size="100%,900px" style="width:100%;display:block"></dc-import></sc-if>
+            <sc-if value="{{ b.showLegal }}"><dc-import name="VyralLegal" dc-props="{{ b.props }}" hint-size="100%,900px" style="width:100%;display:block"></dc-import></sc-if>
+            <sc-if value="{{ b.hide }}"><div style="height:{{ b.minH }};background:var(--color-surface);display:flex;align-items:flex-start;justify-content:center;padding-top:120px;font:500 12px ui-monospace,monospace;color:var(--vy-muted)">frame loads when visible</div></sc-if>
+          </div>
+        </div>
+      </sc-for>
+    </div>
+  </section>
+</sc-for>
+
+<section id="og" style="display:flex;flex-direction:column;gap:24px">
+  <div><div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700)">Share image</div><h2 style="margin:0;font-size:48px">Open Graph · 1200 × 630</h2><p style="margin:0;color:var(--vy-muted)">Export as PNG. Text stays inside the centre 1080 × 560 so crops on WhatsApp, X and LinkedIn keep it.</p></div>
+  <div data-theme="dark" style="width:1200px;height:630px;background:var(--vy-field);color:var(--color-text);position:relative;overflow:hidden;display:flex;align-items:center;gap:56px;padding:0 60px;box-sizing:border-box">
+    <div style="flex:1;display:flex;flex-direction:column;gap:26px">
+      <div style="display:flex;align-items:center;gap:10px"><span style="width:40px;height:40px;border:1.5px solid var(--color-text);display:inline-flex;align-items:center;justify-content:center;font:600 24px/1 var(--font-heading)">V</span><span style="font:600 30px/1 var(--font-heading);letter-spacing:.04em">VYRAL</span></div>
+      <div style="font:600 92px/.92 var(--font-heading);letter-spacing:-0.025em">Upload once.<br>Post everywhere.</div>
+      <div style="font-size:26px;max-width:560px;line-height:1.35">One video to YouTube and TikTok, tracked in one place.</div>
+      <div style="display:flex;gap:22px;font-size:20px;align-items:center"><span style="display:inline-flex;align-items:center;gap:10px"><span style="width:28px;height:28px;background:#FF0033;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px">▶︎</span>YouTube</span><span style="display:inline-flex;align-items:center;gap:10px"><span style="width:28px;height:28px;background:#000;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:15px;box-shadow:inset 0 0 0 1px rgb(255 255 255/.35)">♪</span>TikTok</span><span style="opacity:.75">vyral.app</span></div>
+    </div>
+    <div class="blueprint" style="flex:none;padding:10px;align-self:flex-end;margin-bottom:-40px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <div style="width:300px;height:600px;overflow:hidden;pointer-events:none">
+        <div style="width:375px;height:750px;transform:scale(.8);transform-origin:0 0"><dc-import name="VyralApp" device="mobile" theme="light" preset="composer:filled" hint-size="375px,750px" style="width:375px;height:750px;display:block"></dc-import></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="notes" style="width:1280px;display:flex;flex-direction:column;gap:28px">
+  <div><div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700)">Build</div><h2 style="margin:0;font-size:48px">Developer notes</h2></div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:32px">
+    <sc-for list="{{ notes }}" as="nt">
+      <div class="blueprint" style="padding:18px;display:flex;flex-direction:column;gap:8px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+        <div style="display:flex;align-items:center;gap:8px;color:var(--color-accent-700)"><vy-icon name="{{ nt.icon }}" size="18"></vy-icon><span style="font-size:11px;letter-spacing:.1em;text-transform:uppercase">{{ nt.kicker }}</span></div>
+        <h4 style="margin:0">{{ nt.title }}</h4>
+        <ul style="margin:0;padding-left:18px;font-size:14px;display:flex;flex-direction:column;gap:6px"><sc-for list="{{ nt.items }}" as="it"><li style="text-wrap:pretty">{{ it }}</li></sc-for></ul>
+      </div>
+    </sc-for>
+  </div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  state = { vis: {} };
+  componentDidMount() {
+    this.io = new IntersectionObserver(es => {
+      const add = {}; es.forEach(e => { if (e.isIntersecting) { add[e.target.dataset.k] = true; this.io.unobserve(e.target); } });
+      if (Object.keys(add).length) this.setState(s => ({ vis: Object.assign({}, s.vis, add) }));
+    }, { rootMargin: '300px' });
+    this.seen = new WeakSet();
+    this.observe();
+    this.poll = setInterval(() => this.observe(), 700);
+  }
+  componentDidUpdate() { this.observe(); }
+  componentWillUnmount() { this.io && this.io.disconnect(); clearInterval(this.poll); }
+  observe() { if (!this.io) return; document.querySelectorAll('[data-k]').forEach(el => { if (!this.state.vis[el.dataset.k] && !this.seen.has(el)) { this.seen.add(el); this.io.observe(el); } }); }
+  renderVals() {
+    const vis = this.state.vis;
+    const F = (k, comp, w, title, note, props, minH) => { const on = !!vis[k]; return { k, w: w + 'px', title, note, props, showLanding: on && comp === 'L', showLegal: on && comp === 'G', hide: !on, minH: on ? '0px' : (minH || '1200px') }; };
+    const groups = [
+      { id: 'desk', kicker: 'Full page', title: 'Desktop · 1280', note: 'Light and dark. Nav sticks on scroll; the hero and showcase use the real product screens.', frames: [
+        F('d-l', 'L', 1280, 'Light', 'Default state.', { theme: 'light' }, '3000px'),
+        F('d-d', 'L', 1280, 'Dark', 'Same page with dark tokens.', { theme: 'dark' }, '3000px')] },
+      { id: 'mob', kicker: 'Full page', title: 'Mobile · 375', note: 'Single column. The primary button stays in the nav; links move into the menu.', frames: [
+        F('m-l', 'L', 375, 'Light', 'Default state.', { theme: 'light' }, '3000px'),
+        F('m-d', 'L', 375, 'Dark', 'Same page with dark tokens.', { theme: 'dark' }, '3000px')] },
+      { id: 'pricing', kicker: 'Pricing', title: 'Two variants and the toggles', note: 'Full pricing uses clearly marked placeholder plans. Use "Coming soon" until prices are final.', frames: [
+        F('p-1', 'L', 1280, 'Full · NGN monthly', 'Default for Nigerian visitors.', { only: 'pricing' }),
+        F('p-2', 'L', 1280, 'Full · USD yearly', 'Yearly shows the monthly-equivalent saving.', { only: 'pricing', cur: 'USD', period: 'yearly' }),
+        F('p-3', 'L', 1280, 'Coming soon', 'Pre-launch variant with a waitlist button.', { only: 'pricing', pricing: 'soon' }, '500px'),
+        F('p-4', 'L', 375, 'Mobile · full', 'Cards stack; the table scrolls sideways.', { only: 'pricing' }),
+        F('p-5', 'L', 375, 'Mobile · coming soon', '', { only: 'pricing', pricing: 'soon' }, '600px')] },
+      { id: 'form', kicker: 'Waitlist form', title: 'Six states', note: 'Lives in the closing section. Try it on the live page: an email containing "fail" shows the server error.', frames: [
+        F('f-1', 'L', 640, 'Empty', '', { only: 'cta', form: 'empty' }, '500px'),
+        F('f-2', 'L', 640, 'Focus', '', { only: 'cta', form: 'focus' }, '500px'),
+        F('f-3', 'L', 640, 'Loading', '', { only: 'cta', form: 'loading' }, '500px'),
+        F('f-4', 'L', 640, 'Validation error', '', { only: 'cta', form: 'error' }, '500px'),
+        F('f-5', 'L', 640, 'Server error', '', { only: 'cta', form: 'server' }, '500px'),
+        F('f-6', 'L', 640, 'Success', '', { only: 'cta', form: 'success' }, '500px')] },
+      { id: 'menu', kicker: 'Navigation', title: 'Mobile menu', note: 'The primary button stays visible in both states.', frames: [
+        F('n-1', 'L', 375, 'Closed', '', { only: 'nav' }, '80px'),
+        F('n-2', 'L', 375, 'Open', '', { only: 'nav', menu: true }, '400px'),
+        F('n-3', 'L', 1280, 'Desktop', '', { only: 'nav' }, '80px')] },
+      { id: 'legal', kicker: 'Other pages', title: 'Legal and 404', note: 'Long-form reading layout with a table of contents (sticky on desktop, collapsible on mobile).', frames: [
+        F('g-1', 'G', 1280, 'Privacy policy · desktop', '', { doc: 'privacy' }, '2400px'),
+        F('g-2', 'G', 375, 'Terms of service · mobile', '', { doc: 'terms' }, '3000px'),
+        F('e-1', 'L', 1280, '404 · desktop', '', { page: '404' }, '900px'),
+        F('e-2', 'L', 375, '404 · mobile', '', { page: '404', theme: 'dark' }, '900px')] }];
+    const headlines = [
+      { k: 'A', t: 'Upload once. Post everywhere.', why: 'Current. Short, says the whole product.' },
+      { k: 'B', t: 'One video. Every platform. One place to track it.', why: 'Adds tracking, the second half of the value.' },
+      { k: 'C', t: 'Post to YouTube and TikTok in one go.', why: 'Most literal. Good for paid ads and reviewers.' }];
+    const sublines = [
+      { k: '1', t: 'Publish one video to YouTube and TikTok with a caption made for each, then track every post from one place.' },
+      { k: '2', t: 'Vyral sends your video to YouTube and TikTok with the right caption for each, and shows how every post is doing.' },
+      { k: '3', t: 'For creators, clippers and managers who are done uploading the same video twice.' }];
+    const notes = [
+      { icon: 'coins', kicker: 'Currency toggle', title: 'NGN or USD, monthly or yearly', items: ['Default to NGN for visitors in Nigeria (IP or Accept-Language), USD elsewhere. Save the choice in localStorage.', 'Prices come from a config per currency, not live exchange rates, so they never change mid-visit.', 'Use tabular numbers so the layout does not jump when switching.', 'The toggles are radio groups with aria-checked and arrow-key support.'] },
+      { icon: 'panel-top', kicker: 'Sticky nav and menu', title: 'Quiet until you scroll', items: ['position: sticky. Toggle the background and border with an IntersectionObserver on a 1px sentinel at the top, not a scroll listener.', 'Mobile menu: aria-expanded on the button, Esc and link taps close it, focus moves to the first link and returns to the button on close.', 'Anchor links use scroll-margin-top equal to the nav height.'] },
+      { icon: 'list-collapse', kicker: 'Accordion', title: 'FAQ', items: ['Each question is a button inside an h3, with aria-expanded and aria-controls.', 'Content stays in the HTML when closed (hidden attribute) so search engines and reviewers can read it.', 'Open and close without animation when prefers-reduced-motion is set.'] },
+      { icon: 'mail', kicker: 'Waitlist form', title: 'Submission', items: ['Validate on submit, then live after the first error. The message is linked with aria-describedby and announced with role="alert".', 'POST /waitlist with a hidden honeypot field and rate limiting by IP. Joining twice with the same email returns success.', 'Network error or 5xx: keep the email in the field and show the server error. Success replaces the form and is announced with role="status".', 'Send a confirmation email so addresses are double opt-in.'] },
+      { icon: 'gauge', kicker: 'Performance', title: 'Fast on 3G', items: ['In production, the hero and showcase are static WebP/AVIF screenshots (under 80 KB each) with width and height set, not live UI.', 'The demo video is a click-to-load poster; the player loads only after a tap.', 'Self-host subsetted Barlow and Barlow Condensed with font-display: swap and preload the heading weight.', 'Render the page statically; it should read fully without JavaScript. Target LCP under 2.5s on a slow 4G profile.'] },
+      { icon: 'shield-check', kicker: 'Accessibility and review', title: 'For people and platform reviewers', items: ['One h1, an h2 per section, alt text on every product image, a skip link, visible focus and 44px targets.', 'Privacy policy, terms and a contact email are linked from the footer of every page, and the company name and city are stated.', 'Fill in [Company name] and confirm the domain and email addresses before launch; they are placeholders.', 'Add Organization structured data, a canonical URL and the Open Graph and Twitter card tags.'] }];
+    return { groups, headlines, sublines, notes };
+  }
+}
+</script>
+</body>
+</html>

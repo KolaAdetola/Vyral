@@ -1,0 +1,121 @@
+/**
+ * Everything the publish job reads or writes, behind a narrow interface so the handler can be
+ * tested with fakes. The real implementation goes through workspaceDb(), so every query is scoped
+ * to the job's workspace (CLAUDE.md rule 1).
+ */
+import { workspaceDb, type PlatformErrorType, type PostTargetStatus } from "@vywal/db";
+import type { PublishStage } from "@vywal/shared";
+
+export interface PublishTargetRecord {
+  id: string;
+  status: PostTargetStatus;
+  attempts: number;
+  idempotencyKey: string;
+  externalPostId: string | null;
+  title: string | undefined;
+  caption: string;
+  platformOptions: Record<string, unknown> | undefined;
+  video: { r2Key: string; mimeType: string; sizeBytes: number; durationSec: number };
+  account: {
+    id: string;
+    platform: "YOUTUBE" | "TIKTOK" | "INSTAGRAM";
+    status: "ACTIVE" | "EXPIRED" | "REVOKED" | "DISCONNECTED";
+    externalAccountId: string;
+    encryptedAccessToken: string;
+    encryptedRefreshToken: string | null;
+    tokenExpiresAt: Date | null;
+  };
+}
+
+export interface PublishStore {
+  /** Null when the target doesn't exist in this workspace. */
+  loadTarget(postTargetId: string): Promise<PublishTargetRecord | null>;
+  markPosting(postTargetId: string): Promise<void>;
+  /** Detail while POSTING. `externalPostId` is saved as soon as the platform has the whole upload. */
+  setProgress(postTargetId: string, stage: PublishStage, externalPostId?: string): Promise<void>;
+  markPublished(postTargetId: string, externalPostId: string, externalPostUrl?: string): Promise<void>;
+  markError(
+    postTargetId: string,
+    status: Extract<PostTargetStatus, "QUEUED" | "FAILED">,
+    errorType: PlatformErrorType,
+    errorMessage: string,
+  ): Promise<void>;
+  saveTokens(
+    accountId: string,
+    tokens: { encryptedAccessToken: string; encryptedRefreshToken?: string; tokenExpiresAt: Date },
+  ): Promise<void>;
+  markAccountExpired(accountId: string): Promise<void>;
+}
+
+export function prismaPublishStore(workspaceId: string): PublishStore {
+  const db = workspaceDb(workspaceId);
+  return {
+    async loadTarget(postTargetId) {
+      const t = await db.postTarget.findFirst({
+        where: { id: postTargetId },
+        include: { post: { include: { video: true } }, socialAccount: true },
+      });
+      // Defence in depth: related rows must belong to the same workspace as the target.
+      if (
+        !t ||
+        t.post.workspaceId !== workspaceId ||
+        t.post.video.workspaceId !== workspaceId ||
+        t.socialAccount.workspaceId !== workspaceId
+      ) {
+        return null;
+      }
+      return {
+        id: t.id,
+        status: t.status,
+        attempts: t.attempts,
+        idempotencyKey: t.idempotencyKey,
+        externalPostId: t.externalPostId,
+        title: t.titleOverride ?? t.post.sharedTitle ?? undefined,
+        caption: t.captionOverride ?? t.post.sharedCaption ?? "",
+        platformOptions: (t.platformOptions as Record<string, unknown> | null) ?? undefined,
+        video: {
+          r2Key: t.post.video.r2Key,
+          mimeType: t.post.video.mimeType,
+          sizeBytes: Number(t.post.video.sizeBytes ?? 0),
+          durationSec: t.post.video.durationSec ?? 0,
+        },
+        account: {
+          id: t.socialAccount.id,
+          platform: t.socialAccount.platform,
+          status: t.socialAccount.status,
+          externalAccountId: t.socialAccount.externalAccountId,
+          encryptedAccessToken: t.socialAccount.encryptedAccessToken,
+          encryptedRefreshToken: t.socialAccount.encryptedRefreshToken,
+          tokenExpiresAt: t.socialAccount.tokenExpiresAt,
+        },
+      };
+    },
+    async markPosting(postTargetId) {
+      await db.postTarget.update({
+        where: { id: postTargetId },
+        data: { status: "POSTING", platformStatus: null, attempts: { increment: 1 }, errorType: null, errorMessage: null },
+      });
+    },
+    async setProgress(postTargetId, stage, externalPostId) {
+      await db.postTarget.update({
+        where: { id: postTargetId },
+        data: { platformStatus: stage, ...(externalPostId ? { externalPostId } : {}) },
+      });
+    },
+    async markPublished(postTargetId, externalPostId, externalPostUrl) {
+      await db.postTarget.update({
+        where: { id: postTargetId },
+        data: { status: "PUBLISHED", platformStatus: null, externalPostId, externalPostUrl, publishedAt: new Date() },
+      });
+    },
+    async markError(postTargetId, status, errorType, errorMessage) {
+      await db.postTarget.update({ where: { id: postTargetId }, data: { status, platformStatus: null, errorType, errorMessage } });
+    },
+    async saveTokens(accountId, tokens) {
+      await db.socialAccount.update({ where: { id: accountId }, data: { ...tokens, status: "ACTIVE" } });
+    },
+    async markAccountExpired(accountId) {
+      await db.socialAccount.update({ where: { id: accountId }, data: { status: "EXPIRED" } });
+    },
+  };
+}

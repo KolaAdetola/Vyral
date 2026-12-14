@@ -5,7 +5,11 @@ import {
   videoMetaSchema,
   tiktokOptionsSchema,
   createPostSchema,
+  createWorkspaceSchema,
   VIDEO_LIMITS,
+  UPLOAD,
+  completeMultipartSchema,
+  signPartSchema,
 } from "../index";
 
 describe("PlatformError", () => {
@@ -28,7 +32,7 @@ describe("video limits", () => {
   it("accepts a valid video", () => {
     expect(videoMetaSchema.safeParse(ok).success).toBe(true);
   });
-  it("rejects over 60s, over 50MB, and other formats", () => {
+  it("rejects over 60s, over the size cap, and other formats", () => {
     expect(videoMetaSchema.safeParse({ ...ok, durationSec: 61 }).success).toBe(false);
     expect(
       videoMetaSchema.safeParse({ ...ok, sizeBytes: VIDEO_LIMITS.maxSizeBytes + 1 }).success,
@@ -71,8 +75,80 @@ describe("TikTok publish options (Content Sharing Guidelines)", () => {
 });
 
 describe("createPostSchema", () => {
-  it("needs at least one target", () => {
-    const r = createPostSchema.safeParse({ workspaceId: "w", videoId: "v", targets: [] });
+  const requestId = "6f1c2b8e-3a4d-4e5f-9a0b-1c2d3e4f5a6b";
+  const tiktok = (platformOptions: object, captionOverride?: string) => ({
+    requestId,
+    videoId: "v",
+    sharedCaption: "hello",
+    targets: [{ socialAccountId: "a", platform: "TIKTOK", platformOptions, captionOverride }],
+  });
+
+  it("needs at least one target and a request id", () => {
+    expect(createPostSchema.safeParse({ requestId, videoId: "v", targets: [] }).success).toBe(false);
+    expect(createPostSchema.safeParse({ ...tiktok({ privacyLevel: "SELF_ONLY", userConsented: true }), requestId: "x" }).success).toBe(false);
+  });
+
+  it("runs TikTok targets through tiktokOptionsSchema", () => {
+    expect(createPostSchema.safeParse(tiktok({ privacyLevel: "SELF_ONLY", userConsented: true })).success).toBe(true);
+    // No privacy chosen
+    expect(createPostSchema.safeParse(tiktok({ userConsented: true })).success).toBe(false);
+    // No consent
+    expect(createPostSchema.safeParse(tiktok({ privacyLevel: "SELF_ONLY" })).success).toBe(false);
+    // Branded content can't be private
+    const r = createPostSchema.safeParse(tiktok({ privacyLevel: "SELF_ONLY", userConsented: true, commercialContent: true, brandedContent: true }));
     expect(r.success).toBe(false);
+    expect(r.error?.issues[0]?.path).toEqual(["targets", 0, "platformOptions", "privacyLevel"]);
+  });
+
+  it("holds TikTok captions to 2200 characters", () => {
+    const ok = { privacyLevel: "SELF_ONLY", userConsented: true };
+    expect(createPostSchema.safeParse(tiktok(ok, "x".repeat(2200))).success).toBe(true);
+    expect(createPostSchema.safeParse(tiktok(ok, "x".repeat(2201))).success).toBe(false);
+  });
+
+  it("ignores a workspaceId in the body (the workspace comes from the session)", () => {
+    const r = createPostSchema.safeParse({ ...tiktok({ privacyLevel: "SELF_ONLY", userConsented: true }), workspaceId: "ws_b" });
+    expect(r.success && "workspaceId" in r.data).toBe(false);
+  });
+});
+
+describe("resumable upload", () => {
+  it("uses parts of at least 5 MiB, as R2 requires", () => {
+    expect(UPLOAD.partSizeBytes).toBeGreaterThanOrEqual(5 * 1024 * 1024);
+  });
+  it("fits the largest allowed video within the part limit", () => {
+    expect(Math.ceil(VIDEO_LIMITS.maxSizeBytes / UPLOAD.partSizeBytes)).toBeLessThan(UPLOAD.maxParts);
+  });
+  it("validates part signing and completion requests", () => {
+    const base = { workspaceId: "w", videoId: "v", uploadId: "u" };
+    expect(signPartSchema.safeParse({ ...base, partNumber: 1 }).success).toBe(true);
+    expect(signPartSchema.safeParse({ ...base, partNumber: 0 }).success).toBe(false);
+    expect(completeMultipartSchema.safeParse({ ...base, parts: [] }).success).toBe(false);
+    expect(
+      completeMultipartSchema.safeParse({ ...base, parts: [{ partNumber: 1, etag: "abc" }] }).success,
+    ).toBe(true);
+  });
+});
+
+describe("createWorkspaceSchema", () => {
+  it("trims the name and accepts each purpose", () => {
+    for (const purpose of ["OWN", "CLIENT", "TEAM"] as const) {
+      expect(createWorkspaceSchema.parse({ name: "  Ada Creates  ", purpose })).toEqual({ name: "Ada Creates", purpose });
+    }
+  });
+
+  it("rejects an empty or blank name", () => {
+    expect(createWorkspaceSchema.safeParse({ name: "", purpose: "OWN" }).success).toBe(false);
+    expect(createWorkspaceSchema.safeParse({ name: "   ", purpose: "OWN" }).success).toBe(false);
+  });
+
+  it("rejects a name over 60 characters", () => {
+    expect(createWorkspaceSchema.safeParse({ name: "x".repeat(60), purpose: "OWN" }).success).toBe(true);
+    expect(createWorkspaceSchema.safeParse({ name: "x".repeat(61), purpose: "OWN" }).success).toBe(false);
+  });
+
+  it("rejects an unknown or missing purpose", () => {
+    expect(createWorkspaceSchema.safeParse({ name: "Ada", purpose: "PERSONAL" }).success).toBe(false);
+    expect(createWorkspaceSchema.safeParse({ name: "Ada" }).success).toBe(false);
   });
 });

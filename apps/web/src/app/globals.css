@@ -1,26 +1,202 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/*
+ * Vywal design tokens: the dark product theme from design/source/styles.css and the dark overrides
+ * in design/source/app.dc.html (see design/README.md). Defined here once; components use the
+ * utilities these create (bg-surface, text-muted, border-divider, ...) and never a raw hex value.
+ */
+@theme {
+  /* Only these colours exist: Tailwind's default palette is switched off. */
+  --color-*: initial;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-background: #131517;
+  --color-surface: #1c1f22;
+  --color-foreground: #e7e9eb;
+  --color-muted: #a7aaad;
+  --color-divider: color-mix(in srgb, #e7e9eb 17%, transparent);
+  --color-hairline: color-mix(in srgb, #e7e9eb 7%, transparent);
+  --color-field: #0c141c;
+  --color-paper: #f2f2f3;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  --color-accent: #82a8cd;
+  --color-accent-100: #1d2d3d;
+  --color-accent-200: #2c455d;
+  --color-accent-300: #416180;
+  --color-accent-400: #597ea3;
+  --color-accent-500: #749dc4;
+  --color-accent-600: #94bce3;
+  --color-accent-700: #b5d9fd;
+  --color-accent-800: #d6ebff;
+  --color-accent-900: #eef6ff;
+
+  --color-neutral-100: #2b2b2d;
+  --color-neutral-800: #e7e7ea;
+
+  --color-ok: #86d3ad;
+  --color-ok-bg: #163126;
+  --color-warn: #ecc46a;
+  --color-warn-bg: #352a11;
+  --color-err: #f39a91;
+  --color-err-bg: #3a1b18;
+
+  /* Platform marks, as the design draws them. */
+  --color-youtube: #ff0033;
+  --color-tiktok: #000000;
+  --color-instagram: #c13584;
+  --color-google: #4285f4;
+  --color-black: #000000;
+  --color-white: #ffffff;
+
+  /* Barlow Condensed 600 for headings, Barlow for body (loaded with next/font in layout.tsx). */
+  --font-heading: var(--font-barlow-condensed), system-ui, sans-serif;
+  --font-body: var(--font-barlow), system-ui, sans-serif;
+  --font-sans: var(--font-barlow), system-ui, sans-serif;
+
+  /* The design system's spacing steps (p-step-3, gap-step-2, ...). Layout spacing in the app
+     screens uses the default 4px grid, as app.dc.html does. */
+  --spacing-step-1: 3.4px;
+  --spacing-step-2: 6.8px;
+  --spacing-step-3: 10.2px;
+  --spacing-step-4: 13.6px;
+  --spacing-step-6: 20.4px;
+  --spacing-step-8: 27.2px;
+
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 7px;
+
+  --shadow-sm: 0 1px 2px color-mix(in srgb, #2b2b2d 14%, transparent);
+  --shadow-md: 0 3px 10px color-mix(in srgb, #2b2b2d 16%, transparent);
+  --shadow-lg: 0 12px 32px rgb(0 0 0 / 0.55);
+
+  --animate-pulse: vy-pulse 1.4s ease-in-out infinite;
+
+  @keyframes vy-pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.4;
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  body {
+    background: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-heading);
+    font-weight: 600;
+    line-height: 1.12;
+    letter-spacing: -0.015em;
+  }
+  h1 {
+    font-size: 32px;
+  }
+  h2 {
+    font-size: 32px;
+  }
+  h3 {
+    font-size: 25px;
+  }
+  h4 {
+    font-size: 20px;
+  }
+  @media (width >= 48rem) {
+    h1 {
+      font-size: 42px;
+    }
+  }
+
+  a {
+    text-underline-offset: 3px;
+  }
+
+  :focus {
+    outline: none;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--color-accent) 30%, transparent);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}
+
+/*
+ * The design's "blueprint" frame: a hairline box with registration marks at each corner. Used on
+ * primary buttons and section cards; <Corners /> renders the four marks.
+ */
+@layer components {
+  .blueprint {
+    position: relative;
+    border: 1px solid var(--color-divider);
+  }
+  .blueprint > .corner {
+    position: absolute;
+    width: 11px;
+    height: 11px;
+    pointer-events: none;
+    color: color-mix(in srgb, var(--color-foreground) 55%, transparent);
+  }
+  .blueprint > .corner::before,
+  .blueprint > .corner::after {
+    content: "";
+    position: absolute;
+    background: currentColor;
+  }
+  .blueprint > .corner::before {
+    left: 5px;
+    top: 0;
+    width: 1px;
+    height: 100%;
+  }
+  .blueprint > .corner::after {
+    top: 5px;
+    left: 0;
+    width: 100%;
+    height: 1px;
+  }
+  .blueprint > .corner.tl {
+    top: -6px;
+    left: -6px;
+  }
+  .blueprint > .corner.tr {
+    top: -6px;
+    right: -6px;
+  }
+  .blueprint > .corner.bl {
+    bottom: -6px;
+    left: -6px;
+  }
+  .blueprint > .corner.br {
+    bottom: -6px;
+    right: -6px;
+  }
 }

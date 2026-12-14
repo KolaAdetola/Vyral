@@ -4,17 +4,21 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "connect:youtube": "tsx --env-file-if-exists=../../.env scripts/connect-youtube.ts"
   },
   "dependencies": {
+    "@vywal/db": "workspace:*",
     "@vywal/shared": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^20",
     "tsx": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^2.1.9"
   }
 }

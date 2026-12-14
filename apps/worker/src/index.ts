@@ -1,4 +1,18 @@
 import { createServer } from "node:http";
+import { decryptToken, encryptToken } from "@vywal/db";
+import { QUEUES, type PublishJobData } from "@vywal/shared";
+import { PgBossQueue, assertDriversAllowed, getStorage, mockModeInfo } from "@vywal/shared/server";
+import { createAdapters } from "./adapters";
+import { handlePublish, type Logger } from "./jobs/publish";
+import { prismaPublishStore } from "./jobs/publish-store";
+
+// A mock driver must never reach real users: refuse to start at all (docs/NO_COST_MODE.md).
+try {
+  assertDriversAllowed();
+} catch (e) {
+  console.error(`worker: ${(e as Error).message}`);
+  process.exit(1);
+}
 
 const server = createServer((request, response) => {
   if (request.method === "GET" && request.url === "/health") {
@@ -15,3 +29,44 @@ const port = Number(process.env.PORT ?? 3001);
 server.listen(port, () => {
   console.log(`Worker listening on port ${port}`);
 });
+
+/** Structured logs with ids and error types only. Never pass tokens or platform bodies here. */
+const log: Logger = {
+  info: (msg, fields) => console.log(JSON.stringify({ level: "info", msg, ...fields })),
+  warn: (msg, fields) => console.warn(JSON.stringify({ level: "warn", msg, ...fields })),
+};
+
+let queue: PgBossQueue | undefined;
+
+async function startJobs() {
+  const drivers = mockModeInfo();
+  if (drivers.active) log.warn("worker: MOCK MODE", { storage: drivers.storage, platforms: drivers.platforms });
+  queue = new PgBossQueue();
+  const adapters = createAdapters(process.env, undefined, (msg) => log.warn(`worker: ${msg}`));
+  const storage = getStorage();
+  await queue.work<PublishJobData>(
+    QUEUES.publish,
+    handlePublish({
+      storeFor: prismaPublishStore,
+      adapters,
+      signVideoUrl: (key) => storage.signGet(key),
+      encrypt: (plaintext) => encryptToken(plaintext),
+      decrypt: (stored) => decryptToken(stored),
+      log,
+    }),
+  );
+  log.info("worker: listening for publish jobs");
+}
+
+startJobs().catch((e: Error) => {
+  // Keep /health up so the host doesn't crash-loop; the message says what's missing.
+  console.error("worker: failed to start jobs:", e.message);
+});
+
+async function shutdown() {
+  server.close();
+  await queue?.stop();
+  process.exit(0);
+}
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);

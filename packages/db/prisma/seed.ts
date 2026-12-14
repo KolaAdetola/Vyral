@@ -1,14 +1,34 @@
 /**
  * Seed data for local dev and the workspace-isolation tests.
  * Two workspaces with different members so cross-workspace leaks are easy to spot.
- * Tokens here are FAKE placeholders, never real credentials.
+ *
+ * The YouTube and TikTok accounts in seed_ws_a are "mock-connected" (docs/NO_COST_MODE.md): their
+ * tokens are FAKE strings, encrypted with TOKEN_ENCRYPTION_KEY like real ones, so the publish job
+ * can decrypt them and PLATFORM_DRIVER=mock can publish without connect:youtube.
  */
 import { PrismaClient, Role, Platform, PostTargetStatus } from "@prisma/client";
+import { encryptToken } from "../src/crypto";
 
 const prisma = new PrismaClient();
 const FAKE_HASH = "seed-not-a-real-password-hash"; // replace with Auth.js hashing once auth lands
 
+/** Fresh fake tokens, encrypted. Re-seeding also repairs accounts seeded before encryption. */
+function mockTokens(label: string) {
+  return {
+    encryptedAccessToken: encryptToken(`mock_access_${label}`),
+    encryptedRefreshToken: encryptToken(`mock_refresh_${label}`),
+    tokenExpiresAt: new Date(Date.now() + 3600_000),
+    status: "ACTIVE" as const,
+  };
+}
+
 async function main() {
+  if (!process.env.TOKEN_ENCRYPTION_KEY) {
+    throw new Error(
+      "TOKEN_ENCRYPTION_KEY is not set. Generate one with `openssl rand -base64 32` and add it to .env.",
+    );
+  }
+
   const [kola, femi, manager] = await Promise.all(
     [
       { email: "kola@example.com", name: "Kola" },
@@ -58,15 +78,13 @@ async function main() {
         externalAccountId: "UC_seed_channel",
       },
     },
-    update: {},
+    update: mockTokens("youtube"),
     create: {
       workspaceId: wsA.id,
       platform: Platform.YOUTUBE,
       externalAccountId: "UC_seed_channel",
       displayName: "Vywal Studio (YouTube)",
-      encryptedAccessToken: "FAKE_ENCRYPTED_ACCESS",
-      encryptedRefreshToken: "FAKE_ENCRYPTED_REFRESH",
-      tokenExpiresAt: new Date(Date.now() + 3600_000),
+      ...mockTokens("youtube"),
     },
   });
   const tt = await prisma.socialAccount.upsert({
@@ -77,15 +95,13 @@ async function main() {
         externalAccountId: "tt_seed_user",
       },
     },
-    update: {},
+    update: mockTokens("tiktok"),
     create: {
       workspaceId: wsA.id,
       platform: Platform.TIKTOK,
       externalAccountId: "tt_seed_user",
       displayName: "@vywalstudio",
-      encryptedAccessToken: "FAKE_ENCRYPTED_ACCESS",
-      encryptedRefreshToken: "FAKE_ENCRYPTED_REFRESH",
-      tokenExpiresAt: new Date(Date.now() + 3600_000),
+      ...mockTokens("tiktok"),
     },
   });
 
@@ -164,6 +180,7 @@ async function main() {
   }
 
   console.log("Seeded: 3 users, 2 workspaces, 2 social accounts, 1 video, 1 post, 2 targets.");
+  console.log(`Mock-connected accounts in ${wsA.id}: YOUTUBE ${yt.id}, TIKTOK ${tt.id}`);
 }
 
 main()

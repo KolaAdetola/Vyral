@@ -23,6 +23,13 @@ enum Role {
   VIEWER
 }
 
+// "Who is it for?" on the first-run workspace screen. Nothing reads it yet (plan defaults, analytics later).
+enum WorkspacePurpose {
+  OWN
+  CLIENT
+  TEAM
+}
+
 enum Platform {
   YOUTUBE
   TIKTOK
@@ -74,10 +81,10 @@ model User {
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
-  authAccounts AuthAccount[]
-  memberships  Membership[]
-  videos       Video[]        @relation("VideoUploader")
-  posts        Post[]         @relation("PostCreator")
+  authAccounts  AuthAccount[]
+  memberships   Membership[]
+  videos        Video[]        @relation("VideoUploader")
+  posts         Post[]         @relation("PostCreator")
   notifications Notification[]
 
   @@map("users")
@@ -120,10 +127,12 @@ model Workspace {
   id                 String   @id @default(cuid())
   name               String
   plan               String   @default("free") // tiers undecided (Phase 2)
+  purpose            WorkspacePurpose?
   paystackCustomerId String?  @map("paystack_customer_id")
   createdAt          DateTime @default(now()) @map("created_at")
 
   memberships    Membership[]
+  oauthStates    OAuthState[]
   socialAccounts SocialAccount[]
   videos         Video[]
   posts          Post[]
@@ -150,6 +159,26 @@ model Membership {
   @@map("memberships")
 }
 
+// One in-flight OAuth connect (e.g. TikTok). Bound to the user and workspace that started it and
+// to their browser (cookie), single use, short-lived. Only a hash of `state` is stored.
+model OAuthState {
+  id                    String    @id @default(cuid())
+  workspaceId           String    @map("workspace_id")
+  userId                String    @map("user_id")
+  platform              Platform
+  stateHash             String    @unique @map("state_hash")
+  // PKCE verifier, encrypted with TOKEN_ENCRYPTION_KEY like a token.
+  encryptedCodeVerifier String    @map("encrypted_code_verifier") @db.Text
+  expiresAt             DateTime  @map("expires_at")
+  consumedAt            DateTime? @map("consumed_at")
+  createdAt             DateTime  @default(now()) @map("created_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@map("oauth_states")
+}
+
 // ───────────────────── Publishing ─────────────────────
 
 // A connected YouTube / TikTok / Instagram account. Belongs to the workspace, not the user,
@@ -160,6 +189,7 @@ model SocialAccount {
   platform              Platform
   externalAccountId     String              @map("external_account_id")
   displayName           String              @map("display_name")
+  avatarUrl             String?             @map("avatar_url")
   encryptedAccessToken  String              @map("encrypted_access_token") @db.Text
   encryptedRefreshToken String?             @map("encrypted_refresh_token") @db.Text
   tokenExpiresAt        DateTime?           @map("token_expires_at")
@@ -198,20 +228,24 @@ model Video {
 
 // One publishing action for one video. Fans out into one PostTarget per platform account.
 model Post {
-  id            String    @id @default(cuid())
-  workspaceId   String    @map("workspace_id")
-  videoId       String    @map("video_id")
-  createdBy     String    @map("created_by")
-  sharedCaption String?   @map("shared_caption") @db.Text
-  sharedTitle   String?   @map("shared_title")
-  scheduledAt   DateTime? @map("scheduled_at") // Phase 2, always stored as UTC
-  createdAt     DateTime  @default(now()) @map("created_at")
+  id              String    @id @default(cuid())
+  workspaceId     String    @map("workspace_id")
+  videoId         String    @map("video_id")
+  createdBy       String    @map("created_by")
+  sharedCaption   String?   @map("shared_caption") @db.Text
+  sharedTitle     String?   @map("shared_title")
+  scheduledAt     DateTime? @map("scheduled_at") // Phase 2, always stored as UTC
+  // Set by the composer once per Publish click, so a double click or a retried request
+  // returns the same post instead of creating a second one.
+  clientRequestId String?   @map("client_request_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
 
   workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   video     Video        @relation(fields: [videoId], references: [id])
   creator   User         @relation("PostCreator", fields: [createdBy], references: [id])
   targets   PostTarget[]
 
+  @@unique([workspaceId, clientRequestId])
   @@index([workspaceId])
   @@index([videoId])
   @@map("posts")
@@ -219,26 +253,29 @@ model Post {
 
 // One post to one account. One queue job per target so one platform failing never blocks the others.
 model PostTarget {
-  id               String            @id @default(cuid())
-  workspaceId      String            @map("workspace_id")
-  postId           String            @map("post_id")
-  socialAccountId  String            @map("social_account_id")
-  captionOverride  String?           @map("caption_override") @db.Text
-  titleOverride    String?           @map("title_override")
+  id              String             @id @default(cuid())
+  workspaceId     String             @map("workspace_id")
+  postId          String             @map("post_id")
+  socialAccountId String             @map("social_account_id")
+  captionOverride String?            @map("caption_override") @db.Text
+  titleOverride   String?            @map("title_override")
   // Per-platform publish options, validated by Zod in packages/shared.
   // TikTok: { privacyLevel, disableComment, disableDuet, disableStitch, commercialContent, ... }
-  platformOptions  Json?             @map("platform_options")
-  status           PostTargetStatus  @default(QUEUED)
+  platformOptions Json?              @map("platform_options")
+  status          PostTargetStatus   @default(QUEUED)
+  // Detail while status is POSTING: UPLOADING or PROCESSING. The status itself stays one of the
+  // four values above (CLAUDE.md rule 5); this only lets the UI say which step it's on.
+  platformStatus  String?            @map("platform_status")
   // Stable per target so a retry can never double-post.
-  idempotencyKey   String            @unique @map("idempotency_key") @default(cuid())
-  externalPostId   String?           @map("external_post_id")
-  externalPostUrl  String?           @map("external_post_url")
-  errorType        PlatformErrorType? @map("error_type")
-  errorMessage     String?           @map("error_message") @db.Text
-  attempts         Int               @default(0)
-  publishedAt      DateTime?         @map("published_at")
-  createdAt        DateTime          @default(now()) @map("created_at")
-  updatedAt        DateTime          @updatedAt @map("updated_at")
+  idempotencyKey  String             @unique @default(cuid()) @map("idempotency_key")
+  externalPostId  String?            @map("external_post_id")
+  externalPostUrl String?            @map("external_post_url")
+  errorType       PlatformErrorType? @map("error_type")
+  errorMessage    String?            @map("error_message") @db.Text
+  attempts        Int                @default(0)
+  publishedAt     DateTime?          @map("published_at")
+  createdAt       DateTime           @default(now()) @map("created_at")
+  updatedAt       DateTime           @updatedAt @map("updated_at")
 
   workspace     Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   post          Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
@@ -273,12 +310,12 @@ model Metric {
 // ───────────────────── Phase 2 ─────────────────────
 
 model Subscription {
-  id                       String   @id @default(cuid())
-  workspaceId              String   @unique @map("workspace_id")
+  id                       String    @id @default(cuid())
+  workspaceId              String    @unique @map("workspace_id")
   plan                     String
   currency                 String // NGN | USD
   status                   String
-  paystackSubscriptionCode String?  @map("paystack_subscription_code")
+  paystackSubscriptionCode String?   @map("paystack_subscription_code")
   currentPeriodEnd         DateTime? @map("current_period_end")
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
