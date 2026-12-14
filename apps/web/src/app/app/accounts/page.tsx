@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
 import { revalidatePath } from "next/cache";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
+import { CircleCheck, Link as LinkIcon, Unlink } from "lucide-react";
 import { workspaceDb, type SocialAccountStatus } from "@vywal/db";
 import { getApiContext, getCurrentContext, hasRole } from "@/lib/context";
 import { disconnectAccount } from "@/lib/tiktok-connect";
-import { Alert, Badge, buttonClass, Card, EmptyState, Spinner } from "@/components/ui";
+import { fmtDate } from "@/lib/format";
+import { ConnectButton, DisconnectButton } from "@/components/account-actions";
+import { Alert, Avatar, Badge, EmptyState, PageHeader, PLATFORM, PlatformMark, Skeleton, type PlatformKey, type Tone } from "@/components/ui";
+import type { LucideIcon } from "lucide-react";
 
-export const metadata: Metadata = { title: "Accounts · Vywal" };
+export const metadata: Metadata = { title: "Connected accounts · Vywal" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -19,11 +23,11 @@ const ERRORS: Record<string, string> = {
   used: "That connect link was already used. Try again.",
 };
 
-const STATUS: Record<SocialAccountStatus, { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
-  ACTIVE: { label: "Connected", tone: "success" },
-  EXPIRED: { label: "Needs reconnecting", tone: "warning" },
-  REVOKED: { label: "Access removed", tone: "danger" },
-  DISCONNECTED: { label: "Disconnected", tone: "neutral" },
+const STATUS: Record<SocialAccountStatus, { label: string; tone: Tone; icon: LucideIcon }> = {
+  ACTIVE: { label: "Connected", tone: "ok", icon: CircleCheck },
+  EXPIRED: { label: "Needs reconnect", tone: "err", icon: Unlink },
+  REVOKED: { label: "Needs reconnect", tone: "err", icon: Unlink },
+  DISCONNECTED: { label: "Disconnected", tone: "neutral", icon: Unlink },
 };
 
 async function disconnect(formData: FormData) {
@@ -32,142 +36,123 @@ async function disconnect(formData: FormData) {
   if (!ctx || !hasRole(ctx, "EDITOR")) return;
   await disconnectAccount(ctx, String(formData.get("accountId") ?? ""));
   revalidatePath("/app/accounts");
-}
-
-function Avatar({ src, name }: { src: string | null; name: string }) {
-  if (!src) {
-    return (
-      <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-surface-2 text-lg font-semibold text-accent">
-        {name.slice(0, 1).toUpperCase()}
-      </span>
-    );
-  }
-  // eslint-disable-next-line @next/next/no-img-element -- TikTok CDN avatars; no remote image config needed
-  return <img src={src} alt="" width={48} height={48} className="size-12 shrink-0 rounded-full object-cover" />;
+  revalidatePath("/app", "layout");
 }
 
 async function Notice({ searchParams }: { searchParams: SearchParams }) {
   const p = await searchParams;
-  if (p.connected === "tiktok") return <Alert tone="success">TikTok connected.</Alert>;
+  if (p.connected === "tiktok") return <Alert tone="success">TikTok connected. You can post to it from New post.</Alert>;
   if (typeof p.error === "string") {
     return <Alert tone="danger">{ERRORS[p.error] ?? "The TikTok connection couldn't be checked. Try again."}</Alert>;
   }
   return null;
 }
 
-async function AccountList() {
+const TITLE = "Connected accounts";
+const DESCRIPTION = "Accounts this workspace can post to.";
+
+async function AccountList({ notice }: { notice: ReactNode }) {
   const ctx = await getCurrentContext();
   const canEdit = hasRole(ctx, "EDITOR");
   const accounts = await workspaceDb(ctx.workspaceId).socialAccount.findMany({
     where: { status: { not: "DISCONNECTED" } },
     orderBy: { createdAt: "asc" },
-    select: { id: true, platform: true, displayName: true, avatarUrl: true, status: true },
+    select: { id: true, platform: true, displayName: true, avatarUrl: true, status: true, createdAt: true },
   });
-  const tiktok = accounts.filter((a) => a.platform === "TIKTOK");
-  const youtube = accounts.filter((a) => a.platform === "YOUTUBE");
+
+  if (accounts.length === 0) {
+    return (
+      <>
+        <PageHeader title={TITLE} description={DESCRIPTION} />
+        {notice}
+        <EmptyState icon={LinkIcon} title="No accounts connected" action={canEdit ? <ConnectButton icon={false} /> : null}>
+          Connect a YouTube channel or TikTok account. You&apos;ll approve access on their site, and can remove it any
+          time.
+        </EmptyState>
+      </>
+    );
+  }
+
+  const groups = (["YOUTUBE", "TIKTOK"] as const)
+    .map((platform) => ({ platform, list: accounts.filter((a) => a.platform === platform) }))
+    .filter((g) => g.list.length > 0);
 
   return (
     <>
-      <section className="flex flex-col gap-3" aria-labelledby="tiktok-heading">
-        <div className="flex items-center justify-between gap-2">
-          <h2 id="tiktok-heading" className="text-lg font-semibold">
-            TikTok
-          </h2>
-          {canEdit && tiktok.length > 0 ? (
-            <a href="/api/oauth/tiktok/start" className={buttonClass("secondary")}>
-              Connect another
-            </a>
-          ) : null}
-        </div>
-        {tiktok.length === 0 ? (
-          <EmptyState
-            title="No TikTok account connected"
-            action={
-              canEdit ? (
-                <a href="/api/oauth/tiktok/start" className={buttonClass("primary")}>
-                  Connect TikTok
-                </a>
-              ) : null
-            }
+      <PageHeader
+        title={TITLE}
+        description={DESCRIPTION}
+        action={canEdit ? <ConnectButton variant="secondary" /> : null}
+      />
+      {notice}
+      {groups.map((g) => (
+        <section key={g.platform} aria-labelledby={`group-${g.platform}`} className="flex flex-col">
+          <h2
+            id={`group-${g.platform}`}
+            className="flex items-center gap-2 border-b border-divider pb-2.5 text-lg leading-none"
           >
-            Connect TikTok so Vywal can post your videos there.
-          </EmptyState>
-        ) : (
-          tiktok.map((a) => {
-            const s = STATUS[a.status];
-            const needsReconnect = a.status === "EXPIRED" || a.status === "REVOKED";
-            return (
-              <Card key={a.id}>
-                <div className="flex items-center gap-3">
-                  <Avatar src={a.avatarUrl} name={a.displayName} />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate font-semibold">{a.displayName}</div>
-                    <Badge tone={s.tone}>{s.label}</Badge>
-                  </div>
-                </div>
-                {canEdit ? (
-                  <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
-                    {needsReconnect ? (
-                      <a href="/api/oauth/tiktok/start" className={buttonClass("primary")}>
-                        Reconnect
-                      </a>
-                    ) : null}
-                    <form action={disconnect}>
-                      <input type="hidden" name="accountId" value={a.id} />
-                      <button type="submit" className={buttonClass("danger", "w-full sm:w-auto")}>
-                        Disconnect
-                      </button>
-                    </form>
-                  </div>
-                ) : null}
-              </Card>
-            );
-          })
-        )}
-      </section>
-
-      <section className="flex flex-col gap-3" aria-labelledby="youtube-heading">
-        <h2 id="youtube-heading" className="text-lg font-semibold">
-          YouTube
-        </h2>
-        <Card>
-          {youtube.length > 0 ? (
-            <ul className="mb-3 flex flex-col gap-2">
-              {youtube.map((a) => (
-                <li key={a.id} className="flex items-center gap-3">
-                  <Avatar src={a.avatarUrl} name={a.displayName} />
-                  <span className="min-w-0 flex-1 truncate font-medium">{a.displayName}</span>
-                  <Badge tone={STATUS[a.status].tone}>{STATUS[a.status].label}</Badge>
+            <PlatformMark platform={g.platform} size={20} />
+            {PLATFORM[g.platform].name}
+          </h2>
+          <ul>
+            {g.list.map((a) => {
+              const s = STATUS[a.status];
+              const broken = a.status === "EXPIRED" || a.status === "REVOKED";
+              return (
+                <li key={a.id} className="flex flex-wrap items-center gap-3 border-b border-hairline py-3">
+                  <Avatar src={a.avatarUrl} name={a.displayName} size={40} />
+                  <span className="flex min-w-0 flex-[1_1_140px] flex-col leading-snug">
+                    <span className="truncate font-semibold">{a.displayName}</span>
+                    <span className="text-[13px] text-muted">Connected {fmtDate(a.createdAt)}</span>
+                  </span>
+                  <Badge tone={s.tone} icon={s.icon}>
+                    {s.label}
+                  </Badge>
+                  {canEdit && broken && g.platform === "TIKTOK" ? (
+                    <ConnectButton label="Reconnect" reconnectHandle={a.displayName} className="min-h-10" />
+                  ) : null}
+                  {canEdit && !broken ? (
+                    <DisconnectButton
+                      accountId={a.id}
+                      handle={a.displayName}
+                      platformName={PLATFORM[g.platform as PlatformKey].name}
+                      action={disconnect}
+                    />
+                  ) : null}
                 </li>
-              ))}
-            </ul>
-          ) : null}
-          <p className="text-sm text-muted">Connecting YouTube from here is coming soon.</p>
-          <button type="button" disabled className={buttonClass("secondary", "mt-3 w-full sm:w-auto")}>
-            Connect YouTube
-          </button>
-        </Card>
-      </section>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+      <div className="flex items-center gap-2.5 text-sm text-muted">
+        <PlatformMark platform="INSTAGRAM" size={20} className="opacity-50" />
+        Instagram · coming soon
+      </div>
     </>
   );
 }
 
 export default function AccountsPage({ searchParams }: { searchParams: SearchParams }) {
+  const notice = (
+    <Suspense fallback={null}>
+      <Notice searchParams={searchParams} />
+    </Suspense>
+  );
   return (
-    <>
-      <h1 className="text-2xl font-semibold">Accounts</h1>
-      <Suspense fallback={null}>
-        <Notice searchParams={searchParams} />
-      </Suspense>
-      <Suspense
-        fallback={
-          <div className="py-10">
-            <Spinner label="Loading accounts" />
+    <Suspense
+      fallback={
+        <>
+          <PageHeader title={TITLE} description={DESCRIPTION} />
+          <div className="flex flex-col gap-3" aria-busy="true" aria-label="Loading accounts">
+            <Skeleton className="h-8 w-40" />
+            <Skeleton className="h-16" />
+            <Skeleton className="h-16" />
           </div>
-        }
-      >
-        <AccountList />
-      </Suspense>
-    </>
+        </>
+      }
+    >
+      <AccountList notice={notice} />
+    </Suspense>
   );
 }

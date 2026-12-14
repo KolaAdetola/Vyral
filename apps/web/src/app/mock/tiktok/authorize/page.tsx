@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { randomBytes } from "node:crypto";
 import { isProduction, MOCK_CODE_PREFIX, platformDriver, TIKTOK_CALLBACK_PATH } from "@vywal/shared/server";
-import { buttonClass, Card, Spinner } from "@/components/ui";
+import { buttonClass, Card, Corners, Spinner } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Mock TikTok consent · Vywal" };
 
@@ -35,19 +35,20 @@ async function Consent({ searchParams }: { searchParams: SearchParams }) {
   return (
     <Card>
       <div className="flex flex-col items-center gap-3 text-center">
-        <Image src="/brand/vywal-icon.svg" alt="" width={48} height={48} />
-        <h1 className="text-xl font-semibold">Vywal would like to access your TikTok account</h1>
+        <Image src="/brand/vywal-mark.svg" alt="" width={48} height={48} />
+        <h1 className="text-[28px]">Vywal would like to access your TikTok account</h1>
         <p className="text-sm text-muted">Signed in as mock_creator</p>
       </div>
       <ul className="mt-5 flex flex-col gap-2 text-sm">
         {scopes.map((s) => (
-          <li key={s} className="rounded-lg bg-surface-2 px-3 py-2">
+          <li key={s} className="bg-surface px-3 py-2">
             {SCOPE_TEXT[s] ?? s}
           </li>
         ))}
       </ul>
       <div className="mt-6 flex flex-col gap-2">
         <a href={`${TIKTOK_CALLBACK_PATH}?${approve}`} className={buttonClass("primary")}>
+          <Corners />
           Authorize
         </a>
         <a href={`${TIKTOK_CALLBACK_PATH}?${cancel}`} className={buttonClass("ghost")}>
@@ -61,7 +62,7 @@ async function Consent({ searchParams }: { searchParams: SearchParams }) {
 export default function MockTikTokAuthorize({ searchParams }: { searchParams: SearchParams }) {
   return (
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-4 px-4 py-10">
-      <p className="rounded-lg border border-dashed border-accent/60 p-2 text-center text-xs font-semibold uppercase tracking-wide text-accent">
+      <p className="border border-dashed border-accent p-2 text-center text-xs font-semibold tracking-[0.1em] text-accent uppercase">
         Mock TikTok · not the real consent screen
       </p>
       <Suspense fallback={<Spinner label="Loading" />}>
