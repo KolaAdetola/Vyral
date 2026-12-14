@@ -23,6 +23,13 @@ enum Role {
   VIEWER
 }
 
+// "Who is it for?" on the first-run workspace screen. Nothing reads it yet (plan defaults, analytics later).
+enum WorkspacePurpose {
+  OWN
+  CLIENT
+  TEAM
+}
+
 enum Platform {
   YOUTUBE
   TIKTOK
@@ -120,6 +127,7 @@ model Workspace {
   id                 String   @id @default(cuid())
   name               String
   plan               String   @default("free") // tiers undecided (Phase 2)
+  purpose            WorkspacePurpose?
   paystackCustomerId String?  @map("paystack_customer_id")
   createdAt          DateTime @default(now()) @map("created_at")
 
