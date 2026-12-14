@@ -40,7 +40,7 @@ Phase 0 and the publish spike come first because they are the riskiest path.
 
 ### 3. YouTube
 - [ ] Google Cloud project, YouTube Data API v3, OAuth consent screen named **Vywal** (start the audit early; it takes longest)
-- [ ] YouTube OAuth connect: encrypted tokens, expiry/revoke detection, reconnect prompt, disconnect
+- [x] YouTube OAuth connect: encrypted tokens, expiry/revoke detection, reconnect prompt, disconnect (works in mock mode; not yet tried against a real Google client, see `docs/YOUTUBE.md`)
 - [ ] YouTube adapter (`PlatformAdapter`)
 
 ### 4. Upload and composer
