@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { revalidatePath } from "next/cache";
 import { Suspense, type ReactNode } from "react";
-import { CircleCheck, Link as LinkIcon, Unlink } from "lucide-react";
+import { ArrowRight, CircleCheck, Link as LinkIcon, Unlink } from "lucide-react";
 import { workspaceDb, type SocialAccountStatus } from "@vywal/db";
 import { getApiContext, getCurrentContext, hasRole } from "@/lib/context";
 import { disconnectAccount } from "@/lib/tiktok-connect";
 import { fmtDate } from "@/lib/format";
 import { ConnectButton, DisconnectButton } from "@/components/account-actions";
-import { Alert, Avatar, Badge, EmptyState, PageHeader, PLATFORM, PlatformMark, Skeleton, type PlatformKey, type Tone } from "@/components/ui";
+import { Alert, Avatar, Badge, ButtonLink, Corners, EmptyState, Kicker, PageHeader, PLATFORM, PlatformMark, Skeleton, type PlatformKey, type Tone } from "@/components/ui";
 import type { LucideIcon } from "lucide-react";
 
 export const metadata: Metadata = { title: "Connected accounts · Vywal" };
@@ -48,21 +48,47 @@ async function Notice({ searchParams }: { searchParams: SearchParams }) {
   return null;
 }
 
+/** First run: an account is connected, so step 2 is done; point at the first upload. */
+function OnboardingNext() {
+  return (
+    <div className="blueprint flex flex-wrap items-center gap-3.5 p-4">
+      <Corners />
+      <CircleCheck size={24} aria-hidden className="shrink-0 text-ok" />
+      <div className="flex-[1_1_200px]">
+        <div className="font-semibold">Step 2 done. Next: upload your first video.</div>
+        <div className="text-sm text-muted">You can connect more accounts now or later.</div>
+      </div>
+      <ButtonLink href="/app/posts/new">
+        Upload a video
+        <ArrowRight size={18} aria-hidden />
+      </ButtonLink>
+    </div>
+  );
+}
+
 const TITLE = "Connected accounts";
 const DESCRIPTION = "Accounts this workspace can post to.";
 
 async function AccountList({ notice }: { notice: ReactNode }) {
   const ctx = await getCurrentContext();
   const canEdit = hasRole(ctx, "EDITOR");
-  const accounts = await workspaceDb(ctx.workspaceId).socialAccount.findMany({
-    where: { status: { not: "DISCONNECTED" } },
-    orderBy: { createdAt: "asc" },
-    select: { id: true, platform: true, displayName: true, avatarUrl: true, status: true, createdAt: true },
-  });
+  const db = workspaceDb(ctx.workspaceId);
+  const [accounts, everUploaded] = await Promise.all([
+    db.socialAccount.findMany({
+      where: { status: { not: "DISCONNECTED" } },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, platform: true, displayName: true, avatarUrl: true, status: true, createdAt: true },
+    }),
+    db.video.count({ take: 1 }),
+  ]);
+  // First run (step 2 of 3) lasts until the workspace's first upload; the data drives it, so it
+  // survives the TikTok OAuth round trip.
+  const firstRun = everUploaded === 0;
 
   if (accounts.length === 0) {
     return (
       <>
+        {firstRun ? <Kicker>Step 2 of 3 · Connect where you&apos;ll post</Kicker> : null}
         <PageHeader title={TITLE} description={DESCRIPTION} />
         {notice}
         <EmptyState icon={LinkIcon} title="No accounts connected" action={canEdit ? <ConnectButton icon={false} /> : null}>
@@ -85,6 +111,7 @@ async function AccountList({ notice }: { notice: ReactNode }) {
         action={canEdit ? <ConnectButton variant="secondary" /> : null}
       />
       {notice}
+      {firstRun ? <OnboardingNext /> : null}
       {groups.map((g) => (
         <section key={g.platform} aria-labelledby={`group-${g.platform}`} className="flex flex-col">
           <h2

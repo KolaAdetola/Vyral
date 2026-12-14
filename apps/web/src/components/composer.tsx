@@ -33,6 +33,7 @@ import {
   Button,
   Card,
   Checkbox,
+  Kicker,
   Label,
   PlatformMark,
   Select,
@@ -67,11 +68,14 @@ export function Composer({
   accounts,
   workspaceName,
   initialVideoId,
+  firstUpload = false,
 }: {
   videos: ComposerVideo[];
   accounts: ComposerAccount[];
   workspaceName: string;
   initialVideoId?: string;
+  /** The workspace has never had a video: show the first-run "Step 3 of 3" kicker until one is uploaded. */
+  firstUpload?: boolean;
 }) {
   const [videos, setVideos] = useState(initialVideos);
   const [videoId, setVideoId] = useState(initialVideos.some((v) => v.id === initialVideoId) ? initialVideoId! : "");
@@ -101,6 +105,7 @@ export function Composer({
           {workspaceName}
         </span>
       </div>
+      {firstUpload && videos.length === 0 ? <Kicker className="mt-1">Step 3 of 3 · First upload</Kicker> : null}
     </div>
   );
 

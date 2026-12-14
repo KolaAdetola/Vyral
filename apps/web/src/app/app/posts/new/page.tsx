@@ -14,7 +14,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 async function ComposerLoader({ searchParams }: { searchParams: SearchParams }) {
   const [ctx, params] = await Promise.all([getCurrentContext(), searchParams]);
   const db = workspaceDb(ctx.workspaceId);
-  const [videos, accounts, workspace] = await Promise.all([
+  const [videos, accounts, workspace, everUploaded] = await Promise.all([
     db.video.findMany({
       where: { status: "READY" },
       orderBy: { createdAt: "desc" },
@@ -28,11 +28,13 @@ async function ComposerLoader({ searchParams }: { searchParams: SearchParams }) 
     }),
     // Workspace is not a tenant table; the id comes from the verified context.
     prisma.workspace.findUnique({ where: { id: ctx.workspaceId }, select: { name: true } }),
+    db.video.count({ take: 1 }),
   ]);
   return (
     <Composer
       workspaceName={workspace?.name ?? "Workspace"}
       initialVideoId={typeof params.video === "string" ? params.video : undefined}
+      firstUpload={everUploaded === 0}
       videos={videos.map((v) => ({
         id: v.id,
         durationSec: v.durationSec ?? 0,
