@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PLATFORMS } from "./adapter";
-import { UPLOAD, VIDEO_LIMITS } from "./limits";
+import { TEXT_LIMITS, UPLOAD, VIDEO_LIMITS } from "./limits";
 
 /** Shared client + server validation. Never trust the client: the API re-runs these. */
 
@@ -46,6 +46,20 @@ export const abortMultipartSchema = z.object({
   workspaceId: z.string().min(1),
   videoId: z.string().min(1),
   uploadId: z.string().min(1),
+});
+
+/**
+ * Session-based upload for the app (/api/videos). No workspaceId here: the server takes the
+ * workspace from the signed-in session. One part for now; the 8 MB x 3 resumable upload is step 4.
+ */
+export const videoUploadStartSchema = videoMetaSchema.extend({
+  fileName: z.string().min(1).max(200),
+});
+export type VideoUploadStart = z.infer<typeof videoUploadStartSchema>;
+
+export const videoUploadCompleteSchema = z.object({
+  uploadId: z.string().min(1),
+  parts: completeMultipartSchema.shape.parts,
 });
 
 /**
@@ -123,13 +137,36 @@ export const targetInputSchema = z.object({
   platformOptions: z.record(z.unknown()).optional(),
 });
 
-export const createPostSchema = z.object({
-  workspaceId: z.string().min(1),
-  videoId: z.string().min(1),
-  sharedTitle: z.string().max(100).optional(),
-  sharedCaption: z.string().max(5000).optional(),
-  targets: z.array(targetInputSchema).min(1, "Pick at least one account"),
-  /** Phase 2. ISO string in UTC; the UI converts from the user's timezone. */
-  scheduledAt: z.string().datetime().optional(),
-});
+/**
+ * POST /api/posts. No workspaceId: the server takes it from the session (CLAUDE.md rule 1).
+ * `requestId` is made once per Publish click, so a double click or a retried request returns the
+ * same post. Each target's platformOptions must pass that platform's schema.
+ */
+export const createPostSchema = z
+  .object({
+    requestId: z.string().uuid(),
+    videoId: z.string().min(1),
+    sharedTitle: z.string().max(100).optional(),
+    sharedCaption: z.string().max(5000).optional(),
+    targets: z.array(targetInputSchema).min(1, "Pick at least one account"),
+    /** Phase 2. ISO string in UTC; the UI converts from the user's timezone. */
+    scheduledAt: z.string().datetime().optional(),
+  })
+  .superRefine((v, ctx) => {
+    v.targets.forEach((t, i) => {
+      const caption = t.captionOverride ?? v.sharedCaption ?? "";
+      const limit = TEXT_LIMITS[t.platform].caption;
+      if (caption.length > limit) {
+        ctx.addIssue({ code: "custom", path: ["targets", i, "captionOverride"], message: `Captions on this platform are limited to ${limit} characters` });
+      }
+      const schema = t.platform === "TIKTOK" ? tiktokOptionsSchema : t.platform === "YOUTUBE" ? youtubeOptionsSchema : null;
+      if (!schema) return;
+      const r = schema.safeParse(t.platformOptions ?? {});
+      if (!r.success) {
+        for (const issue of r.error.issues) {
+          ctx.addIssue({ ...issue, path: ["targets", i, "platformOptions", ...issue.path] });
+        }
+      }
+    });
+  });
 export type CreatePostInput = z.infer<typeof createPostSchema>;

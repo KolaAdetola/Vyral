@@ -6,7 +6,6 @@
  * SPIKE_ENABLED=true outside production. Step 2 replaces this with the session + permission layer.
  */
 import { prisma } from "@vywal/db";
-import { PgBossQueue } from "@vywal/shared/server";
 import type { ZodError } from "zod";
 
 export function spikeEnabled(): boolean {
@@ -29,9 +28,4 @@ export async function spikeActingUserId(workspaceId: string): Promise<string | n
   return m?.userId ?? null;
 }
 
-/** One queue per server process, reused across hot reloads in dev. */
-const globalForQueue = globalThis as unknown as { vywalQueue?: PgBossQueue };
-export function getQueue(): PgBossQueue {
-  globalForQueue.vywalQueue ??= new PgBossQueue();
-  return globalForQueue.vywalQueue;
-}
+export { getQueue } from "./queue";
