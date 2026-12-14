@@ -20,7 +20,7 @@ The web app (`apps/web`) runs on Vercel. The worker runs separately on Render (n
 | `AUTH_SECRET` | New value for the live site: `openssl rand -base64 32` |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Google sign-in OAuth client |
 | `TOKEN_ENCRYPTION_KEY` | 32 bytes, base64. Must be the key that encrypted the tokens already in this database |
-| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Needed for uploads; until R2 exists, uploads fail and the rest works |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Needed for uploads; until R2 exists, uploads fail and the rest works. The bucket's CORS must allow `PUT` from `https://<domain>` |
 | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `TIKTOK_REDIRECT_URI` | Needed for TikTok connect; see `docs/TIKTOK.md` |
 
 Never set these on Vercel: `STORAGE_DRIVER=local`, `PLATFORM_DRIVER=mock` (both refuse to run in production), `AUTH_DEV_LOGIN`, `SPIKE_ENABLED`. Unset, the drivers default to `r2` and `real`. `AUTH_URL` is not needed on Vercel; Auth.js detects the host.

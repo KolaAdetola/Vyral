@@ -44,7 +44,7 @@ Phase 0 and the publish spike come first because they are the riskiest path.
 - [ ] YouTube adapter (`PlatformAdapter`)
 
 ### 4. Upload and composer
-- [ ] Resumable multipart upload to R2 (create, sign part, complete, abort endpoints; Uppy S3 plugin; 8 MB parts, 3 in parallel, per-part retry, resume after refresh)
+- [x] Resumable multipart upload to R2 (create, sign parts, list parts, complete, abort endpoints; hand-written engine, no Uppy; 8 MB parts, 3 in parallel, per-part retry with backoff, pause while offline, resume after refresh by picking the same file again; not yet tried against real R2)
 - [ ] Upload UI: starts on file select, progress bar, validation (200 MB, 60 s, MP4/MOV), thumbnail capture while uploading, keep screen awake, "keep this tab open" notice
 - [ ] Video library
 - [ ] Log upload speed and failure rate to Sentry; test on throttled and real mobile networks
