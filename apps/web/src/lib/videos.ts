@@ -264,8 +264,9 @@ export async function videoPreviewUrl(ctx: WorkspaceContext, videoId: string): P
 /** Turn a result into the route's JSON response body and status. */
 export function uploadResponse<T extends object>(r: Result<T>, okStatus = 200): { body: object; status: number } {
   if (r.ok) {
-    const { ok: _ok, ...rest } = r;
-    return { body: rest, status: okStatus };
+    const body: Record<string, unknown> = { ...r };
+    delete body.ok;
+    return { body, status: okStatus };
   }
   return { body: { error: r.error, ...(r.missing ? { missing: r.missing } : {}) }, status: r.status };
 }
