@@ -6,16 +6,18 @@
  */
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CircleAlert, CircleCheck, Clock, ExternalLink, LoaderCircle, WifiOff, type LucideIcon } from "lucide-react";
+import { ChartLine, CircleAlert, CircleCheck, Clock, ExternalLink, LoaderCircle, WifiOff, type LucideIcon } from "lucide-react";
 import { failureCopy, platformName, postSummary, progressSteps, statusTag, type StatusTone, type TargetState } from "@/lib/post-view";
 import { ConnectButton } from "@/components/account-actions";
+import { RetryButton } from "@/components/post-actions";
+import { fmtCount } from "@/lib/stats-view";
 import { Alert, Avatar, Badge, Card, Skeleton, buttonClass, cx } from "@/components/ui";
 
-interface TargetView extends TargetState {
+export interface TargetView extends TargetState {
   id: string;
   errorMessage: string | null;
   externalPostUrl: string | null;
-  socialAccount: { platform: string; displayName: string };
+  socialAccount: { platform: string; displayName: string; avatarUrl?: string | null; status?: string };
 }
 
 const POLL_MS = 3_000;
@@ -96,7 +98,22 @@ export function PostStatus({ postId, onNewPost }: { postId: string; onNewPost: (
   );
 }
 
-function TargetCard({ t }: { t: TargetView }) {
+/** One account's card: status, progress, what went wrong, and the live link. Also used by post detail. */
+export function TargetCard({
+  t,
+  postId,
+  canRetry = false,
+  views,
+  caption,
+}: {
+  t: TargetView;
+  /** On post detail: links to Stats, and offers Retry when `canRetry`. */
+  postId?: string;
+  canRetry?: boolean;
+  /** Latest views, linking to Stats. */
+  views?: number | null;
+  caption?: { source: string; text: string };
+}) {
   const tag = statusTag(t);
   const platform = t.socialAccount.platform;
   const name = platformName(platform);
@@ -108,7 +125,7 @@ function TargetCard({ t }: { t: TargetView }) {
   return (
     <Card>
       <div className="flex items-center gap-2.5">
-        <Avatar name={t.socialAccount.displayName} size={32} platform={known ? platform : undefined} />
+        <Avatar src={t.socialAccount.avatarUrl} name={t.socialAccount.displayName} size={32} platform={known ? platform : undefined} />
         <span className="flex min-w-0 flex-1 flex-col leading-tight">
           <span className="font-semibold">{name}</span>
           <span className="truncate text-[13px] text-muted">{t.socialAccount.displayName}</span>
@@ -155,6 +172,12 @@ function TargetCard({ t }: { t: TargetView }) {
               <ConnectButton label={`Reconnect ${name}`} reconnectHandle={t.socialAccount.displayName} platform={platform} />
             </div>
           ) : null}
+          {postId && canRetry && !failure.reconnect && t.socialAccount.status !== "EXPIRED" && t.socialAccount.status !== "REVOKED" ? (
+            <div className="mt-1">
+              <RetryButton postId={postId} targetId={t.id} variant="primary" />
+            </div>
+          ) : null}
+          {postId && canRetry && failure.reconnect ? <span className="text-[13px] text-muted">Retry turns on after you reconnect.</span> : null}
         </div>
       ) : null}
 
@@ -168,11 +191,24 @@ function TargetCard({ t }: { t: TargetView }) {
               View on {name}
             </a>
           ) : null}
+          {views !== undefined && postId ? (
+            <Link href={`/app/stats?post=${postId}`} className={buttonClass("ghost", "-ml-1.5 self-start")}>
+              <ChartLine size={16} aria-hidden />
+              {views === null ? "No numbers yet" : `${fmtCount(views)} views`}
+            </Link>
+          ) : null}
           <p className="text-[13px] text-muted">
             {platform === "YOUTUBE"
               ? "YouTube may take a few minutes to finish processing it."
               : `It may take a few minutes to appear on your ${name} profile.`}
           </p>
+        </div>
+      ) : null}
+
+      {caption ? (
+        <div className="flex flex-col gap-1 border-t border-divider pt-3 text-sm">
+          <div className="text-xs text-muted">{caption.source}</div>
+          <div className="text-pretty [overflow-wrap:anywhere]">{caption.text || <span className="text-muted">(no caption)</span>}</div>
         </div>
       ) : null}
     </Card>
