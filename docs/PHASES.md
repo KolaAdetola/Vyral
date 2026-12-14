@@ -7,7 +7,7 @@ Kola is building alone until the MVP. Femi's original lane (infra, auth, workspa
 | Feature | MVP | Comes back |
 | --- | --- | --- |
 | Auth | Google sign-in only (Auth.js, JWT sessions) | Email/password with verification and reset after MVP |
-| Workspaces | One workspace auto-created at signup; all queries still go through `workspaceDb()` | Switcher, invites and the roles UI after MVP |
+| Workspaces | One workspace, created on a first-run screen (`/welcome`) after the first sign-in; all queries still go through `workspaceDb()` | Switcher, invites and the roles UI after MVP |
 | Post status | Simple list with retry | Richer status screen |
 | Stats | Basic per-post views/likes/comments | Analytics dashboard (Phase 2) |
 | Design | Small shadcn/ui set, mobile friendly, no polish pass | After MVP |
@@ -33,7 +33,7 @@ Phase 0 and the publish spike come first because they are the riskiest path.
 - [ ] Worker publishes it to YouTube (private upload is fine)
 
 ### 2. Auth and app shell
-- [x] Auth.js with Google sign-in; user + auto-created workspace on first login (dev sign-in for local testing with `AUTH_DEV_LOGIN=true`; not yet tried against a real Google client)
+- [x] Auth.js with Google sign-in; first sign-in creates the user, then `/welcome` creates their first workspace (name + who it's for) and onboarding continues on Accounts and New post (dev sign-in for local testing with `AUTH_DEV_LOGIN=true`; not yet tried against a real Google client)
 - [x] App shell: layout, nav, route guards, loading/empty/error states, small UI set (hand-written Tailwind primitives in `apps/web/src/components/ui`, no shadcn CLI)
 - [x] Permission layer that resolves the current workspace on every request
 - [x] Workspace-isolation tests (user in A cannot read or write B); the DB-backed ones run when `TEST_DATABASE_URL` is set
