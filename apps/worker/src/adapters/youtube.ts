@@ -3,13 +3,15 @@
  *
  * Rules (CLAUDE.md): throws only PlatformError; never logs tokens or request/response bodies;
  * holds no state. Streams the video from R2 to YouTube and never buffers it in memory.
- * Until the YouTube API audit passes, every upload is forced to private.
+ * Until the YouTube API audit passes, every upload is forced to private; with
+ * YOUTUBE_AUDIT_PASSED=true it uses the visibility chosen in the composer.
  */
 import {
   PlatformError,
   TEXT_LIMITS,
   VIDEO_LIMITS,
   toPlatformError,
+  youtubeOptionsSchema,
   type AccountCredentials,
   type Metrics,
   type PlatformAdapter,
@@ -32,6 +34,8 @@ const TOKEN_URL = "https://oauth2.googleapis.com/token";
 export interface YouTubeAdapterConfig {
   clientId: string;
   clientSecret: string;
+  /** True once the YouTube API audit has passed; until then every upload is private. */
+  auditPassed?: boolean;
   /** Injected so tests never hit the network. */
   fetch?: typeof fetch;
 }
@@ -45,6 +49,9 @@ export class YouTubeAdapter implements PlatformAdapter {
   }
 
   async publish({ target, video, account }: PublishInput): Promise<PublishResult> {
+    // Validated on the way in; parsed again so a stored row from an older version can't break this.
+    const parsed = youtubeOptionsSchema.safeParse(target.platformOptions ?? {});
+    const options = parsed.success ? parsed.data : youtubeOptionsSchema.parse({});
     try {
       // 1. Open a resumable upload session with the video's metadata.
       const init = await this.fetch(UPLOAD_URL, {
@@ -60,8 +67,11 @@ export class YouTubeAdapter implements PlatformAdapter {
             title: target.title ?? target.caption.slice(0, TEXT_LIMITS.YOUTUBE.title),
             description: target.caption,
           },
-          // Forced private until the YouTube API audit passes (PHASES.md step 1 and 3).
-          status: { privacyStatus: "private", selfDeclaredMadeForKids: false },
+          status: {
+            // Forced private until the YouTube API audit passes (docs/YOUTUBE.md).
+            privacyStatus: this.config.auditPassed ? options.privacyStatus : "private",
+            selfDeclaredMadeForKids: options.madeForKids,
+          },
         }),
       });
       if (!init.ok) {

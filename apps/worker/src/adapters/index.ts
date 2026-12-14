@@ -23,7 +23,11 @@ export function createAdapters(
   // Real: register every platform whose credentials are set.
   const registry: AdapterRegistry = {};
   if (env.YOUTUBE_CLIENT_ID && env.YOUTUBE_CLIENT_SECRET) {
-    registry.YOUTUBE = new YouTubeAdapter({ clientId: env.YOUTUBE_CLIENT_ID, clientSecret: env.YOUTUBE_CLIENT_SECRET });
+    registry.YOUTUBE = new YouTubeAdapter({
+      clientId: env.YOUTUBE_CLIENT_ID,
+      clientSecret: env.YOUTUBE_CLIENT_SECRET,
+      auditPassed: env.YOUTUBE_AUDIT_PASSED === "true",
+    });
   } else {
     log("YouTube not configured (YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET): YouTube jobs will fail");
   }

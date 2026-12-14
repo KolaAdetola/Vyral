@@ -122,11 +122,21 @@ export const tiktokOptionsSchema = z
   });
 export type TikTokOptions = z.infer<typeof tiktokOptionsSchema>;
 
+export const YOUTUBE_PRIVACY = ["public", "unlisted", "private"] as const;
+export type YouTubePrivacy = (typeof YOUTUBE_PRIVACY)[number];
+
+/**
+ * YouTube publish options. The worker uploads as private regardless until the YouTube API audit
+ * passes (YOUTUBE_AUDIT_PASSED, docs/YOUTUBE.md); the choice is stored so it applies after that.
+ */
 export const youtubeOptionsSchema = z.object({
-  privacyStatus: z.enum(["private", "unlisted", "public"]).default("private"),
+  privacyStatus: z.enum(YOUTUBE_PRIVACY).default("private"),
   madeForKids: z.boolean().default(false),
 });
 export type YouTubeOptions = z.infer<typeof youtubeOptionsSchema>;
+
+/** YouTube refuses these in titles and descriptions. */
+export const YOUTUBE_FORBIDDEN_CHARS = /[<>]/;
 
 /** One target in a publish request: which account, plus optional per-platform overrides. */
 export const targetInputSchema = z.object({
@@ -153,11 +163,23 @@ export const createPostSchema = z
     scheduledAt: z.string().datetime().optional(),
   })
   .superRefine((v, ctx) => {
+    const seen = new Set<string>();
     v.targets.forEach((t, i) => {
+      if (seen.has(t.socialAccountId)) {
+        ctx.addIssue({ code: "custom", path: ["targets", i, "socialAccountId"], message: "Each account can only be picked once" });
+      }
+      seen.add(t.socialAccountId);
       const caption = t.captionOverride ?? v.sharedCaption ?? "";
       const limit = TEXT_LIMITS[t.platform].caption;
       if (caption.length > limit) {
         ctx.addIssue({ code: "custom", path: ["targets", i, "captionOverride"], message: `Captions on this platform are limited to ${limit} characters` });
+      }
+      if (t.platform === "YOUTUBE") {
+        const title = (t.titleOverride ?? v.sharedTitle ?? "").trim();
+        if (!title) ctx.addIssue({ code: "custom", path: ["targets", i, "titleOverride"], message: "YouTube needs a title" });
+        if (YOUTUBE_FORBIDDEN_CHARS.test(title) || YOUTUBE_FORBIDDEN_CHARS.test(caption)) {
+          ctx.addIssue({ code: "custom", path: ["targets", i, "captionOverride"], message: "YouTube doesn't allow < or > in titles or captions" });
+        }
       }
       const schema = t.platform === "TIKTOK" ? tiktokOptionsSchema : t.platform === "YOUTUBE" ? youtubeOptionsSchema : null;
       if (!schema) return;

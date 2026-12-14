@@ -59,6 +59,34 @@ describe("YouTubeAdapter.publish", () => {
     expect(put[1].headers["Content-Length"]).toBe("3");
   });
 
+  const session = () =>
+    vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 200, headers: { location: "https://upload/session" } }))
+      .mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3]), { status: 200 }))
+      .mockResolvedValueOnce(Response.json({ id: "vid123" }));
+  const publicInput = { ...input, target: { ...input.target, platformOptions: { privacyStatus: "public", madeForKids: true } } };
+
+  it("stays private before the audit, even when the user chose public", async () => {
+    const fetchMock = session();
+    await new YouTubeAdapter({ clientId: "c", clientSecret: "s", fetch: fetchMock }).publish(publicInput);
+    const meta = JSON.parse(fetchMock.mock.calls[0]![1].body);
+    expect(meta.status).toEqual({ privacyStatus: "private", selfDeclaredMadeForKids: true });
+  });
+
+  it("uses the chosen visibility once the audit has passed", async () => {
+    const fetchMock = session();
+    await new YouTubeAdapter({ clientId: "c", clientSecret: "s", auditPassed: true, fetch: fetchMock }).publish(publicInput);
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body).status.privacyStatus).toBe("public");
+  });
+
+  it("falls back to private for stored options it can't read", async () => {
+    const fetchMock = session();
+    const odd = { ...input, target: { ...input.target, platformOptions: { privacyStatus: "everyone" } } };
+    await new YouTubeAdapter({ clientId: "c", clientSecret: "s", auditPassed: true, fetch: fetchMock }).publish(odd);
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body).status.privacyStatus).toBe("private");
+  });
+
   it("maps a missing R2 object to INVALID_MEDIA", async () => {
     const fetchMock = vi
       .fn()
