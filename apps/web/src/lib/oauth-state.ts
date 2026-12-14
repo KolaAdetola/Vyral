@@ -10,6 +10,7 @@ import { timingSafeEqual } from "node:crypto";
 
 export const OAUTH_STATE_TTL_MS = 10 * 60_000;
 export const TIKTOK_STATE_COOKIE = "vywal_tiktok_oauth";
+export const YOUTUBE_STATE_COOKIE = "vywal_youtube_oauth";
 
 export interface StoredOAuthState {
   id: string;

@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getApiContext } from "@/lib/context";
 import { TIKTOK_STATE_COOKIE } from "@/lib/oauth-state";
-import { completeTikTokConnect, ConnectError } from "@/lib/tiktok-connect";
+import { ConnectError } from "@/lib/connect-error";
+import { completeTikTokConnect } from "@/lib/tiktok-connect";
 
 /**
  * GET /api/oauth/tiktok/callback: where TikTok (or the mock consent page) sends the browser back.

@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isProduction } from "@vywal/shared/server";
 import { getApiContext, hasRole } from "@/lib/context";
 import { TIKTOK_STATE_COOKIE, OAUTH_STATE_TTL_MS } from "@/lib/oauth-state";
-import { ConnectError, startTikTokConnect } from "@/lib/tiktok-connect";
+import { ConnectError } from "@/lib/connect-error";
+import { startTikTokConnect } from "@/lib/tiktok-connect";
 
 /** GET /api/oauth/tiktok/start: begin connecting TikTok for the signed-in workspace. */
 export async function GET(request: NextRequest) {
