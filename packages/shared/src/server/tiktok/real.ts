@@ -3,7 +3,7 @@
  * (docs/TIKTOK.md). Never logs tokens or bodies; errors carry only TikTok's error code.
  */
 import { PlatformError } from "../../errors";
-import type { TikTokApi, TikTokCreatorInfo, TikTokPublishStatus, TikTokTokens } from "./api";
+import type { TikTokApi, TikTokCreatorInfo, TikTokPublishStatus, TikTokTokens, TikTokVideoStats } from "./api";
 import { TIKTOK_SCOPES, TIKTOK_STATUSES } from "./api";
 import { mapTikTokError } from "./errors";
 
@@ -166,6 +166,25 @@ export function createRealTikTokApi(cfg: TikTokRealConfig): TikTokApi {
         // which is thrown as a PlatformError instead.
         canPostNow: true,
       };
+    },
+
+    async queryVideos(accessToken, videoIds) {
+      const d = await open(
+        "POST",
+        "/video/query/?fields=id,view_count,like_count,comment_count,share_count",
+        accessToken,
+        { filters: { video_ids: videoIds } },
+      );
+      const out = new Map<string, TikTokVideoStats>();
+      for (const v of (Array.isArray(d.videos) ? d.videos : []) as Json[]) {
+        out.set(String(v.id), {
+          views: Number(v.view_count ?? 0),
+          likes: Number(v.like_count ?? 0),
+          comments: Number(v.comment_count ?? 0),
+          shares: Number(v.share_count ?? 0),
+        });
+      }
+      return out;
     },
 
     async initFileUpload(accessToken, post, plan) {

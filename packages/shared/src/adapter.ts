@@ -93,8 +93,11 @@ export interface PlatformAdapter {
   /** Publish one video. Returns the external post id and URL. */
   publish(input: PublishInput): Promise<PublishResult>;
 
-  /** Fetch normalized stats for a published post. */
-  fetchMetrics(account: AccountCredentials, externalPostId: string): Promise<Metrics>;
+  /**
+   * Fetch normalized stats for a published post. Null when the platform has no stats for it, e.g.
+   * a private TikTok post (no public id) or a video that was deleted on the platform.
+   */
+  fetchMetrics(account: AccountCredentials, externalPostId: string): Promise<Metrics | null>;
 
   /** Exchange the refresh token for a new access token. Throw AUTH_EXPIRED if it cannot. */
   refreshToken(account: AccountCredentials): Promise<TokenRefreshResult>;

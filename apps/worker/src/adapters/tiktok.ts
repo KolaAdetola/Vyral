@@ -202,12 +202,20 @@ export class TikTokAdapter implements PlatformAdapter {
     return this.api.creatorInfo(account.accessToken);
   }
 
-  async fetchMetrics(): Promise<Metrics> {
-    // Needs the video.list scope; arrives with metrics (PHASES.md step 6).
-    throw new PlatformError("UNKNOWN", "TikTok metrics aren't available yet.");
+  /**
+   * TikTok only reports counts for PUBLIC videos. A private (SELF_ONLY) post is stored under its
+   * publish_id ("v_pub..."), which TikTok can't query, so it has no stats: null.
+   */
+  async fetchMetrics(account: AccountCredentials, externalPostId: string): Promise<Metrics | null> {
+    if (isPublishId(externalPostId)) return null;
+    const stats = await this.api.queryVideos(account.accessToken, [externalPostId]);
+    return stats.get(externalPostId) ?? null;
   }
 
   validate(target: PublishTarget, video: PublishVideo): ValidationIssue[] {
     return validateTikTok(target, video);
   }
 }
+
+/** TikTok publish ids start with "v_pub"; public post ids are numeric. */
+export const isPublishId = (id: string) => id.startsWith("v_pub");
