@@ -17,6 +17,10 @@ export const UPLOAD = {
   maxPartRetries: 5,
   /** S3/R2 allow at most 10,000 parts. 200 MB at 8 MB is 25 parts. */
   maxParts: 10_000,
+  /** The most parts one video can have: 200 MB / 8 MB, rounded up. */
+  maxPartsPerVideo: Math.ceil((200 * 1024 * 1024) / (8 * 1024 * 1024)),
+  /** Part URLs signed per request. Small, because each link expires 15 minutes after signing. */
+  signBatch: 6,
 } as const;
 
 /**

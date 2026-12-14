@@ -2,6 +2,7 @@
  * Browser-side upload helpers, shared by <VideoUpload> and the /spike page. The bytes go straight
  * from the browser to storage (R2, or /api/dev-storage in mock mode), never through our server.
  */
+import { PutError, UploadCancelled } from "./upload-engine";
 
 /** Reads the duration from the file itself, so it can be checked before uploading. */
 export function readDuration(file: File): Promise<number> {
@@ -39,14 +40,58 @@ export function putPart(url: string, body: Blob, onProgress: (pct: number) => vo
   });
 }
 
+/**
+ * PUT one part of a resumable upload. No ETag needed: the server lists stored parts itself.
+ * Failures say what to do next: `expired` (re-sign), `network`/`retryable` (back off and retry),
+ * `fatal` (stop).
+ */
+export function putBlob(url: string, body: Blob, onBytes: (loaded: number) => void, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(new UploadCancelled());
+    const xhr = new XMLHttpRequest();
+    const onAbort = () => xhr.abort();
+    signal.addEventListener("abort", onAbort, { once: true });
+    const settle = (fn: () => void) => {
+      signal.removeEventListener("abort", onAbort);
+      fn();
+    };
+    xhr.open("PUT", url);
+    xhr.upload.onprogress = (e) => onBytes(e.loaded);
+    xhr.onload = () =>
+      settle(() => {
+        const s = xhr.status;
+        if (s >= 200 && s < 300) resolve();
+        else if (s === 403) reject(new PutError("expired", "The upload link expired."));
+        else if (s === 408 || s === 429 || s >= 500) reject(new PutError("retryable", `Storage is busy (HTTP ${s}).`));
+        else reject(new PutError("fatal", `Storage refused the upload (HTTP ${s}).`));
+      });
+    xhr.onerror = () => settle(() => reject(new PutError("network", "The connection dropped during the upload.")));
+    xhr.ontimeout = xhr.onerror;
+    xhr.onabort = () => settle(() => reject(new UploadCancelled()));
+    xhr.send(body);
+  });
+}
+
 export async function postJson<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(path, {
+  return requestJson<T>(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+}
+
+export const getJson = <T>(path: string) => requestJson<T>(path, { method: "GET" });
+
+async function requestJson<T>(path: string, init: RequestInit): Promise<T> {
+  const res = await fetch(path, init);
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error ?? `Request failed (HTTP ${res.status})`), { status: res.status, errorType: data.errorType });
+  if (!res.ok) {
+    throw Object.assign(new Error(data.error ?? `Request failed (HTTP ${res.status})`), {
+      status: res.status,
+      errorType: data.errorType,
+      missing: data.missing,
+    });
+  }
   return data as T;
 }
 

@@ -1,66 +1,257 @@
 /**
- * Video uploads for the signed-in workspace. The browser sends the bytes straight to storage
- * (CLAUDE.md rule 6); the server creates the upload, signs it, and re-validates what landed.
+ * Resumable video uploads for the signed-in workspace (CLAUDE.md rule 6). The browser sends the
+ * bytes straight to storage in 8 MB parts; the server creates the multipart upload, signs parts,
+ * lists what landed (for resume), and completes it after checking every part itself.
+ *
+ * The upload id lives on the Video row and never comes from the client. Every lookup goes through
+ * workspaceDb, so another workspace's video id is simply "not found".
  */
-import { workspaceDb } from "@vywal/db";
-import { VIDEO_LIMITS, type VideoUploadStart } from "@vywal/shared";
-import { getStorage, SIGNED_GET_TTL_SEC, videoKey } from "@vywal/shared/server";
+import { workspaceDb, type VideoStatus } from "@vywal/db";
+import { planParts, UPLOAD, type VideoPartsSign, type VideoUploadStart } from "@vywal/shared";
+import {
+  getStorage,
+  SIGNED_GET_TTL_SEC,
+  StorageError,
+  videoKey,
+  type ObjectStorage,
+} from "@vywal/shared/server";
 import type { WorkspaceContext } from "./permissions";
 
-export async function startVideoUpload(ctx: WorkspaceContext, input: VideoUploadStart) {
-  const db = workspaceDb(ctx.workspaceId);
-  const video = await db.video.create({
-    data: {
-      workspaceId: ctx.workspaceId,
-      uploadedBy: ctx.userId,
-      r2Key: "pending",
-      mimeType: input.mimeType,
-      sizeBytes: BigInt(input.sizeBytes),
-      durationSec: Math.ceil(input.durationSec),
-      status: "UPLOADING",
-    },
-  });
-  const key = videoKey(ctx.workspaceId, video.id, input.mimeType);
-  await db.video.update({ where: { id: video.id }, data: { r2Key: key } });
-  const storage = getStorage();
-  const { uploadId } = await storage.createMultipart(key, input.mimeType);
-  // One part for now (the last part of an upload may be any size); the resumable upload is step 4.
-  const partUrl = await storage.signPart(key, uploadId, 1);
-  return { videoId: video.id, uploadId, partUrl };
+export interface UploadVideoRow {
+  id: string;
+  r2Key: string;
+  mimeType: string;
+  sizeBytes: bigint | null;
+  durationSec: number | null;
+  status: VideoStatus;
+  uploadId: string | null;
 }
 
-export type CompleteResult = { ok: true; durationSec: number } | { ok: false; status: number; error: string };
+/** The few Video queries uploads need, scoped to one workspace. Injected in tests. */
+export interface VideoStore {
+  create(data: { uploadedBy: string; mimeType: string; sizeBytes: number; durationSec: number }): Promise<{ id: string }>;
+  find(id: string): Promise<UploadVideoRow | null>;
+  update(id: string, data: { r2Key?: string; uploadId?: string | null; status?: VideoStatus }): Promise<void>;
+}
 
+export function prismaVideoStore(workspaceId: string): VideoStore {
+  const db = workspaceDb(workspaceId);
+  return {
+    create: (data) =>
+      db.video.create({
+        data: {
+          workspaceId,
+          uploadedBy: data.uploadedBy,
+          r2Key: "pending",
+          mimeType: data.mimeType,
+          sizeBytes: BigInt(data.sizeBytes),
+          durationSec: Math.ceil(data.durationSec),
+          status: "UPLOADING",
+        },
+        select: { id: true },
+      }),
+    find: (id) =>
+      db.video.findUnique({
+        where: { id },
+        select: { id: true, r2Key: true, mimeType: true, sizeBytes: true, durationSec: true, status: true, uploadId: true },
+      }),
+    update: async (id, data) => {
+      await db.video.update({ where: { id }, data });
+    },
+  };
+}
+
+export interface UploadDeps {
+  store: VideoStore;
+  storage: ObjectStorage;
+}
+
+const defaultDeps = (ctx: WorkspaceContext): UploadDeps => ({
+  store: prismaVideoStore(ctx.workspaceId),
+  storage: getStorage(),
+});
+
+export type UploadFailure = { ok: false; status: number; error: string; missing?: number[] };
+type Result<T> = ({ ok: true } & T) | UploadFailure;
+
+const fail = (status: number, error: string, extra: { missing?: number[] } = {}): UploadFailure => ({
+  ok: false,
+  status,
+  error,
+  ...extra,
+});
+const NOT_FOUND = fail(404, "Video not found");
+const NOT_OPEN = fail(409, "This upload is no longer open. Upload the video again.");
+const EXPIRED = fail(410, "This upload expired. Start it again.");
+
+const isNotFound = (e: unknown) => e instanceof StorageError && e.code === "NOT_FOUND";
+
+function plan(video: UploadVideoRow) {
+  return planParts(Number(video.sizeBytes ?? 0), UPLOAD.partSizeBytes);
+}
+
+/** The video, if it is an upload that can still take parts. */
+async function openUpload(store: VideoStore, videoId: string): Promise<Result<{ video: UploadVideoRow & { uploadId: string } }>> {
+  const video = await store.find(videoId);
+  if (!video) return NOT_FOUND;
+  if (video.status !== "UPLOADING" || !video.uploadId) return NOT_OPEN;
+  return { ok: true, video: video as UploadVideoRow & { uploadId: string } };
+}
+
+export async function startVideoUpload(
+  ctx: WorkspaceContext,
+  input: VideoUploadStart,
+  deps: UploadDeps = defaultDeps(ctx),
+): Promise<{ videoId: string; partSizeBytes: number; partCount: number }> {
+  const { store, storage } = deps;
+  const video = await store.create({
+    uploadedBy: ctx.userId,
+    mimeType: input.mimeType,
+    sizeBytes: input.sizeBytes,
+    durationSec: input.durationSec,
+  });
+  const key = videoKey(ctx.workspaceId, video.id, input.mimeType);
+  try {
+    const { uploadId } = await storage.createMultipart(key, input.mimeType);
+    await store.update(video.id, { r2Key: key, uploadId });
+  } catch (e) {
+    await store.update(video.id, { status: "FAILED" }).catch(() => {});
+    throw e;
+  }
+  const { partSize, count } = planParts(input.sizeBytes, UPLOAD.partSizeBytes);
+  return { videoId: video.id, partSizeBytes: partSize, partCount: count };
+}
+
+/** Signed PUT URLs for a small batch of parts. */
+export async function signVideoParts(
+  ctx: WorkspaceContext,
+  videoId: string,
+  input: VideoPartsSign,
+  deps: UploadDeps = defaultDeps(ctx),
+): Promise<Result<{ urls: { partNumber: number; url: string }[] }>> {
+  const open = await openUpload(deps.store, videoId);
+  if (!open.ok) return open;
+  const { video } = open;
+  const { count } = plan(video);
+  const outside = input.partNumbers.find((n) => n > count);
+  if (outside !== undefined) return fail(400, `Part ${outside} is outside this upload (it has ${count} parts).`);
+  const urls = await Promise.all(
+    input.partNumbers.map(async (partNumber) => ({
+      partNumber,
+      url: await deps.storage.signPart(video.r2Key, video.uploadId, partNumber),
+    })),
+  );
+  return { ok: true, urls };
+}
+
+export type PartsState =
+  | { state: "READY" }
+  | { state: "UPLOADING"; partSizeBytes: number; partCount: number; uploaded: number[] };
+
+/** What is already stored, so a resumed upload only sends the missing parts. */
+export async function listVideoParts(
+  ctx: WorkspaceContext,
+  videoId: string,
+  deps: UploadDeps = defaultDeps(ctx),
+): Promise<Result<PartsState>> {
+  const video = await deps.store.find(videoId);
+  if (!video) return NOT_FOUND;
+  if (video.status === "READY") return { ok: true, state: "READY" };
+  if (video.status !== "UPLOADING" || !video.uploadId) return EXPIRED;
+  let stored;
+  try {
+    stored = await deps.storage.listParts(video.r2Key, video.uploadId);
+  } catch (e) {
+    if (!isNotFound(e)) throw e;
+    // The bucket dropped the unfinished upload (R2 aborts old ones), so it can't be resumed.
+    await deps.store.update(video.id, { status: "FAILED", uploadId: null });
+    return EXPIRED;
+  }
+  const p = plan(video);
+  // A part only counts if it has the size the plan expects; anything else is uploaded again.
+  const uploaded = stored.filter((s) => s.partNumber <= p.count && s.sizeBytes === p.sizeOf(s.partNumber)).map((s) => s.partNumber);
+  return { ok: true, state: "UPLOADING", partSizeBytes: p.partSize, partCount: p.count, uploaded };
+}
+
+/**
+ * Finish the upload. The server lists the stored parts itself (never trusting the client), needs
+ * every part at its planned size, completes, then checks the object's size and type.
+ * Safe to call twice: a READY video returns ok.
+ */
 export async function completeVideoUpload(
   ctx: WorkspaceContext,
   videoId: string,
-  input: { uploadId: string; parts: { partNumber: number; etag: string }[] },
-): Promise<CompleteResult> {
-  const db = workspaceDb(ctx.workspaceId);
-  const video = await db.video.findUnique({ where: { id: videoId } });
-  if (!video) return { ok: false, status: 404, error: "Video not found" };
-  if (video.status === "READY") return { ok: true, durationSec: video.durationSec ?? 0 };
-  if (video.status !== "UPLOADING") return { ok: false, status: 409, error: "This upload can't be completed. Upload the video again." };
+  deps: UploadDeps = defaultDeps(ctx),
+): Promise<Result<{ durationSec: number }>> {
+  const { store, storage } = deps;
+  const found = await store.find(videoId);
+  if (!found) return NOT_FOUND;
+  if (found.status === "READY") return { ok: true, durationSec: found.durationSec ?? 0 };
+  const open = await openUpload(store, videoId);
+  if (!open.ok) return open;
+  const { video } = open;
+  const p = plan(video);
 
-  const storage = getStorage();
-  let completeFailed = false;
+  let stored;
   try {
-    await storage.completeMultipart(video.r2Key, input.uploadId, input.parts);
-  } catch {
-    completeFailed = true; // an earlier request may have completed it; head() tells us
+    stored = await storage.listParts(video.r2Key, video.uploadId);
+  } catch (e) {
+    if (!isNotFound(e)) throw e;
+    stored = null; // completed by an earlier request whose response was lost, or expired
   }
-  // Never trust the client's report: check what actually landed in storage.
-  const stored = await storage.head(video.r2Key);
-  if (!stored) {
-    return { ok: false, status: 409, error: completeFailed ? "The upload couldn't be completed. Upload it again." : "The upload hasn't finished yet." };
+
+  if (stored) {
+    const byNumber = new Map(stored.map((s) => [s.partNumber, s]));
+    const missing: number[] = [];
+    for (let n = 1; n <= p.count; n++) {
+      if (byNumber.get(n)?.sizeBytes !== p.sizeOf(n)) missing.push(n);
+    }
+    if (missing.length) return fail(409, "Some parts haven't finished uploading.", { missing });
+    try {
+      await storage.completeMultipart(
+        video.r2Key,
+        video.uploadId,
+        stored.filter((s) => s.partNumber <= p.count).map(({ partNumber, etag }) => ({ partNumber, etag })),
+      );
+    } catch {
+      // A concurrent complete may have won; head() below says what actually landed.
+    }
   }
-  const sizeOk = stored.sizeBytes > 0 && stored.sizeBytes <= VIDEO_LIMITS.maxSizeBytes && BigInt(stored.sizeBytes) === video.sizeBytes;
-  if (!sizeOk || stored.contentType !== video.mimeType) {
-    await db.video.update({ where: { id: video.id }, data: { status: "FAILED" } });
-    return { ok: false, status: 422, error: "The uploaded file doesn't match what was expected. Upload it again." };
+
+  const object = await storage.head(video.r2Key);
+  if (!object) {
+    if (stored) return fail(409, "The upload couldn't be completed. Try again.");
+    await store.update(video.id, { status: "FAILED", uploadId: null });
+    return EXPIRED;
   }
-  await db.video.update({ where: { id: video.id }, data: { status: "READY" } });
+  if (BigInt(object.sizeBytes) !== video.sizeBytes || object.contentType !== video.mimeType) {
+    await store.update(video.id, { status: "FAILED", uploadId: null });
+    return fail(422, "The uploaded file doesn't match what was expected. Upload it again.");
+  }
+  await store.update(video.id, { status: "READY", uploadId: null });
   return { ok: true, durationSec: video.durationSec ?? 0 };
+}
+
+/** Cancel an upload: drop the stored parts and mark the video FAILED. Safe to call twice. */
+export async function abortVideoUpload(
+  ctx: WorkspaceContext,
+  videoId: string,
+  deps: UploadDeps = defaultDeps(ctx),
+): Promise<Result<object>> {
+  const video = await deps.store.find(videoId);
+  if (!video) return NOT_FOUND;
+  if (video.status === "READY") return fail(409, "This video has already finished uploading.");
+  if (video.uploadId) {
+    try {
+      await deps.storage.abortMultipart(video.r2Key, video.uploadId);
+    } catch (e) {
+      if (!isNotFound(e)) throw e;
+    }
+  }
+  if (video.status !== "FAILED" || video.uploadId) {
+    await deps.store.update(video.id, { status: "FAILED", uploadId: null });
+  }
+  return { ok: true };
 }
 
 /** A short-lived signed URL for previewing the user's own video. */
@@ -68,4 +259,14 @@ export async function videoPreviewUrl(ctx: WorkspaceContext, videoId: string): P
   const video = await workspaceDb(ctx.workspaceId).video.findUnique({ where: { id: videoId } });
   if (!video || video.status !== "READY") return null;
   return getStorage().signGet(video.r2Key, SIGNED_GET_TTL_SEC);
+}
+
+/** Turn a result into the route's JSON response body and status. */
+export function uploadResponse<T extends object>(r: Result<T>, okStatus = 200): { body: object; status: number } {
+  if (r.ok) {
+    const body: Record<string, unknown> = { ...r };
+    delete body.ok;
+    return { body, status: okStatus };
+  }
+  return { body: { error: r.error, ...(r.missing ? { missing: r.missing } : {}) }, status: r.status };
 }

@@ -10,6 +10,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  ListPartsCommand,
   S3Client,
   UploadPartCommand,
 } from "@aws-sdk/client-s3";
@@ -19,6 +20,8 @@ import {
   SIGNED_PART_TTL_SEC,
   StorageError,
   type ObjectStorage,
+  type StoredPart,
+  type CompletedPart,
 } from "./object-storage";
 
 export interface R2Config {
@@ -57,6 +60,29 @@ export function createR2Storage(config: R2Config): ObjectStorage {
         new UploadPartCommand({ Bucket, Key: key, UploadId: uploadId, PartNumber: partNumber }),
         { expiresIn: SIGNED_PART_TTL_SEC },
       );
+    },
+
+    async listParts(key, uploadId) {
+      const parts: (StoredPart & CompletedPart)[] = [];
+      let marker: string | undefined;
+      try {
+        for (;;) {
+          const res = await client.send(
+            new ListPartsCommand({ Bucket, Key: key, UploadId: uploadId, PartNumberMarker: marker }),
+          );
+          for (const p of res.Parts ?? []) {
+            if (p.PartNumber && p.ETag) parts.push({ partNumber: p.PartNumber, etag: p.ETag, sizeBytes: p.Size ?? 0 });
+          }
+          if (!res.IsTruncated || !res.NextPartNumberMarker) break;
+          marker = res.NextPartNumberMarker;
+        }
+      } catch (e) {
+        if ((e as { name?: string }).name === "NoSuchUpload" || httpStatus(e) === 404) {
+          throw new StorageError("NOT_FOUND", "Upload not found");
+        }
+        throw e;
+      }
+      return parts.sort((a, b) => a.partNumber - b.partNumber);
     },
 
     async completeMultipart(key, uploadId, parts) {

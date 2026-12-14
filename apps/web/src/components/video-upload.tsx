@@ -3,13 +3,17 @@
 /**
  * Upload from design/source/app.dc.html: limit tags, a dashed drop zone, a progress card and an
  * error card that says what to do. The file is checked in the browser with the shared Zod schema,
- * uploaded straight to storage, then completed and re-validated by the server.
+ * then sent straight to storage in 8 MB parts, 3 at a time, with per-part retry
+ * (lib/upload-engine.ts). A dropped connection pauses the upload; after a refresh, picking the same
+ * file again sends only the missing parts. The server completes and re-validates it.
  */
-import { useId, useState } from "react";
-import { Ban, CircleAlert, CloudUpload, Film, HardDrive, Timer, WifiOff, type LucideIcon } from "lucide-react";
-import { VIDEO_LIMITS, videoMetaSchema } from "@vywal/shared";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Ban, CircleAlert, CloudUpload, Film, HardDrive, History, Timer, WifiOff, type LucideIcon } from "lucide-react";
+import { planParts, VIDEO_LIMITS, videoMetaSchema } from "@vywal/shared";
 import { fmtDuration, fmtSize } from "@/lib/format";
-import { postJson, putPart, readDuration } from "@/lib/upload-client";
+import { getJson, postJson, putBlob, readDuration } from "@/lib/upload-client";
+import { runUpload, UploadCancelled } from "@/lib/upload-engine";
+import { createResumeStore, fingerprint, type PendingUpload, type ResumeStore } from "@/lib/upload-resume";
 import { Badge, Button, Corners, cx } from "@/components/ui";
 
 export interface UploadedVideo {
@@ -30,9 +34,46 @@ interface UploadError {
 type Phase =
   | { kind: "idle" }
   | { kind: "checking"; file: File }
-  | { kind: "uploading"; file: File; pct: number }
+  | { kind: "uploading"; file: File; bytes: number; paused: boolean }
   | { kind: "finishing"; file: File }
   | { kind: "error"; error: UploadError };
+
+type StartResponse = { videoId: string; partSizeBytes: number; partCount: number };
+type PartsResponse = { state: "READY" } | { state: "UPLOADING"; partSizeBytes: number; partCount: number; uploaded: number[] };
+
+const pctOf = (bytes: number, size: number) => (size > 0 ? Math.floor((bytes / size) * 100) : 0);
+
+/** Resolves on the next "online" event, or when the user taps Retry. */
+function onlineWaiter(nudges: Set<() => void>) {
+  return (signal: AbortSignal) =>
+    new Promise<void>((resolve, reject) => {
+      const done = () => {
+        window.removeEventListener("online", done);
+        nudges.delete(done);
+        resolve();
+      };
+      window.addEventListener("online", done);
+      nudges.add(done);
+      signal.addEventListener("abort", () => {
+        window.removeEventListener("online", done);
+        nudges.delete(done);
+        reject(new UploadCancelled());
+      }, { once: true });
+    });
+}
+
+function sleep(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    const t = setTimeout(resolve, ms);
+    signal.addEventListener("abort", () => {
+      clearTimeout(t);
+      reject(new UploadCancelled());
+    }, { once: true });
+  });
+}
+
+/** Cancel an upload on the server. Best effort: R2 also drops unfinished uploads after a week. */
+const abortOnServer = (videoId: string) => postJson(`/api/videos/${videoId}/abort`, {}).catch(() => {});
 
 const MAX_MB = Math.round(VIDEO_LIMITS.maxSizeBytes / (1024 * 1024));
 
@@ -74,9 +115,52 @@ export function VideoUpload({
   const inputId = useId();
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [dragging, setDragging] = useState(false);
+  const [pending, setPending] = useState<PendingUpload[]>([]);
+  const resume = useRef<ResumeStore | null>(null);
+  const active = useRef<{ controller: AbortController; videoId: string | null; fp: string } | null>(null);
+  const nudges = useRef(new Set<() => void>());
+
+  const refreshPending = useCallback(() => setPending(resume.current?.list() ?? []), []);
+  useEffect(() => {
+    resume.current = createResumeStore();
+    refreshPending();
+  }, [refreshPending]);
+
+  // Leaving the page mid-upload loses the in-memory file; ask first.
+  const busy = phase.kind === "uploading" || phase.kind === "finishing";
+  useEffect(() => {
+    if (!busy) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [busy]);
+
+  /** Reuse the unfinished upload for this file if the server still has it; otherwise start one. */
+  async function openSession(file: File, fp: string, meta: { mimeType: string; sizeBytes: number; durationSec: number }) {
+    const store = resume.current;
+    const saved = store?.find(fp);
+    if (saved) {
+      try {
+        const parts = await getJson<PartsResponse>(`/api/videos/${saved.videoId}/parts`);
+        if (parts.state === "READY") return { videoId: saved.videoId, ready: true as const };
+        if (planParts(file.size, parts.partSizeBytes).count === parts.partCount) {
+          return { videoId: saved.videoId, partSizeBytes: parts.partSizeBytes, done: parts.uploaded, ready: false as const };
+        }
+      } catch (e) {
+        if ((e as { status?: number }).status === undefined) throw e; // offline: let the caller retry
+      }
+      store?.remove(fp); // gone, expired or another workspace's: start fresh
+    }
+    const started = await postJson<StartResponse>("/api/videos", { fileName: file.name, ...meta });
+    store?.save({ fingerprint: fp, videoId: started.videoId, name: file.name, sizeBytes: file.size, pct: 0 });
+    return { videoId: started.videoId, partSizeBytes: started.partSizeBytes, done: [] as number[], ready: false as const };
+  }
 
   async function upload(file: File) {
     let durationSec = 0;
+    const fp = fingerprint(file);
+    const controller = new AbortController();
+    active.current = { controller, videoId: null, fp };
     try {
       setPhase({ kind: "checking", file });
       durationSec = await readDuration(file).catch(() => 0);
@@ -85,23 +169,61 @@ export function VideoUpload({
         setPhase({ kind: "error", error: describeInvalid(file, meta.error.issues[0]?.path[0]?.toString(), durationSec) });
         return;
       }
-      const { videoId, uploadId, partUrl } = await postJson<{ videoId: string; uploadId: string; partUrl: string }>("/api/videos", {
-        fileName: file.name,
-        ...meta.data,
-      });
-      setPhase({ kind: "uploading", file, pct: 0 });
-      const etag = await putPart(partUrl, file, (pct) => setPhase({ kind: "uploading", file, pct }));
-      setPhase({ kind: "finishing", file });
-      await postJson(`/api/videos/${videoId}/complete`, { uploadId, parts: [{ partNumber: 1, etag }] });
+      const session = await openSession(file, fp, meta.data);
+      active.current.videoId = session.videoId;
+
+      if (!session.ready) {
+        const plan = planParts(file.size, session.partSizeBytes);
+        let paused = false;
+        let bytes = 0;
+        const show = () => setPhase({ kind: "uploading", file, bytes, paused });
+        show();
+        await runUpload(
+          {
+            size: file.size,
+            partSize: session.partSizeBytes,
+            done: session.done,
+            signal: controller.signal,
+            onProgress: (b) => {
+              bytes = b;
+              show();
+            },
+            onPause: (p) => {
+              paused = p;
+              show();
+            },
+            onPartDone: () => resume.current?.setPct(fp, pctOf(bytes, file.size)),
+          },
+          {
+            signParts: async (partNumbers) =>
+              (await postJson<{ urls: { partNumber: number; url: string }[] }>(`/api/videos/${session.videoId}/parts`, { partNumbers })).urls,
+            putPart: (url, n, onBytes, signal) => {
+              const { start, end } = plan.range(n);
+              return putBlob(url, file.slice(start, end), onBytes, signal);
+            },
+            isOnline: () => navigator.onLine,
+            waitForOnline: onlineWaiter(nudges.current),
+            sleep,
+            now: Date.now,
+            random: Math.random,
+          },
+        );
+        setPhase({ kind: "finishing", file });
+        await postJson(`/api/videos/${session.videoId}/complete`, {});
+      }
+
+      resume.current?.remove(fp);
+      refreshPending();
       setPhase({ kind: "idle" });
       onUploaded({
-        id: videoId,
+        id: session.videoId,
         name: file.name,
         durationSec: meta.data.durationSec,
         mimeType: meta.data.mimeType,
         sizeText: fmtSize(file.size),
       });
     } catch (e) {
+      if (e instanceof UploadCancelled || controller.signal.aborted) return;
       const offline = typeof navigator !== "undefined" && !navigator.onLine;
       setPhase({
         kind: "error",
@@ -109,26 +231,83 @@ export function VideoUpload({
           ? {
               icon: WifiOff,
               title: "Connection lost",
-              message: "The upload stopped because the internet connection dropped. Try again when you're back online.",
+              message: "The upload stopped because the internet connection dropped. Your progress is saved. Tap Retry when you're back online.",
               retry: file,
             }
-          : { icon: CircleAlert, title: "The upload didn't finish", message: (e as Error).message, retry: file },
+          : { icon: CircleAlert, title: "The upload didn't finish", message: `${(e as Error).message} Your progress is saved, so Retry carries on from where it stopped.`, retry: file },
       });
+    } finally {
+      if (active.current?.controller === controller) active.current = null;
     }
+  }
+
+  function cancel() {
+    const a = active.current;
+    active.current = null;
+    a?.controller.abort();
+    if (a?.videoId) void abortOnServer(a.videoId);
+    if (a) resume.current?.remove(a.fp);
+    refreshPending();
+    setPhase({ kind: "idle" });
+  }
+
+  /** "Cancel" on the error card: forget the upload for this file too. */
+  function discardFile(file: File) {
+    const saved = resume.current?.find(fingerprint(file));
+    if (saved) {
+      void abortOnServer(saved.videoId);
+      resume.current?.remove(saved.fingerprint);
+    }
+    refreshPending();
+    setPhase({ kind: "idle" });
+  }
+
+  function discardPending(p: PendingUpload) {
+    void abortOnServer(p.videoId);
+    resume.current?.remove(p.fingerprint);
+    refreshPending();
   }
 
   const pick = (f: File | undefined) => {
     if (f && !disabled) void upload(f);
   };
 
+  if (phase.kind === "uploading" && phase.paused) {
+    const pct = pctOf(phase.bytes, phase.file.size);
+    return (
+      <div role="alert" className="flex flex-col gap-3 border border-err p-[18px]">
+        <div className="flex items-start gap-3">
+          <span className="inline-flex size-10 shrink-0 items-center justify-center bg-err-bg text-err">
+            <WifiOff size={20} aria-hidden />
+          </span>
+          <div>
+            <h4 className="mb-1">Connection lost</h4>
+            <p className="text-sm text-pretty">
+              Your upload paused at {pct}% because the internet connection dropped. Your progress is saved. It
+              continues by itself when you&apos;re back online.
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2.5">
+          <Button type="button" onClick={() => [...nudges.current].forEach((wake) => wake())}>
+            Retry
+          </Button>
+          <Button type="button" variant="secondary" onClick={cancel}>
+            Cancel
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   if (phase.kind === "checking" || phase.kind === "uploading" || phase.kind === "finishing") {
-    const pct = phase.kind === "uploading" ? phase.pct : phase.kind === "finishing" ? 100 : 0;
+    const pct = phase.kind === "uploading" ? pctOf(phase.bytes, phase.file.size) : phase.kind === "finishing" ? 100 : 0;
     const status =
       phase.kind === "checking"
         ? "Checking the video…"
         : phase.kind === "finishing"
           ? "Finishing the upload…"
-          : `${fmtSize((phase.file.size * pct) / 100).replace(" MB", "")} of ${fmtSize(phase.file.size)}`;
+          : `${fmtSize(phase.bytes).replace(" MB", "")} of ${fmtSize(phase.file.size)}`;
     return (
       <div className="blueprint flex flex-col gap-3.5 p-[18px]" aria-live="polite">
         <Corners />
@@ -146,7 +325,14 @@ export function VideoUpload({
         <div role="progressbar" aria-label="Upload progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-1.5 bg-surface">
           <div className="h-full bg-accent transition-[width] duration-300" style={{ width: `${pct}%` }} />
         </div>
-        <span className="text-[13px] text-muted">Keep this tab open until it reaches 100%.</span>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="text-[13px] text-muted">Keep this tab open until it reaches 100%.</span>
+          {phase.kind === "uploading" ? (
+            <Button type="button" variant="secondary" className="min-h-10 text-sm" onClick={cancel}>
+              Cancel
+            </Button>
+          ) : null}
+        </div>
       </div>
     );
   }
@@ -170,7 +356,7 @@ export function VideoUpload({
               <Button type="button" onClick={() => void upload(retry)}>
                 Retry upload
               </Button>
-              <Button type="button" variant="secondary" onClick={() => setPhase({ kind: "idle" })}>
+              <Button type="button" variant="secondary" onClick={() => discardFile(retry)}>
                 Cancel
               </Button>
             </>
@@ -186,6 +372,18 @@ export function VideoUpload({
 
   return (
     <div className="flex flex-col gap-3">
+      {pending.map((p) => (
+        <div key={p.fingerprint} className="flex items-start gap-3 border border-divider p-3.5" role="status">
+          <History size={18} aria-hidden className="mt-0.5 shrink-0 text-accent-700" />
+          <p className="min-w-0 flex-1 text-sm text-pretty">
+            <span className="font-medium break-all">&ldquo;{p.name}&rdquo;</span> didn&apos;t finish ({p.pct}%). Choose the
+            same file to continue.
+          </p>
+          <Button type="button" variant="ghost" className="min-h-10 text-sm" onClick={() => discardPending(p)}>
+            Discard
+          </Button>
+        </div>
+      ))}
       <div className="flex flex-wrap gap-2">
         <Badge className="gap-1.5 px-2.5 py-[5px] text-[13px]" icon={Film}>
           MP4 or MOV

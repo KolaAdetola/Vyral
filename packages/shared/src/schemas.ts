@@ -49,18 +49,27 @@ export const abortMultipartSchema = z.object({
 });
 
 /**
- * Session-based upload for the app (/api/videos). No workspaceId here: the server takes the
- * workspace from the signed-in session. One part for now; the 8 MB x 3 resumable upload is step 4.
+ * Session-based resumable upload for the app (/api/videos). No workspaceId or uploadId here: the
+ * server takes the workspace from the session and keeps the upload id on the Video row.
+ * Flow: start -> sign parts in small batches -> browser PUTs 8 MB parts, 3 at a time -> complete.
+ * The server lists the stored parts itself on complete, so the client never reports ETags.
  */
 export const videoUploadStartSchema = videoMetaSchema.extend({
   fileName: z.string().min(1).max(200),
 });
 export type VideoUploadStart = z.infer<typeof videoUploadStartSchema>;
 
-export const videoUploadCompleteSchema = z.object({
-  uploadId: z.string().min(1),
-  parts: completeMultipartSchema.shape.parts,
+export const videoPartsSignSchema = z.object({
+  partNumbers: z
+    .array(z.number().int().min(1).max(UPLOAD.maxPartsPerVideo))
+    .min(1)
+    .max(UPLOAD.signBatch)
+    .refine((ns) => new Set(ns).size === ns.length, "Each part number can be signed once per request"),
 });
+export type VideoPartsSign = z.infer<typeof videoPartsSignSchema>;
+
+/** Complete takes no input: the server checks what actually landed in storage. */
+export const videoUploadCompleteSchema = z.object({}).strict();
 
 /**
  * Publish spike (PHASES.md step 1). Removed once auth (step 2) and the composer (step 4) land:

@@ -85,6 +85,31 @@ describe("local storage multipart", () => {
     expect(await storage.head(KEY)).toBeNull();
   });
 
+  it("lists the stored parts with their sizes and ETags, for resume and complete", async () => {
+    const { uploadId } = await storage.createMultipart(KEY, "video/mp4");
+    expect(await storage.listParts(KEY, uploadId)).toEqual([]);
+    const etag3 = await putPart(uploadId, 3, new Uint8Array([3]));
+    const etag1 = await putPart(uploadId, 1, new Uint8Array([1, 1, 1]));
+    expect(await storage.listParts(KEY, uploadId)).toEqual([
+      { partNumber: 1, etag: etag1, sizeBytes: 3 },
+      { partNumber: 3, etag: etag3, sizeBytes: 1 },
+    ]);
+    // The listed ETags complete the upload as they are.
+    await putPart(uploadId, 2, new Uint8Array([2, 2]));
+    await storage.completeMultipart(KEY, uploadId, await storage.listParts(KEY, uploadId));
+    expect(await storage.head(KEY)).toEqual({ sizeBytes: 6, contentType: "video/mp4" });
+  });
+
+  it("listParts says NOT_FOUND once the upload is gone", async () => {
+    await expect(storage.listParts(KEY, "00000000-0000-4000-8000-000000000000")).rejects.toMatchObject({ code: "NOT_FOUND" });
+    const { uploadId } = await storage.createMultipart(KEY, "video/mp4");
+    await putPart(uploadId, 1, new Uint8Array([1]));
+    await storage.abortMultipart(KEY, uploadId);
+    await expect(storage.listParts(KEY, uploadId)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    const other = await storage.createMultipart(KEY, "video/mp4");
+    await expect(storage.listParts("ws/other/videos/x.mp4", other.uploadId)).rejects.toMatchObject({ code: "INVALID" });
+  });
+
   it("refuses an oversized part", async () => {
     const small = createLocalStorage({ dir, appUrl: APP, secret: "s", maxPartBytes: 4, now: () => clock });
     const { uploadId } = await small.createMultipart(KEY, "video/mp4");

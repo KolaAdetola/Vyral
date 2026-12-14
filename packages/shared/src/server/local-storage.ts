@@ -13,7 +13,7 @@
  */
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync } from "node:fs";
-import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { finished, pipeline } from "node:stream/promises";
@@ -183,6 +183,22 @@ export function createLocalStorage(config: LocalStorageConfig): LocalStorage {
       assertUploadId(uploadId);
       assertPartNumber(partNumber);
       return signedUrl("PUT", `/parts/${uploadId}/${partNumber}`, SIGNED_PART_TTL_SEC);
+    },
+
+    async listParts(key, uploadId) {
+      const meta = await readUploadMeta(uploadId);
+      if (meta.key !== key) throw new StorageError("INVALID", "Upload belongs to a different key");
+      const dir = uploadDir(uploadId);
+      const parts = [];
+      // A part counts once its .sha256 is written, which happens after the part file is in place.
+      for (const name of await readdir(dir)) {
+        const m = /^(\d+)\.sha256$/.exec(name);
+        if (!m) continue;
+        const partNumber = Number(m[1]);
+        const [digest, info] = await Promise.all([readFile(join(dir, name), "utf8"), stat(join(dir, m[1]!))]);
+        parts.push({ partNumber, etag: `"${digest}"`, sizeBytes: info.size });
+      }
+      return parts.sort((a, b) => a.partNumber - b.partNumber);
     },
 
     async completeMultipart(key, uploadId, parts: CompletedPart[]) {

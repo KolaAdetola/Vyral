@@ -109,6 +109,12 @@ describe.skipIf(!url)("workspaceDb isolation (real database)", () => {
     expect(many.count).toBe(0);
     const del = await a.video.deleteMany({ where: { id: ids.videoB } });
     expect(del.count).toBe(0);
+    // A can't take over or close B's open upload.
+    await expect(
+      a.video.update({ where: { id: ids.videoB }, data: { uploadId: "hijacked", status: "FAILED" } }),
+    ).rejects.toThrow();
+    const video = await db.prisma.video.findUnique({ where: { id: ids.videoB } });
+    expect(video?.uploadId).toBeNull();
 
     const target = await db.prisma.postTarget.findUnique({ where: { id: ids.targetB } });
     expect(target?.status).toBe("QUEUED");
