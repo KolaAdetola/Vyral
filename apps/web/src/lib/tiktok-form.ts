@@ -144,3 +144,23 @@ export function viewTikTokForm(
     canPublish: schemaOk && errors.length === 0 && videoDurationSec !== null,
   };
 }
+
+/**
+ * Everything still standing between the user and Publish, in the order they appear on screen
+ * (the design's "Open issues" list). Empty exactly when Publish can be pressed.
+ */
+export function publishChecklist(
+  values: TikTokFormValues,
+  view: TikTokFormView | null,
+  opts: { hasVideo: boolean; hasAccount: boolean },
+): string[] {
+  const items: string[] = [];
+  if (!opts.hasVideo) items.push("Choose or upload a video.");
+  if (!opts.hasAccount) items.push("Pick a TikTok account.");
+  if (!view) return items;
+  items.push(...view.errors);
+  if (!values.privacyLevel) items.push("Choose who can view this video.");
+  if (view.needsDisclosureChoice) items.push("Choose Your brand, Branded content, or both.");
+  if (!values.userConsented) items.push("Agree to TikTok's terms above the Publish button.");
+  return items;
+}
