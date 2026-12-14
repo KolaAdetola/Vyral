@@ -170,3 +170,19 @@ export const createPostSchema = z
     });
   });
 export type CreatePostInput = z.infer<typeof createPostSchema>;
+
+/** "Who is it for?" on the first-run workspace screen; mirrors the db enum WorkspacePurpose. */
+export const WORKSPACE_PURPOSES = ["OWN", "CLIENT", "TEAM"] as const;
+export type WorkspacePurpose = (typeof WORKSPACE_PURPOSES)[number];
+export const WORKSPACE_NAME_MAX = 60;
+
+/** The first-run "Create your first workspace" form, checked in the browser and again on the server. */
+export const createWorkspaceSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Give the workspace a name.")
+    .max(WORKSPACE_NAME_MAX, `Keep the name to ${WORKSPACE_NAME_MAX} characters or fewer.`),
+  purpose: z.enum(WORKSPACE_PURPOSES),
+});
+export type CreateWorkspaceInput = z.infer<typeof createWorkspaceSchema>;

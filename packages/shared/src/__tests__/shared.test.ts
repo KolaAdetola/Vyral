@@ -5,6 +5,7 @@ import {
   videoMetaSchema,
   tiktokOptionsSchema,
   createPostSchema,
+  createWorkspaceSchema,
   VIDEO_LIMITS,
   UPLOAD,
   completeMultipartSchema,
@@ -126,5 +127,28 @@ describe("resumable upload", () => {
     expect(
       completeMultipartSchema.safeParse({ ...base, parts: [{ partNumber: 1, etag: "abc" }] }).success,
     ).toBe(true);
+  });
+});
+
+describe("createWorkspaceSchema", () => {
+  it("trims the name and accepts each purpose", () => {
+    for (const purpose of ["OWN", "CLIENT", "TEAM"] as const) {
+      expect(createWorkspaceSchema.parse({ name: "  Ada Creates  ", purpose })).toEqual({ name: "Ada Creates", purpose });
+    }
+  });
+
+  it("rejects an empty or blank name", () => {
+    expect(createWorkspaceSchema.safeParse({ name: "", purpose: "OWN" }).success).toBe(false);
+    expect(createWorkspaceSchema.safeParse({ name: "   ", purpose: "OWN" }).success).toBe(false);
+  });
+
+  it("rejects a name over 60 characters", () => {
+    expect(createWorkspaceSchema.safeParse({ name: "x".repeat(60), purpose: "OWN" }).success).toBe(true);
+    expect(createWorkspaceSchema.safeParse({ name: "x".repeat(61), purpose: "OWN" }).success).toBe(false);
+  });
+
+  it("rejects an unknown or missing purpose", () => {
+    expect(createWorkspaceSchema.safeParse({ name: "Ada", purpose: "PERSONAL" }).success).toBe(false);
+    expect(createWorkspaceSchema.safeParse({ name: "Ada" }).success).toBe(false);
   });
 });
