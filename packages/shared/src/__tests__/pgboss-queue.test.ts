@@ -44,7 +44,7 @@ describe("spike schemas", () => {
     expect(spikeUploadSchema.safeParse({ ...upload, mimeType: "video/webm" }).success).toBe(false);
   });
   it("requires a title", () => {
-    const ok = { workspaceId: "ws", videoId: "v", socialAccountId: "a", title: "Hi" };
+    const ok = { workspaceId: "ws", videoId: "v", socialAccountId: "a", uploadId: "u", etag: "\"e\"", title: "Hi" };
     expect(spikePublishSchema.safeParse(ok).success).toBe(true);
     expect(spikePublishSchema.safeParse({ ...ok, title: "  " }).success).toBe(false);
   });

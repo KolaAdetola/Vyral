@@ -6,6 +6,9 @@ import {
   tiktokOptionsSchema,
   createPostSchema,
   VIDEO_LIMITS,
+  UPLOAD,
+  completeMultipartSchema,
+  signPartSchema,
 } from "../index";
 
 describe("PlatformError", () => {
@@ -28,7 +31,7 @@ describe("video limits", () => {
   it("accepts a valid video", () => {
     expect(videoMetaSchema.safeParse(ok).success).toBe(true);
   });
-  it("rejects over 60s, over 50MB, and other formats", () => {
+  it("rejects over 60s, over the size cap, and other formats", () => {
     expect(videoMetaSchema.safeParse({ ...ok, durationSec: 61 }).success).toBe(false);
     expect(
       videoMetaSchema.safeParse({ ...ok, sizeBytes: VIDEO_LIMITS.maxSizeBytes + 1 }).success,
@@ -74,5 +77,23 @@ describe("createPostSchema", () => {
   it("needs at least one target", () => {
     const r = createPostSchema.safeParse({ workspaceId: "w", videoId: "v", targets: [] });
     expect(r.success).toBe(false);
+  });
+});
+
+describe("resumable upload", () => {
+  it("uses parts of at least 5 MiB, as R2 requires", () => {
+    expect(UPLOAD.partSizeBytes).toBeGreaterThanOrEqual(5 * 1024 * 1024);
+  });
+  it("fits the largest allowed video within the part limit", () => {
+    expect(Math.ceil(VIDEO_LIMITS.maxSizeBytes / UPLOAD.partSizeBytes)).toBeLessThan(UPLOAD.maxParts);
+  });
+  it("validates part signing and completion requests", () => {
+    const base = { workspaceId: "w", videoId: "v", uploadId: "u" };
+    expect(signPartSchema.safeParse({ ...base, partNumber: 1 }).success).toBe(true);
+    expect(signPartSchema.safeParse({ ...base, partNumber: 0 }).success).toBe(false);
+    expect(completeMultipartSchema.safeParse({ ...base, parts: [] }).success).toBe(false);
+    expect(
+      completeMultipartSchema.safeParse({ ...base, parts: [{ partNumber: 1, etag: "abc" }] }).success,
+    ).toBe(true);
   });
 });

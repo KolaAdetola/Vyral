@@ -10,7 +10,7 @@ import {
   spikePublishSchema,
   type PublishJobData,
 } from "@vywal/shared";
-import { headObject } from "@vywal/shared/server";
+import { getStorage } from "@vywal/shared/server";
 import { badRequest, getQueue, notFound, spikeActingUserId, spikeEnabled } from "@/lib/spike";
 
 export async function POST(request: Request) {
@@ -18,7 +18,7 @@ export async function POST(request: Request) {
 
   const parsed = spikePublishSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return badRequest(parsed.error);
-  const { workspaceId, videoId, socialAccountId, title } = parsed.data;
+  const { workspaceId, videoId, socialAccountId, uploadId, etag, title, caption } = parsed.data;
 
   const userId = await spikeActingUserId(workspaceId);
   if (!userId) return notFound();
@@ -34,12 +34,24 @@ export async function POST(request: Request) {
   if (account.status !== "ACTIVE") return badRequest("Reconnect the YouTube account first");
 
   if (video.status === "UPLOADING") {
-    // Re-validate what actually landed in the bucket; never trust the client's report.
-    const stored = await headObject(video.r2Key);
+    const storage = getStorage();
+    let completeFailed = false;
+    try {
+      await storage.completeMultipart(video.r2Key, uploadId, [{ partNumber: 1, etag }]);
+    } catch {
+      // An earlier request may already have completed it; head() below tells us which.
+      completeFailed = true;
+    }
+    // Re-validate what actually landed in storage; never trust the client's report.
+    const stored = await storage.head(video.r2Key);
     const sizeOk =
       stored && stored.sizeBytes > 0 && stored.sizeBytes <= VIDEO_LIMITS.maxSizeBytes &&
       BigInt(stored.sizeBytes) === video.sizeBytes;
-    if (!stored) return badRequest("The upload hasn't finished yet");
+    if (!stored) {
+      return badRequest(
+        completeFailed ? "The upload couldn't be completed. Upload it again." : "The upload hasn't finished yet",
+      );
+    }
     if (!sizeOk || stored.contentType !== video.mimeType) {
       await db.video.update({ where: { id: video.id }, data: { status: "FAILED" } });
       return badRequest("The uploaded file doesn't match what was expected. Upload it again.");
@@ -50,7 +62,7 @@ export async function POST(request: Request) {
   }
 
   const post = await db.post.create({
-    data: { workspaceId, videoId: video.id, createdBy: userId, sharedTitle: title, sharedCaption: "" },
+    data: { workspaceId, videoId: video.id, createdBy: userId, sharedTitle: title, sharedCaption: caption ?? "" },
   });
   const target = await db.postTarget.create({
     data: {
