@@ -1,8 +1,10 @@
 import { createServer } from "node:http";
 import { decryptToken, encryptToken } from "@vywal/db";
-import { QUEUES, type PublishJobData } from "@vywal/shared";
+import { QUEUES, type MetricsJobData, type PublishJobData } from "@vywal/shared";
 import { PgBossQueue, assertDriversAllowed, getStorage, mockModeInfo } from "@vywal/shared/server";
 import { createAdapters } from "./adapters";
+import { handleMetrics } from "./jobs/metrics";
+import { prismaMetricsStore } from "./jobs/metrics-store";
 import { handlePublish, type Logger } from "./jobs/publish";
 import { prismaPublishStore } from "./jobs/publish-store";
 
@@ -53,9 +55,21 @@ async function startJobs() {
       encrypt: (plaintext) => encryptToken(plaintext),
       decrypt: (stored) => decryptToken(stored),
       log,
+      enqueueMetrics: (data, opts) => queue!.enqueue(QUEUES.metrics, data, opts),
     }),
   );
-  log.info("worker: listening for publish jobs");
+  await queue.work<MetricsJobData>(
+    QUEUES.metrics,
+    handleMetrics({
+      storeFor: prismaMetricsStore,
+      adapters,
+      enqueue: (data, opts) => queue!.enqueue(QUEUES.metrics, data, opts),
+      encrypt: (plaintext) => encryptToken(plaintext),
+      decrypt: (stored) => decryptToken(stored),
+      log,
+    }),
+  );
+  log.info("worker: listening for publish and metrics jobs");
 }
 
 startJobs().catch((e: Error) => {

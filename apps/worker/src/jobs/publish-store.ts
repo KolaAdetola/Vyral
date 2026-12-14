@@ -5,6 +5,7 @@
  */
 import { workspaceDb, type PlatformErrorType, type PostTargetStatus } from "@vywal/db";
 import type { PublishStage } from "@vywal/shared";
+import type { AccountStore } from "./credentials";
 
 export interface PublishTargetRecord {
   id: string;
@@ -27,7 +28,7 @@ export interface PublishTargetRecord {
   };
 }
 
-export interface PublishStore {
+export interface PublishStore extends AccountStore {
   /** Null when the target doesn't exist in this workspace. */
   loadTarget(postTargetId: string): Promise<PublishTargetRecord | null>;
   markPosting(postTargetId: string): Promise<void>;
@@ -40,11 +41,6 @@ export interface PublishStore {
     errorType: PlatformErrorType,
     errorMessage: string,
   ): Promise<void>;
-  saveTokens(
-    accountId: string,
-    tokens: { encryptedAccessToken: string; encryptedRefreshToken?: string; tokenExpiresAt: Date },
-  ): Promise<void>;
-  markAccountExpired(accountId: string): Promise<void>;
 }
 
 export function prismaPublishStore(workspaceId: string): PublishStore {

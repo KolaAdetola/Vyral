@@ -137,6 +137,14 @@ describe.skipIf(!url)("workspaceDb isolation (real database)", () => {
     expect(consumed.count).toBe(0);
   });
 
+  it("A cannot read B's metrics snapshots", async () => {
+    await db.prisma.metric.create({ data: { workspaceId: ids.wsB, postTargetId: ids.targetB, views: 5 } });
+    const a = db.workspaceDb(ids.wsA);
+    expect(await a.metric.findFirst({ where: { postTargetId: ids.targetB } })).toBeNull();
+    expect(await a.metric.count()).toBe(0);
+    expect(await db.workspaceDb(ids.wsB).metric.count({ where: { postTargetId: ids.targetB } })).toBe(1);
+  });
+
   it("B can still see its own rows", async () => {
     const b = db.workspaceDb(ids.wsB);
     expect(await b.postTarget.findFirst({ where: { id: ids.targetB } })).not.toBeNull();

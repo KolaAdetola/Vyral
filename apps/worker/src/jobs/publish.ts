@@ -8,21 +8,24 @@
  * Tokens are decrypted here, just before the platform call, and never logged (rule 2).
  */
 import {
+  METRICS_JOB_OPTIONS,
+  METRICS_SCHEDULE_MS,
   PUBLISH_JOB_OPTIONS,
   PlatformError,
   getAdapter,
+  metricsJobKey,
   toPlatformError,
-  type AccountCredentials,
   type AdapterRegistry,
+  type JobOptions,
+  type MetricsJobData,
   type PublishInput,
   type PublishJobData,
 } from "@vywal/shared";
-import type { PublishStore, PublishTargetRecord } from "./publish-store";
+import { accountSession } from "./credentials";
+import type { PublishStore } from "./publish-store";
 
 /** pg-boss runs the first attempt plus `retryLimit` retries. */
 export const MAX_PUBLISH_ATTEMPTS = (PUBLISH_JOB_OPTIONS.retryLimit ?? 0) + 1;
-/** Refresh when the access token expires within this window. */
-const REFRESH_SKEW_MS = 60_000;
 
 export interface Logger {
   info(msg: string, fields?: Record<string, unknown>): void;
@@ -37,6 +40,8 @@ export interface PublishDeps {
   decrypt(stored: string): string;
   log: Logger;
   now?: () => Date;
+  /** Queues the first metrics snapshot once a target is published. */
+  enqueueMetrics?(data: MetricsJobData, opts: JobOptions): Promise<unknown>;
 }
 
 export function handlePublish(deps: PublishDeps) {
@@ -66,28 +71,8 @@ export function handlePublish(deps: PublishDeps) {
         throw new PlatformError("AUTH_EXPIRED", "This account needs to be reconnected before publishing.");
       }
       const adapter = getAdapter(deps.adapters, target.account.platform);
-      let credentials = decryptCredentials(deps, target);
-      let refreshed = false;
-
-      const refresh = async () => {
-        refreshed = true;
-        try {
-          const next = await adapter.refreshToken(credentials);
-          await store.saveTokens(target.account.id, {
-            encryptedAccessToken: deps.encrypt(next.accessToken),
-            encryptedRefreshToken: next.refreshToken ? deps.encrypt(next.refreshToken) : undefined,
-            tokenExpiresAt: new Date(next.expiresAt),
-          });
-          credentials = { ...credentials, ...next };
-        } catch (e) {
-          const err = toPlatformError(e);
-          if (err.type === "AUTH_EXPIRED") await store.markAccountExpired(target.account.id);
-          throw err;
-        }
-      };
-
-      const expiresAt = target.account.tokenExpiresAt?.getTime();
-      if (expiresAt !== undefined && expiresAt - now().getTime() < REFRESH_SKEW_MS) await refresh();
+      const session = accountSession({ ...deps, now }, store, adapter, target.account);
+      await session.ensureFresh();
 
       // Updated by onProgress, so a second publish call (after a refresh) resumes too.
       let resumeExternalId = target.externalPostId ?? undefined;
@@ -107,19 +92,24 @@ export function handlePublish(deps: PublishDeps) {
         video: { ...target.video, signedUrl: await deps.signVideoUrl(target.video.r2Key) },
       };
 
-      let result;
-      try {
-        result = await adapter.publish({ ...input, resumeExternalId, account: credentials });
-      } catch (e) {
-        const err = toPlatformError(e);
-        // An access token can be revoked before its expiry: refresh once, then retry once.
-        if (err.type !== "AUTH_EXPIRED" || refreshed || !credentials.refreshToken) throw err;
-        await refresh();
-        result = await adapter.publish({ ...input, resumeExternalId, account: credentials });
-      }
+      // An access token can be revoked before its expiry: the session refreshes once and retries once.
+      const result = await session.call((account) => adapter.publish({ ...input, resumeExternalId, account }));
 
       await store.markPublished(postTargetId, result.externalPostId, result.externalPostUrl);
       deps.log.info("publish: published", { ...ctx, attempt });
+      // First stats snapshot an hour from now; each metrics job queues the next.
+      if (deps.enqueueMetrics) {
+        await deps
+          .enqueueMetrics(
+            { postTargetId, workspaceId, step: 0 },
+            {
+              ...METRICS_JOB_OPTIONS,
+              singletonKey: metricsJobKey(postTargetId, 0),
+              startAfter: new Date(now().getTime() + METRICS_SCHEDULE_MS[0]!),
+            },
+          )
+          .catch((e: Error) => deps.log.warn("publish: couldn't schedule metrics", { ...ctx, error: e.message }));
+      }
     } catch (e) {
       const err = toPlatformError(e);
       const willRetry = err.retryable && attempt < MAX_PUBLISH_ATTEMPTS;
@@ -134,17 +124,5 @@ export function handlePublish(deps: PublishDeps) {
       // Rethrow a fresh error (no `cause`) so pg-boss retries without storing anything sensitive.
       if (willRetry) throw new Error(`${err.type}: ${err.message}`);
     }
-  };
-}
-
-function decryptCredentials(deps: PublishDeps, target: PublishTargetRecord): AccountCredentials {
-  return {
-    socialAccountId: target.account.id,
-    externalAccountId: target.account.externalAccountId,
-    accessToken: deps.decrypt(target.account.encryptedAccessToken),
-    refreshToken: target.account.encryptedRefreshToken
-      ? deps.decrypt(target.account.encryptedRefreshToken)
-      : undefined,
-    expiresAt: target.account.tokenExpiresAt?.toISOString(),
   };
 }
