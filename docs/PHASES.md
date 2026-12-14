@@ -41,7 +41,7 @@ Phase 0 and the publish spike come first because they are the riskiest path.
 ### 3. YouTube
 - [ ] Google Cloud project, YouTube Data API v3, OAuth consent screen named **Vywal** (start the audit early; it takes longest)
 - [x] YouTube OAuth connect: encrypted tokens, expiry/revoke detection, reconnect prompt, disconnect (works in mock mode; not yet tried against a real Google client, see `docs/YOUTUBE.md`)
-- [ ] YouTube adapter (`PlatformAdapter`)
+- [x] YouTube adapter (`PlatformAdapter`)
 
 ### 4. Upload and composer
 - [ ] Resumable multipart upload to R2 (create, sign part, complete, abort endpoints; Uppy S3 plugin; 8 MB parts, 3 in parallel, per-part retry, resume after refresh)
@@ -49,12 +49,12 @@ Phase 0 and the publish spike come first because they are the riskiest path.
 - [ ] Video library
 - [ ] Log upload speed and failure rate to Sentry; test on throttled and real mobile networks
 - [x] Composer: shared caption/title, per-platform overrides, character counters, account selection, pre-publish warnings (YouTube and TikTok in one post; one TikTok account per post; the design's "Recent hashtags" row is not built yet)
-- [ ] Publishing engine: states, backoff retries, idempotency, readable errors, store post URL/ID
+- [x] Publishing engine: states, backoff retries, idempotency, readable errors, store post URL/ID, plus Retry for a failed account on Posts and post detail
 
 ### 5. TikTok (sandbox)
 - [ ] Register the TikTok developer account and create the app named **Vywal**
 - [x] TikTok OAuth and adapter; composer disclosure UI per `docs/TIKTOK.md` (works in mock mode; the sandbox run is still to do, see `docs/TIKTOK.md`)
-- [ ] Metrics job for both platforms
+- [x] Metrics job for both platforms. Snapshots are taken at 1 h, 6 h, 1, 3, 7, 14 and 30 days after a post goes live, plus Refresh at most every 15 min. Posts list, post detail and Stats screens. TikTok has counts for public posts only (`video.list`), so it shows none until the audit.
 
 ### 6. Launch readiness
 - [ ] Privacy policy and terms on the live site, visible without opening a menu
