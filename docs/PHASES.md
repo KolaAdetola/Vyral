@@ -33,10 +33,10 @@ Phase 0 and the publish spike come first because they are the riskiest path.
 - [ ] Worker publishes it to YouTube (private upload is fine)
 
 ### 2. Auth and app shell
-- [ ] Auth.js with Google sign-in; user + auto-created workspace on first login
-- [ ] App shell: layout, nav, route guards, loading/empty/error states, shadcn/ui basics
-- [ ] Permission layer that resolves the current workspace on every request
-- [ ] Workspace-isolation tests (user in A cannot read or write B)
+- [x] Auth.js with Google sign-in; user + auto-created workspace on first login (dev sign-in for local testing with `AUTH_DEV_LOGIN=true`; not yet tried against a real Google client)
+- [x] App shell: layout, nav, route guards, loading/empty/error states, small UI set (hand-written Tailwind primitives in `apps/web/src/components/ui`, no shadcn CLI)
+- [x] Permission layer that resolves the current workspace on every request
+- [x] Workspace-isolation tests (user in A cannot read or write B); the DB-backed ones run when `TEST_DATABASE_URL` is set
 
 ### 3. YouTube
 - [ ] Google Cloud project, YouTube Data API v3, OAuth consent screen named **Vywal** (start the audit early; it takes longest)
@@ -53,7 +53,7 @@ Phase 0 and the publish spike come first because they are the riskiest path.
 
 ### 5. TikTok (sandbox)
 - [ ] Register the TikTok developer account and create the app named **Vywal**
-- [ ] TikTok OAuth and adapter; composer disclosure UI per `docs/TIKTOK.md`
+- [x] TikTok OAuth and adapter; composer disclosure UI per `docs/TIKTOK.md` (works in mock mode; the sandbox run is still to do, see `docs/TIKTOK.md`)
 - [ ] Metrics job for both platforms
 
 ### 6. Launch readiness
