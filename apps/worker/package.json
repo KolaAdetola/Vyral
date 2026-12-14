@@ -1,5 +1,5 @@
 {
-  "name": "@vyral/worker",
+  "name": "@vywal/worker",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@vyral/shared": "workspace:*"
+    "@vywal/shared": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^20",

@@ -1,5 +1,27 @@
 {
-  "name": "@vyral/db",
+  "name": "@vywal/db",
   "version": "0.1.0",
-  "private": true
+  "private": true,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "generate": "prisma generate",
+    "validate": "prisma validate",
+    "migrate:dev": "prisma migrate dev",
+    "migrate:deploy": "prisma migrate deploy",
+    "seed": "tsx prisma/seed.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "prisma": "^6.0.0",
+    "tsx": "^4",
+    "typescript": "^5"
+  }
 }

@@ -1,0 +1,84 @@
+import { z } from "zod";
+import { PLATFORMS } from "./adapter";
+import { VIDEO_LIMITS } from "./limits";
+
+/** Shared client + server validation. Never trust the client: the API re-runs these. */
+
+export const videoMetaSchema = z.object({
+  mimeType: z.enum(VIDEO_LIMITS.mimeTypes),
+  sizeBytes: z.number().int().positive().max(VIDEO_LIMITS.maxSizeBytes),
+  durationSec: z.number().positive().max(VIDEO_LIMITS.maxDurationSec),
+});
+export type VideoMeta = z.infer<typeof videoMetaSchema>;
+
+/** Request for a presigned PUT URL (browser uploads straight to R2). */
+export const presignUploadSchema = z.object({
+  workspaceId: z.string().min(1),
+  fileName: z.string().min(1).max(200),
+  mimeType: z.enum(VIDEO_LIMITS.mimeTypes),
+  sizeBytes: z.number().int().positive().max(VIDEO_LIMITS.maxSizeBytes),
+});
+
+/**
+ * TikTok publish options, built from TikTok's Content Sharing Guidelines:
+ *  - privacyLevel has NO default: the user must pick it from the creator's allowed options;
+ *  - comment/duet/stitch are off by default (the user opts in, or the creator disabled them);
+ *  - commercial content toggle is off by default; when on, at least one box must be ticked;
+ *  - branded content cannot be private.
+ */
+export const tiktokOptionsSchema = z
+  .object({
+    privacyLevel: z.string().min(1, "Choose who can view this video"),
+    allowComment: z.boolean().default(false),
+    allowDuet: z.boolean().default(false),
+    allowStitch: z.boolean().default(false),
+    commercialContent: z.boolean().default(false),
+    yourBrand: z.boolean().default(false),
+    brandedContent: z.boolean().default(false),
+    userConsented: z.literal(true, {
+      errorMap: () => ({ message: "Agree to TikTok's Music Usage Confirmation to post" }),
+    }),
+  })
+  .superRefine((v, ctx) => {
+    if (v.commercialContent && !v.yourBrand && !v.brandedContent) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["commercialContent"],
+        message: "Select at least one: Your brand or Branded content",
+      });
+    }
+    if (v.brandedContent && v.privacyLevel === "SELF_ONLY") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["privacyLevel"],
+        message: "Branded content can't be private",
+      });
+    }
+  });
+export type TikTokOptions = z.infer<typeof tiktokOptionsSchema>;
+
+export const youtubeOptionsSchema = z.object({
+  privacyStatus: z.enum(["private", "unlisted", "public"]).default("private"),
+  madeForKids: z.boolean().default(false),
+});
+export type YouTubeOptions = z.infer<typeof youtubeOptionsSchema>;
+
+/** One target in a publish request: which account, plus optional per-platform overrides. */
+export const targetInputSchema = z.object({
+  socialAccountId: z.string().min(1),
+  platform: z.enum(PLATFORMS),
+  captionOverride: z.string().max(5000).optional(),
+  titleOverride: z.string().max(100).optional(),
+  platformOptions: z.record(z.unknown()).optional(),
+});
+
+export const createPostSchema = z.object({
+  workspaceId: z.string().min(1),
+  videoId: z.string().min(1),
+  sharedTitle: z.string().max(100).optional(),
+  sharedCaption: z.string().max(5000).optional(),
+  targets: z.array(targetInputSchema).min(1, "Pick at least one account"),
+  /** Phase 2. ISO string in UTC; the UI converts from the user's timezone. */
+  scheduledAt: z.string().datetime().optional(),
+});
+export type CreatePostInput = z.infer<typeof createPostSchema>;

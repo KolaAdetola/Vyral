@@ -1,8 +1,13 @@
 {
-  "name": "vyral",
+  "name": "vywal",
   "private": true,
   "packageManager": "pnpm@10.28.0",
   "scripts": {
+    "dev:web": "pnpm --filter @vywal/web dev",
+    "dev:worker": "pnpm --filter @vywal/worker dev",
+    "db:generate": "pnpm --filter @vywal/db generate",
+    "db:migrate": "pnpm --filter @vywal/db migrate:dev",
+    "db:seed": "pnpm --filter @vywal/db seed",
     "lint": "pnpm -r --if-present lint",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test"

@@ -1,0 +1,304 @@
+// Vywal schema v1. Source of truth: docs/TECH_DOC.md section 6.
+//
+// RULES (see CLAUDE.md):
+//  - Every tenant-owned table carries workspaceId and every query is scoped by it.
+//  - OAuth tokens are stored ENCRYPTED. The key lives in env secrets, never in the DB.
+//  - Metrics are append-only snapshots, never an overwritten number.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ───────────────────────── Enums ─────────────────────────
+
+enum Role {
+  ADMIN
+  EDITOR
+  VIEWER
+}
+
+enum Platform {
+  YOUTUBE
+  TIKTOK
+  INSTAGRAM // Phase 2
+}
+
+enum SocialAccountStatus {
+  ACTIVE
+  EXPIRED // token expired or refresh failed: show a reconnect prompt
+  REVOKED // user revoked access on the platform
+  DISCONNECTED
+}
+
+enum VideoStatus {
+  UPLOADING
+  READY
+  FAILED
+  DELETED
+}
+
+// Maps 1:1 onto the pg-boss job lifecycle for a single platform publish.
+enum PostTargetStatus {
+  QUEUED
+  POSTING
+  PUBLISHED
+  FAILED
+}
+
+enum PlatformErrorType {
+  AUTH_EXPIRED
+  RATE_LIMITED
+  INVALID_MEDIA
+  PLATFORM_DOWN
+  UNKNOWN
+}
+
+// ───────────────────── Identity (Auth.js) ─────────────────────
+// Auth.js Prisma adapter expects User / Account / VerificationToken.
+// Account is renamed AuthAccount here so it never gets confused with SocialAccount.
+// Credentials login requires Auth.js JWT sessions, so there is no Session table.
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  image         String?
+  passwordHash  String?   @map("password_hash") // null for Google-only sign-in
+  emailVerified DateTime? @map("email_verified_at") // field name required by the Auth.js adapter
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  authAccounts AuthAccount[]
+  memberships  Membership[]
+  videos       Video[]        @relation("VideoUploader")
+  posts        Post[]         @relation("PostCreator")
+  notifications Notification[]
+
+  @@map("users")
+}
+
+// Google SIGN-IN identity. NOT the YouTube publishing connection (that is SocialAccount).
+model AuthAccount {
+  id                String  @id @default(cuid())
+  userId            String  @map("user_id")
+  type              String
+  provider          String
+  providerAccountId String  @map("provider_account_id")
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("auth_accounts")
+}
+
+// Email verification and password reset tokens.
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ───────────────────── Tenancy ─────────────────────
+
+model Workspace {
+  id                 String   @id @default(cuid())
+  name               String
+  plan               String   @default("free") // tiers undecided (Phase 2)
+  paystackCustomerId String?  @map("paystack_customer_id")
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  memberships    Membership[]
+  socialAccounts SocialAccount[]
+  videos         Video[]
+  posts          Post[]
+  postTargets    PostTarget[]
+  metrics        Metric[]
+  subscription   Subscription?
+  notifications  Notification[]
+
+  @@map("workspaces")
+}
+
+model Membership {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  workspaceId String   @map("workspace_id")
+  role        Role     @default(EDITOR)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workspaceId])
+  @@index([workspaceId])
+  @@map("memberships")
+}
+
+// ───────────────────── Publishing ─────────────────────
+
+// A connected YouTube / TikTok / Instagram account. Belongs to the workspace, not the user,
+// so if a manager leaves the client's accounts stay.
+model SocialAccount {
+  id                    String              @id @default(cuid())
+  workspaceId           String              @map("workspace_id")
+  platform              Platform
+  externalAccountId     String              @map("external_account_id")
+  displayName           String              @map("display_name")
+  encryptedAccessToken  String              @map("encrypted_access_token") @db.Text
+  encryptedRefreshToken String?             @map("encrypted_refresh_token") @db.Text
+  tokenExpiresAt        DateTime?           @map("token_expires_at")
+  scopes                String[]            @default([])
+  status                SocialAccountStatus @default(ACTIVE)
+  createdAt             DateTime            @default(now()) @map("created_at")
+  updatedAt             DateTime            @updatedAt @map("updated_at")
+
+  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  postTargets PostTarget[]
+
+  @@unique([workspaceId, platform, externalAccountId])
+  @@index([workspaceId])
+  @@map("social_accounts")
+}
+
+model Video {
+  id           String      @id @default(cuid())
+  workspaceId  String      @map("workspace_id")
+  uploadedBy   String      @map("uploaded_by")
+  r2Key        String      @map("r2_key")
+  thumbnailKey String?     @map("thumbnail_key")
+  mimeType     String      @map("mime_type")
+  durationSec  Int?        @map("duration_sec")
+  sizeBytes    BigInt?     @map("size_bytes")
+  status       VideoStatus @default(UPLOADING)
+  createdAt    DateTime    @default(now()) @map("created_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  uploader  User      @relation("VideoUploader", fields: [uploadedBy], references: [id])
+  posts     Post[]
+
+  @@index([workspaceId])
+  @@map("videos")
+}
+
+// One publishing action for one video. Fans out into one PostTarget per platform account.
+model Post {
+  id            String    @id @default(cuid())
+  workspaceId   String    @map("workspace_id")
+  videoId       String    @map("video_id")
+  createdBy     String    @map("created_by")
+  sharedCaption String?   @map("shared_caption") @db.Text
+  sharedTitle   String?   @map("shared_title")
+  scheduledAt   DateTime? @map("scheduled_at") // Phase 2, always stored as UTC
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  video     Video        @relation(fields: [videoId], references: [id])
+  creator   User         @relation("PostCreator", fields: [createdBy], references: [id])
+  targets   PostTarget[]
+
+  @@index([workspaceId])
+  @@index([videoId])
+  @@map("posts")
+}
+
+// One post to one account. One queue job per target so one platform failing never blocks the others.
+model PostTarget {
+  id               String            @id @default(cuid())
+  workspaceId      String            @map("workspace_id")
+  postId           String            @map("post_id")
+  socialAccountId  String            @map("social_account_id")
+  captionOverride  String?           @map("caption_override") @db.Text
+  titleOverride    String?           @map("title_override")
+  // Per-platform publish options, validated by Zod in packages/shared.
+  // TikTok: { privacyLevel, disableComment, disableDuet, disableStitch, commercialContent, ... }
+  platformOptions  Json?             @map("platform_options")
+  status           PostTargetStatus  @default(QUEUED)
+  // Stable per target so a retry can never double-post.
+  idempotencyKey   String            @unique @map("idempotency_key") @default(cuid())
+  externalPostId   String?           @map("external_post_id")
+  externalPostUrl  String?           @map("external_post_url")
+  errorType        PlatformErrorType? @map("error_type")
+  errorMessage     String?           @map("error_message") @db.Text
+  attempts         Int               @default(0)
+  publishedAt      DateTime?         @map("published_at")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  workspace     Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  post          Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  socialAccount SocialAccount @relation(fields: [socialAccountId], references: [id])
+  metrics       Metric[]
+
+  @@index([workspaceId])
+  @@index([postId])
+  @@index([socialAccountId])
+  @@map("post_targets")
+}
+
+// Normalized stats snapshots over time (never overwritten) so growth can be charted later.
+model Metric {
+  id           String   @id @default(cuid())
+  workspaceId  String   @map("workspace_id")
+  postTargetId String   @map("post_target_id")
+  fetchedAt    DateTime @default(now()) @map("fetched_at")
+  views        Int      @default(0)
+  likes        Int      @default(0)
+  comments     Int      @default(0)
+  shares       Int      @default(0)
+
+  workspace  Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  postTarget PostTarget @relation(fields: [postTargetId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([postTargetId, fetchedAt])
+  @@map("metrics")
+}
+
+// ───────────────────── Phase 2 ─────────────────────
+
+model Subscription {
+  id                       String   @id @default(cuid())
+  workspaceId              String   @unique @map("workspace_id")
+  plan                     String
+  currency                 String // NGN | USD
+  status                   String
+  paystackSubscriptionCode String?  @map("paystack_subscription_code")
+  currentPeriodEnd         DateTime? @map("current_period_end")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("subscriptions")
+}
+
+model Notification {
+  id          String    @id @default(cuid())
+  userId      String    @map("user_id")
+  workspaceId String    @map("workspace_id")
+  type        String
+  payload     Json
+  readAt      DateTime? @map("read_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([userId, readAt])
+  @@map("notifications")
+}
