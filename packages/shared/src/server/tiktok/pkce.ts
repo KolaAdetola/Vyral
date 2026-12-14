@@ -26,3 +26,8 @@ export function createState(): string {
 export function hashState(state: string): string {
   return createHash("sha256").update(state).digest("hex");
 }
+
+/** RFC 7636 S256 challenge (base64url SHA-256), as Google expects. TikTok uses codeChallenge() above. */
+export function s256Challenge(verifier: string): string {
+  return createHash("sha256").update(verifier).digest("base64url");
+}
