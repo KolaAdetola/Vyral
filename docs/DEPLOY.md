@@ -1,0 +1,40 @@
+# Deploying the web app (Vercel)
+
+The web app (`apps/web`) runs on Vercel. The worker runs separately on Render (not covered here yet). `main` deploys automatically; production is a manual promote (see CLAUDE.md).
+
+## One-time setup
+
+1. In Vercel, **Add New → Project** and import the GitHub repo.
+2. **Root Directory:** `apps/web`. Leave **Include files outside the root directory** on (the app imports `packages/db` and `packages/shared`).
+3. Framework, build and install commands come from `apps/web/vercel.json`. The build runs `prisma generate` first, because Vercel caches `node_modules` and would otherwise ship a stale or missing Prisma client.
+4. **Settings → Build → Node.js Version:** 22.x.
+5. Add the environment variables below, then deploy.
+6. **Settings → Domains:** add the Vywal domain and create the DNS records Vercel shows at the registrar.
+
+## Environment variables
+
+| Variable | Value |
+| --- | --- |
+| `DATABASE_URL` | Supabase pooled string (port 6543, `?pgbouncer=true`) |
+| `DIRECT_URL` | Supabase session pooler or direct string (port 5432) |
+| `AUTH_SECRET` | New value for the live site: `openssl rand -base64 32` |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Google sign-in OAuth client |
+| `TOKEN_ENCRYPTION_KEY` | 32 bytes, base64. Must be the key that encrypted the tokens already in this database |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Needed for uploads; until R2 exists, uploads fail and the rest works |
+| `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `TIKTOK_REDIRECT_URI` | Needed for TikTok connect; see `docs/TIKTOK.md` |
+
+Never set these on Vercel: `STORAGE_DRIVER=local`, `PLATFORM_DRIVER=mock` (both refuse to run in production), `AUTH_DEV_LOGIN`, `SPIKE_ENABLED`. Unset, the drivers default to `r2` and `real`. `AUTH_URL` is not needed on Vercel; Auth.js detects the host.
+
+## Google sign-in on the live domain
+
+In the Google Cloud OAuth client, add:
+- Authorised JavaScript origin: `https://<domain>`
+- Authorised redirect URI: `https://<domain>/api/auth/callback/google`
+
+On the consent screen, add the domain under authorised domains and set the privacy and terms links to `https://<domain>/privacy` and `https://<domain>/terms`.
+
+## Database
+
+Migrations are not run by the Vercel build. Apply them with `pnpm db:migrate` (dev) or `prisma migrate deploy` against the target database before merging a PR that adds one.
+
+Use a separate Supabase project for the live site once real users sign up, so local development (seed users, mock accounts) never writes to it.
