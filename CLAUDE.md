@@ -44,6 +44,10 @@ TypeScript everywhere. Next.js + Tailwind + shadcn/ui. PostgreSQL on Supabase vi
 9. **Metrics are snapshots.** Insert new `Metric` rows over time. Never overwrite a number.
 10. **Secrets never go in the repo.** Use `.env` locally (git-ignored; copy from `.env.example`) and each host's secret manager otherwise.
 
+## YouTube
+
+Read `docs/YOUTUBE.md` before touching YouTube code. YouTube connect uses its own OAuth client and YouTube scopes only, never the sign-in client.
+
 ## TikTok rules (read `docs/TIKTOK.md` before touching TikTok code)
 
 Unaudited TikTok apps can only post `SELF_ONLY` (private), max 5 users per 24h. Build and demo in sandbox. The composer UI must follow TikTok's content sharing guidelines: show creator nickname, privacy dropdown with NO default, comment/duet/stitch unchecked by default, commercial-content toggle off by default, music-usage consent before the publish button, a preview, no watermarks, nothing sent to TikTok before explicit consent. `tiktokOptionsSchema` already encodes these; keep it in sync with the UI. YouTube comes first; TikTok after.

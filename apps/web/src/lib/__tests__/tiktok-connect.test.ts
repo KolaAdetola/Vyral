@@ -69,7 +69,8 @@ vi.mock("@vywal/db", async (importActual) => {
 process.env.TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
 process.env.PLATFORM_DRIVER = "mock";
 
-const { completeTikTokConnect, ConnectError, disconnectAccount, startTikTokConnect } = await import("../tiktok-connect");
+const { completeTikTokConnect, ConnectError, startTikTokConnect } = await import("../tiktok-connect");
+const { disconnectAccount } = await import("../accounts");
 
 const ctxA = { userId: "user_a", workspaceId: "ws_a", role: "ADMIN" as const };
 const ctxB = { userId: "user_b", workspaceId: "ws_b", role: "ADMIN" as const };

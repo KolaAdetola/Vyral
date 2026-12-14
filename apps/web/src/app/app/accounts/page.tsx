@@ -4,7 +4,7 @@ import { Suspense, type ReactNode } from "react";
 import { ArrowRight, CircleCheck, Link as LinkIcon, Unlink } from "lucide-react";
 import { workspaceDb, type SocialAccountStatus } from "@vywal/db";
 import { getApiContext, getCurrentContext, hasRole } from "@/lib/context";
-import { disconnectAccount } from "@/lib/tiktok-connect";
+import { disconnectAccount } from "@/lib/accounts";
 import { fmtDate } from "@/lib/format";
 import { ConnectButton, DisconnectButton } from "@/components/account-actions";
 import { Alert, Avatar, Badge, ButtonLink, Corners, EmptyState, Kicker, PageHeader, PLATFORM, PlatformMark, Skeleton, type PlatformKey, type Tone } from "@/components/ui";
@@ -14,14 +14,22 @@ export const metadata: Metadata = { title: "Connected accounts · Vywal" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-const ERRORS: Record<string, string> = {
-  denied: "TikTok wasn't connected: the request was cancelled.",
-  exchange: "TikTok didn't accept the connection. Try again.",
-  config: "TikTok isn't set up on this server yet (missing TikTok app settings).",
-  forbidden: "Only editors and admins can connect accounts.",
-  expired: "The connect link expired. Try again.",
-  used: "That connect link was already used. Try again.",
-};
+/** Messages for /app/accounts?error=<code>&platform=<youtube|tiktok> (TikTok when absent). */
+function errorMessage(code: string, platform: string): string {
+  const name = platform === "youtube" ? "YouTube" : "TikTok";
+  const messages: Record<string, string> = {
+    denied: `${name} wasn't connected: the request was cancelled.`,
+    exchange: `${name} didn't accept the connection. Try again.`,
+    config: `${name} isn't set up on this server yet (missing ${name} app settings).`,
+    forbidden: "Only editors and admins can connect accounts.",
+    expired: "The connect link expired. Try again.",
+    used: "That connect link was already used. Try again.",
+    no_channel: "That Google account has no YouTube channel. Create one on YouTube, then connect again.",
+    scope:
+      "Vywal needs permission to manage your YouTube videos to post for you. Connect again and leave that box ticked.",
+  };
+  return messages[code] ?? `The ${name} connection couldn't be checked. Try again.`;
+}
 
 const STATUS: Record<SocialAccountStatus, { label: string; tone: Tone; icon: LucideIcon }> = {
   ACTIVE: { label: "Connected", tone: "ok", icon: CircleCheck },
@@ -42,8 +50,9 @@ async function disconnect(formData: FormData) {
 async function Notice({ searchParams }: { searchParams: SearchParams }) {
   const p = await searchParams;
   if (p.connected === "tiktok") return <Alert tone="success">TikTok connected. You can post to it from New post.</Alert>;
+  if (p.connected === "youtube") return <Alert tone="success">YouTube channel connected.</Alert>;
   if (typeof p.error === "string") {
-    return <Alert tone="danger">{ERRORS[p.error] ?? "The TikTok connection couldn't be checked. Try again."}</Alert>;
+    return <Alert tone="danger">{errorMessage(p.error, typeof p.platform === "string" ? p.platform : "tiktok")}</Alert>;
   }
   return null;
 }
@@ -135,8 +144,13 @@ async function AccountList({ notice }: { notice: ReactNode }) {
                   <Badge tone={s.tone} icon={s.icon}>
                     {s.label}
                   </Badge>
-                  {canEdit && broken && g.platform === "TIKTOK" ? (
-                    <ConnectButton label="Reconnect" reconnectHandle={a.displayName} className="min-h-10" />
+                  {canEdit && broken ? (
+                    <ConnectButton
+                      label="Reconnect"
+                      reconnectHandle={a.displayName}
+                      platform={g.platform}
+                      className="min-h-10"
+                    />
                   ) : null}
                   {canEdit && !broken ? (
                     <DisconnectButton

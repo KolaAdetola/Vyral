@@ -7,39 +7,59 @@
 import { useState, useTransition } from "react";
 import { Check, ChevronRight, ExternalLink, Plus, X } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
-import { Badge, Button, ButtonLink, PlatformMark, buttonClass, type PlatformKey } from "@/components/ui";
+import { Button, ButtonLink, PlatformMark, buttonClass } from "@/components/ui";
 
-const TIKTOK_START = "/api/oauth/tiktok/start";
+type ConnectPlatform = "YOUTUBE" | "TIKTOK";
 
-const CAN: Record<"TIKTOK", string[]> = {
+const START: Record<ConnectPlatform, string> = {
+  YOUTUBE: "/api/oauth/youtube/start",
+  TIKTOK: "/api/oauth/tiktok/start",
+};
+const NAME: Record<ConnectPlatform, string> = { YOUTUBE: "YouTube", TIKTOK: "TikTok" };
+
+const CAN: Record<ConnectPlatform, string[]> = {
+  YOUTUBE: [
+    "Upload videos to your channel",
+    "See your channel name and picture",
+    "Read views, likes and comments on videos posted with Vywal",
+  ],
   TIKTOK: [
     "Post videos to your TikTok account",
     "See your username and profile picture",
     "Read views, likes, comments and shares on videos posted with Vywal",
   ],
 };
-const NEVER = ["Delete or edit your existing videos", "See your TikTok password", "Post anything unless you tap Publish"];
+const never = (platform: ConnectPlatform) => [
+  "Delete or edit your existing videos",
+  `See your ${platform === "YOUTUBE" ? "Google" : "TikTok"} password`,
+  "Post anything unless you tap Publish",
+];
 
-/** "Connect account" (step 1: choose a platform) or "Reconnect" (straight to step 2). */
+/** "Connect account" (step 1: choose a platform) or "Reconnect" (straight to step 2 for `platform`). */
 export function ConnectButton({
   variant = "primary",
   label = "Connect account",
   reconnectHandle,
+  platform: reconnectPlatform,
   icon = true,
   className,
 }: {
   variant?: "primary" | "secondary";
   label?: string;
   reconnectHandle?: string;
+  /** Required with reconnectHandle. */
+  platform?: ConnectPlatform;
   icon?: boolean;
   className?: string;
 }) {
+  const initial = reconnectHandle && reconnectPlatform ? reconnectPlatform : null;
   const [open, setOpen] = useState(false);
-  const [step, setStep] = useState<1 | 2>(reconnectHandle ? 2 : 1);
+  const [picked, setPicked] = useState<ConnectPlatform | null>(initial);
   const close = () => {
     setOpen(false);
-    setStep(reconnectHandle ? 2 : 1);
+    setPicked(initial);
   };
+  const title = reconnectHandle ? `Reconnect ${reconnectHandle}` : picked ? `Connect ${NAME[picked]}` : "Connect account";
 
   return (
     <>
@@ -47,16 +67,12 @@ export function ConnectButton({
         {icon && !reconnectHandle ? <Plus size={18} aria-hidden /> : null}
         {label}
       </Button>
-      <Dialog open={open} onClose={close} title={reconnectHandle ? `Reconnect ${reconnectHandle}` : step === 1 ? "Connect account" : "Connect TikTok"}>
-        {step === 1 ? (
+      <Dialog open={open} onClose={close} title={title}>
+        {!picked ? (
           <>
             <p className="text-muted">Where do you want to post?</p>
-            <PlatformChoice
-              platform="TIKTOK"
-              sub="Personal or business accounts"
-              onPick={() => setStep(2)}
-            />
-            <PlatformChoice platform="YOUTUBE" sub="Channels and Shorts" soon />
+            <PlatformChoice platform="YOUTUBE" sub="Channels and Shorts" onPick={() => setPicked("YOUTUBE")} />
+            <PlatformChoice platform="TIKTOK" sub="Personal or business accounts" onPick={() => setPicked("TIKTOK")} />
             <div className="flex items-center gap-3 border border-dashed border-divider p-3 text-muted">
               <PlatformMark platform="INSTAGRAM" size={28} className="opacity-50" />
               Instagram · coming soon
@@ -65,20 +81,22 @@ export function ConnectButton({
         ) : (
           <>
             <div className="flex items-center gap-3">
-              <PlatformMark platform="TIKTOK" size={40} />
-              <p className="text-sm">You&apos;ll sign in on TikTok&apos;s own page. Vywal never sees your password.</p>
+              <PlatformMark platform={picked} size={40} />
+              <p className="text-sm">You&apos;ll sign in on {NAME[picked]}&apos;s own page. Vywal never sees your password.</p>
             </div>
-            <PermissionList title="Vywal will be able to" items={CAN.TIKTOK} ok />
-            <PermissionList title="Vywal will never" items={NEVER} />
-            <p className="text-[13px] text-muted">Remove access any time from this page or from your TikTok settings.</p>
+            <PermissionList title="Vywal will be able to" items={CAN[picked]} ok />
+            <PermissionList title="Vywal will never" items={never(picked)} />
+            <p className="text-[13px] text-muted">
+              Remove access any time from this page or from your {picked === "YOUTUBE" ? "Google account" : "TikTok"} settings.
+            </p>
             <div className="flex flex-wrap justify-end gap-2">
               {!reconnectHandle ? (
-                <Button type="button" variant="secondary" onClick={() => setStep(1)}>
+                <Button type="button" variant="secondary" onClick={() => setPicked(null)}>
                   Back
                 </Button>
               ) : null}
-              <ButtonLink href={TIKTOK_START}>
-                Continue to TikTok
+              <ButtonLink href={START[picked]}>
+                Continue to {NAME[picked]}
                 <ExternalLink size={16} aria-hidden />
               </ButtonLink>
             </div>
@@ -93,27 +111,23 @@ function PlatformChoice({
   platform,
   sub,
   onPick,
-  soon,
 }: {
-  platform: PlatformKey;
+  platform: ConnectPlatform;
   sub: string;
-  onPick?: () => void;
-  soon?: boolean;
+  onPick: () => void;
 }) {
-  const name = platform === "TIKTOK" ? "TikTok" : "YouTube";
   return (
     <button
       type="button"
       onClick={onPick}
-      disabled={soon}
-      className="flex min-h-[60px] w-full cursor-pointer items-center gap-3 border border-divider p-3 text-left hover:bg-foreground/4 disabled:cursor-not-allowed disabled:opacity-55"
+      className="flex min-h-[60px] w-full cursor-pointer items-center gap-3 border border-divider p-3 text-left hover:bg-foreground/4"
     >
       <PlatformMark platform={platform} size={28} />
       <span className="flex flex-1 flex-col leading-snug">
-        <span className="font-semibold">{name}</span>
+        <span className="font-semibold">{NAME[platform]}</span>
         <span className="text-[13px] text-muted">{sub}</span>
       </span>
-      {soon ? <Badge>Coming soon</Badge> : <ChevronRight size={18} aria-hidden />}
+      <ChevronRight size={18} aria-hidden />
     </button>
   );
 }
