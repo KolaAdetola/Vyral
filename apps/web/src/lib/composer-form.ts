@@ -6,7 +6,7 @@
  * The request it builds is checked against the SAME createPostSchema the server runs (rule 7).
  * TikTok's own settings (privacy, consent, ...) live in ./tiktok-form.ts.
  */
-import { TEXT_LIMITS, YOUTUBE_FORBIDDEN_CHARS, createPostSchema, type YouTubePrivacy } from "@vywal/shared";
+import { MADE_FOR_KIDS_REQUIRED, TEXT_LIMITS, YOUTUBE_FORBIDDEN_CHARS, createPostSchema, type YouTubePrivacy } from "@vywal/shared";
 import type { TikTokFormValues } from "./tiktok-form";
 
 export type ComposerPlatform = "YOUTUBE" | "TIKTOK";
@@ -22,6 +22,9 @@ export const YT_PRIVACY_LABELS: Record<YouTubePrivacy, string> = {
   unlisted: "Unlisted",
   private: "Private",
 };
+
+/** YouTube's help page on deciding whether a video is made for kids. */
+export const MADE_FOR_KIDS_HELP_URL = "https://support.google.com/youtube/answer/9528076";
 
 export interface ComposerText {
   title: string;
@@ -106,6 +109,8 @@ export function composerIssues(input: {
   hasVideo: boolean;
   /** For "Use video name". */
   videoName?: string;
+  /** YouTube's "made for kids" answer; null until the user picks one (no default). */
+  youtubeMadeForKids?: boolean | null;
 }): Issue[] {
   const { text: t, platforms } = input;
   const yt = platforms.has("YOUTUBE");
@@ -130,6 +135,7 @@ export function composerIssues(input: {
       !t.youtube.on && input.videoName ? "useVideoName" : undefined,
     );
   }
+  if (yt && (input.youtubeMadeForKids ?? null) === null) add("err", "YOUTUBE", "YOUTUBE", MADE_FOR_KIDS_REQUIRED);
   if (yt && ytTitle.length > YT_TITLE_LIMIT) {
     add("err", ytTitleField, "YOUTUBE", `The title is ${chars(ytTitle.length - YT_TITLE_LIMIT)} over YouTube's limit of ${YT_TITLE_LIMIT}. Shorten it.`);
   }
@@ -173,6 +179,8 @@ export function buildPostBody(input: {
   text: ComposerText;
   accounts: SelectedAccount[];
   youtubePrivacy: YouTubePrivacy;
+  /** Sent only once answered: the server refuses a YouTube target without it. */
+  youtubeMadeForKids: boolean | null;
   tiktok: TikTokFormValues;
 }) {
   const { text: t } = input;
@@ -187,7 +195,10 @@ export function buildPostBody(input: {
             socialAccountId: a.id,
             platform: a.platform,
             ...(t.youtube.on ? { titleOverride: t.youtube.title, captionOverride: t.youtube.caption } : {}),
-            platformOptions: { privacyStatus: input.youtubePrivacy },
+            platformOptions: {
+              privacyStatus: input.youtubePrivacy,
+              ...(input.youtubeMadeForKids === null ? {} : { madeForKids: input.youtubeMadeForKids }),
+            },
           }
         : {
             socialAccountId: a.id,

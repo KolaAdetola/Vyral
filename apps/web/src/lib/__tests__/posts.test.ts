@@ -140,7 +140,7 @@ describe("createPost", () => {
 });
 
 describe("createPost with YouTube", () => {
-  const YT = { socialAccountId: "yt_a", platform: "YOUTUBE", platformOptions: { privacyStatus: "unlisted" } };
+  const YT = { socialAccountId: "yt_a", platform: "YOUTUBE", platformOptions: { privacyStatus: "unlisted", madeForKids: false } };
   const TT = { socialAccountId: "acc_a", platform: "TIKTOK", platformOptions: OPTIONS };
   const ytBody = (over: object = {}, targets: object[] = [YT]) =>
     ({ ...body(), sharedTitle: "My clip", targets, ...over });
@@ -181,6 +181,16 @@ describe("createPost with YouTube", () => {
     const { d } = deps("ws_a");
     expect((await createPost(ctxA, ytBody({}, [{ ...YT, platformOptions: { privacyStatus: "everyone" } }]), d)).ok).toBe(false);
     expect(await createPost(ctxA, ytBody({}, [YT, YT]), d)).toMatchObject({ ok: false, error: "Each account can only be picked once" });
+  });
+
+  it("refuses a YouTube target without the made-for-kids answer: Vywal never answers it for the creator", async () => {
+    const { d, posts } = deps("ws_a");
+    const r = await createPost(ctxA, ytBody({}, [{ ...YT, platformOptions: { privacyStatus: "public" } }]), d);
+    expect(r).toMatchObject({ ok: false, status: 400, error: "Say whether this video is made for kids. YouTube requires an answer." });
+    expect(posts).toHaveLength(0);
+    const yes = await createPost(ctxA, ytBody({}, [{ ...YT, platformOptions: { privacyStatus: "public", madeForKids: true } }]), d);
+    expect(yes.ok).toBe(true);
+    expect((posts[0]!.data as { targets: { platformOptions: unknown }[] }).targets[0]!.platformOptions).toEqual({ privacyStatus: "public", madeForKids: true });
   });
 
   it("an expired channel must be reconnected first", async () => {

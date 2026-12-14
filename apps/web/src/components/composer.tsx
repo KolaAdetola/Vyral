@@ -40,6 +40,7 @@ import {
 } from "@/lib/tiktok-form";
 import {
   EMPTY_TEXT,
+  MADE_FOR_KIDS_HELP_URL,
   TT_CAPTION_LIMIT,
   YT_CAPTION_LIMIT,
   YT_PRIVACY_LABELS,
@@ -159,6 +160,8 @@ export function Composer({
   const [selected, setSelected] = useState<string[]>([]); // nothing pre-selected
   const [text, setText] = useState<ComposerText>(EMPTY_TEXT);
   const [ytPrivacy, setYtPrivacy] = useState<YouTubePrivacy>(DEFAULT_YT_PRIVACY);
+  // No default: this is the creator's own declaration to YouTube.
+  const [ytKids, setYtKids] = useState<boolean | null>(null);
   const [tab, setTab] = useState<ComposerPlatform>("YOUTUBE");
   // TikTok's form belongs to one creator: picking a different TikTok account starts it fresh.
   const [ttForm, setTtForm] = useState<{ accountId: string | null; values: TikTokFormValues }>({ accountId: null, values: EMPTY_TIKTOK_FORM });
@@ -184,7 +187,7 @@ export function Composer({
       ? tiktokSettingsChecklist(ttValues, ttView)
       : [creator?.kind === "error" ? "Your TikTok settings didn't load. See the TikTok tab." : "Wait for your TikTok settings to load."];
   const videoName = video && /\.(mp4|mov)$/i.test(video.label) ? video.label : undefined;
-  const issues = composerIssues({ text, platforms, hasVideo: !!video, videoName });
+  const issues = composerIssues({ text, platforms, hasVideo: !!video, videoName, youtubeMadeForKids: ytKids });
   const errors = issues.filter((i) => i.level === "err");
   const warnings = issues.filter((i) => i.level === "warn");
   const body = video
@@ -194,6 +197,7 @@ export function Composer({
         text,
         accounts: picked,
         youtubePrivacy: ytPrivacy,
+        youtubeMadeForKids: ytKids,
         tiktok: ttValues,
       })
     : null;
@@ -258,6 +262,7 @@ export function Composer({
     setText(EMPTY_TEXT);
     setSelected([]);
     setYtPrivacy(DEFAULT_YT_PRIVACY);
+    setYtKids(null);
     setTtForm({ accountId: null, values: EMPTY_TIKTOK_FORM });
     setRequestId(newRequestId());
   }
@@ -487,6 +492,11 @@ export function Composer({
               edit={edit}
               privacy={ytPrivacy}
               setPrivacy={setYtPrivacy}
+              madeForKids={ytKids}
+              setMadeForKids={(v) => {
+                setSubmitError(null);
+                setYtKids(v);
+              }}
               privateOnly={youtubePrivateOnly}
               issues={at("YOUTUBE")}
             />
@@ -546,7 +556,9 @@ export function Composer({
             const caption = yt ? eff.ytCaption : eff.ttCaption;
             const ttPrivacy = ttValues.privacyLevel ? PRIVACY_LABELS[ttValues.privacyLevel] ?? ttValues.privacyLevel : null;
             const meta = yt
-              ? `${text.youtube.on ? "Custom" : "Shared"} title and caption · ${YT_PRIVACY_LABELS[ytPrivacy]}`
+              ? `${text.youtube.on ? "Custom" : "Shared"} title and caption · ${YT_PRIVACY_LABELS[ytPrivacy]} · ${
+                  ytKids === null ? "Made for kids: not answered" : ytKids ? "Made for kids" : "Not made for kids"
+                }`
               : `${text.tiktok.on ? "Custom" : "Shared"} caption · ${ttPrivacy ? `Who can view: ${ttPrivacy}` : "Who can view: not chosen"}`;
             const name = !yt && info ? info.nickname : a.displayName;
             const avatar = !yt && info?.avatarUrl ? info.avatarUrl : a.avatarUrl;
@@ -729,6 +741,8 @@ function YouTubePanel({
   edit,
   privacy,
   setPrivacy,
+  madeForKids,
+  setMadeForKids,
   privateOnly,
   issues,
 }: {
@@ -736,10 +750,12 @@ function YouTubePanel({
   edit: (t: ComposerText) => void;
   privacy: YouTubePrivacy;
   setPrivacy: (p: YouTubePrivacy) => void;
+  madeForKids: boolean | null;
+  setMadeForKids: (v: boolean) => void;
   privateOnly: boolean;
   issues: ReactNode;
 }) {
-  const ids = { sw: useId(), title: useId(), caption: useId(), vis: useId() };
+  const ids = { sw: useId(), title: useId(), caption: useId(), vis: useId(), kids: useId() };
   const { ytTitle, ytCaption } = effectiveText(text);
   const titleCount = counter(ytTitle.length, YT_TITLE_LIMIT);
   const capCount = counter(ytCaption.length, YT_CAPTION_LIMIT);
@@ -805,6 +821,34 @@ function YouTubePanel({
           </p>
         ) : null}
       </div>
+      {/* Required, with no default: the creator's own declaration to YouTube (COPPA). */}
+      <fieldset className="flex flex-col gap-1.5" aria-describedby={`${ids.kids}-hint`}>
+        <legend className="mb-1 text-sm font-medium">Is this video made for kids? (required)</legend>
+        {(
+          [
+            [true, "Yes, it's made for kids"],
+            [false, "No, it's not made for kids"],
+          ] as const
+        ).map(([value, label]) => (
+          <label key={label} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+            <input
+              type="radio"
+              name={ids.kids}
+              checked={madeForKids === value}
+              onChange={() => setMadeForKids(value)}
+              className="size-[18px] shrink-0 cursor-pointer accent-accent"
+            />
+            {label}
+          </label>
+        ))}
+        <p id={`${ids.kids}-hint`} className="text-[13px] text-pretty text-muted">
+          YouTube requires every creator to answer this. Videos made for kids have comments and some other features
+          turned off.{" "}
+          <a href={MADE_FOR_KIDS_HELP_URL} target="_blank" rel="noreferrer" className="text-accent-700 underline">
+            How to decide
+          </a>
+        </p>
+      </fieldset>
       {issues}
     </div>
   );

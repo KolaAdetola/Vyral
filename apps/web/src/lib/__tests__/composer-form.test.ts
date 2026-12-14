@@ -20,8 +20,18 @@ const YT = new Set<ComposerPlatform>(["YOUTUBE"]);
 const TT = new Set<ComposerPlatform>(["TIKTOK"]);
 const BOTH = new Set<ComposerPlatform>(["YOUTUBE", "TIKTOK"]);
 const text = (over: Partial<ComposerText> = {}): ComposerText => ({ ...EMPTY_TEXT, title: "Puff-puff 3 ways", caption: "Sweet, spicy, savoury.", ...over });
-const issues = (t: ComposerText, platforms = BOTH, extra: { hasVideo?: boolean; videoName?: string } = {}) =>
-  composerIssues({ text: t, platforms, hasVideo: extra.hasVideo ?? true, videoName: extra.videoName });
+const issues = (
+  t: ComposerText,
+  platforms = BOTH,
+  extra: { hasVideo?: boolean; videoName?: string; kids?: boolean | null } = {},
+) =>
+  composerIssues({
+    text: t,
+    platforms,
+    hasVideo: extra.hasVideo ?? true,
+    videoName: extra.videoName,
+    youtubeMadeForKids: extra.kids === undefined ? false : extra.kids,
+  });
 const texts = (list: { text: string }[]) => list.map((i) => i.text);
 
 describe("composer text", () => {
@@ -53,6 +63,19 @@ describe("composer text", () => {
 describe("composer issues (design copy)", () => {
   it("a clean post has none", () => {
     expect(issues(text())).toEqual([]);
+  });
+
+  it("YouTube needs a made-for-kids answer: no default, and either answer is fine", () => {
+    expect(issues(text(), YT, { kids: null })).toEqual([
+      {
+        level: "err",
+        field: "YOUTUBE",
+        platform: "YOUTUBE",
+        text: "Say whether this video is made for kids. YouTube requires an answer.",
+      },
+    ]);
+    expect(issues(text(), YT, { kids: true })).toEqual([]);
+    expect(issues(text(), TT, { kids: null })).toEqual([]);
   });
 
   it("needs a video and an account", () => {
@@ -112,14 +135,22 @@ describe("the publish request", () => {
     { id: "yt1", platform: "YOUTUBE" as const },
     { id: "tt1", platform: "TIKTOK" as const },
   ];
-  const build = (t: ComposerText) =>
-    buildPostBody({ requestId: "6f1c2b8e-3a4d-4e5f-9a0b-1c2d3e4f5a6b", videoId: "v1", text: t, accounts, youtubePrivacy: "unlisted", tiktok });
+  const build = (t: ComposerText, kids: boolean | null = false) =>
+    buildPostBody({
+      requestId: "6f1c2b8e-3a4d-4e5f-9a0b-1c2d3e4f5a6b",
+      videoId: "v1",
+      text: t,
+      accounts,
+      youtubePrivacy: "unlisted",
+      youtubeMadeForKids: kids,
+      tiktok,
+    });
 
   it("sends overrides only for customized platforms, and passes the server's schema", () => {
     const shared = build(text());
     expect(shared.sharedTitle).toBe("Puff-puff 3 ways");
     expect(shared.targets).toEqual([
-      { socialAccountId: "yt1", platform: "YOUTUBE", platformOptions: { privacyStatus: "unlisted" } },
+      { socialAccountId: "yt1", platform: "YOUTUBE", platformOptions: { privacyStatus: "unlisted", madeForKids: false } },
       { socialAccountId: "tt1", platform: "TIKTOK", platformOptions: tiktok },
     ]);
     expect(schemaProblem(shared)).toBeNull();
@@ -133,5 +164,8 @@ describe("the publish request", () => {
   it("the schema catches what the server would refuse", () => {
     expect(schemaProblem(build(text({ title: "" })))).toBe("YouTube needs a title");
     expect(build(text({ title: "  " })).sharedTitle).toBeUndefined();
+    const unanswered = build(text(), null);
+    expect(unanswered.targets[0]!.platformOptions).not.toHaveProperty("madeForKids");
+    expect(schemaProblem(unanswered)).toBe("Say whether this video is made for kids. YouTube requires an answer.");
   });
 });

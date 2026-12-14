@@ -22,6 +22,7 @@ export default function SpikePage() {
   const [socialAccountId, setSocialAccountId] = useState("");
   const [title, setTitle] = useState("");
   const [caption, setCaption] = useState("");
+  const [madeForKids, setMadeForKids] = useState<boolean | null>(null); // no default (YouTube rule)
   const [file, setFile] = useState<File | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [progress, setProgress] = useState(0);
@@ -69,6 +70,7 @@ export default function SpikePage() {
         etag,
         title,
         caption,
+        madeForKids,
       });
       setPostTargetId(result.postTargetId);
       setPhase("queued");
@@ -110,6 +112,20 @@ export default function SpikePage() {
         Caption
         <textarea className="min-h-11 border border-divider bg-field px-3 py-2" maxLength={5000} value={caption} onChange={(e) => setCaption(e.target.value)} />
       </label>
+      <fieldset className="flex flex-col gap-1 text-sm">
+        <legend>Is this video made for kids? (required by YouTube)</legend>
+        {(
+          [
+            [true, "Yes, it's made for kids"],
+            [false, "No, it's not made for kids"],
+          ] as const
+        ).map(([value, label]) => (
+          <label key={label} className="flex min-h-11 items-center gap-2">
+            <input type="radio" name="made-for-kids" checked={madeForKids === value} onChange={() => setMadeForKids(value)} />
+            {label}
+          </label>
+        ))}
+      </fieldset>
       <label className="flex flex-col gap-1 text-sm">
         Video
         <input type="file" accept="video/mp4,video/quicktime" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
@@ -117,7 +133,7 @@ export default function SpikePage() {
 
       <button
         className="min-h-11 border border-accent bg-accent px-4 py-2 font-heading font-semibold text-background disabled:opacity-50"
-        disabled={busy || !file || !title.trim() || !socialAccountId}
+        disabled={busy || !file || !title.trim() || !socialAccountId || madeForKids === null}
         onClick={publish}
       >
         {phase === "uploading" ? `Uploading ${progress}%` : phase === "publishing" ? "Queueing…" : "Upload and publish"}
