@@ -7,7 +7,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CircleAlert, CircleCheck, Clock, ExternalLink, LoaderCircle, WifiOff, type LucideIcon } from "lucide-react";
-import { failureCopy, postSummary, progressSteps, statusTag, type StatusTone, type TargetState } from "@/lib/post-view";
+import { failureCopy, platformName, postSummary, progressSteps, statusTag, type StatusTone, type TargetState } from "@/lib/post-view";
 import { ConnectButton } from "@/components/account-actions";
 import { Alert, Avatar, Badge, Card, Skeleton, buttonClass, cx } from "@/components/ui";
 
@@ -98,16 +98,19 @@ export function PostStatus({ postId, onNewPost }: { postId: string; onNewPost: (
 
 function TargetCard({ t }: { t: TargetView }) {
   const tag = statusTag(t);
-  const steps = progressSteps(t);
-  const failure = t.status === "FAILED" ? failureCopy(t.errorType) : null;
+  const platform = t.socialAccount.platform;
+  const name = platformName(platform);
+  const known = platform === "YOUTUBE" || platform === "TIKTOK";
+  const steps = progressSteps(t, platform);
+  const failure = t.status === "FAILED" ? failureCopy(t.errorType, platform) : null;
   const Icon = TAG_ICON[tag.tone];
 
   return (
     <Card>
       <div className="flex items-center gap-2.5">
-        <Avatar name={t.socialAccount.displayName} size={32} platform="TIKTOK" />
+        <Avatar name={t.socialAccount.displayName} size={32} platform={known ? platform : undefined} />
         <span className="flex min-w-0 flex-1 flex-col leading-tight">
-          <span className="font-semibold">TikTok</span>
+          <span className="font-semibold">{name}</span>
           <span className="truncate text-[13px] text-muted">{t.socialAccount.displayName}</span>
         </span>
         <Badge tone={tag.tone} icon={Icon} spin={tag.tone === "accent"} className="px-2.5 py-1 text-[13px]">
@@ -147,9 +150,9 @@ function TargetCard({ t }: { t: TargetView }) {
           </div>
           {t.errorMessage ? <p className="text-sm text-pretty">{t.errorMessage}</p> : null}
           <p className="text-sm font-medium text-pretty">{failure.todo}</p>
-          {failure.reconnect ? (
+          {failure.reconnect && known ? (
             <div className="mt-1">
-              <ConnectButton label="Reconnect TikTok" reconnectHandle={t.socialAccount.displayName} />
+              <ConnectButton label={`Reconnect ${name}`} reconnectHandle={t.socialAccount.displayName} platform={platform} />
             </div>
           ) : null}
         </div>
@@ -162,10 +165,14 @@ function TargetCard({ t }: { t: TargetView }) {
           {t.externalPostUrl ? (
             <a href={t.externalPostUrl} target="_blank" rel="noreferrer" className={buttonClass("secondary", "self-start")}>
               <ExternalLink size={16} aria-hidden />
-              View on TikTok
+              View on {name}
             </a>
           ) : null}
-          <p className="text-[13px] text-muted">It may take a few minutes to appear on your TikTok profile.</p>
+          <p className="text-[13px] text-muted">
+            {platform === "YOUTUBE"
+              ? "YouTube may take a few minutes to finish processing it."
+              : `It may take a few minutes to appear on your ${name} profile.`}
+          </p>
         </div>
       ) : null}
     </Card>

@@ -3,25 +3,62 @@
 /**
  * "New post" from design/source/app.dc.html: Accounts, Shared content and Per platform on the
  * left; Video and "What will happen" (with Publish) on the right. On phones it is one column, in
- * the order video, accounts, caption, TikTok settings, publish.
+ * the order video, accounts, shared content, per platform, publish.
  *
- * TikTok rules win over the design (design/README.md): the creator's settings are fetched when an
- * account is picked, nothing is pre-chosen, the consent text sits directly above Publish (so there
- * is no sticky mobile publish bar), and nothing is sent to TikTok or queued until Publish.
+ * YouTube and TikTok share a title and caption; each can be customized in its own tab. The rules
+ * (counters, "Must fix" / "Heads up" issues, the request body) live in lib/composer-form.ts.
+ *
+ * TikTok rules win over the design (design/README.md): the creator's settings are fetched when a
+ * TikTok account is picked, nothing is pre-chosen, the consent text sits directly above Publish (so
+ * there is no sticky mobile publish bar), and nothing is sent to TikTok or queued until Publish.
  */
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Briefcase, CircleAlert, CircleCheck, Info, Link as LinkIcon, LoaderCircle, Plus } from "lucide-react";
+import { useEffect, useId, useState, type ReactNode } from "react";
+import {
+  ArrowLeft,
+  Briefcase,
+  Check,
+  CircleAlert,
+  CircleCheck,
+  Info,
+  Link as LinkIcon,
+  LoaderCircle,
+  Pencil,
+  Plus,
+  RotateCcw,
+  TriangleAlert,
+} from "lucide-react";
+import { YOUTUBE_PRIVACY, type YouTubePrivacy } from "@vywal/shared";
 import { newRequestId, postJson } from "@/lib/upload-client";
 import {
   EMPTY_TIKTOK_FORM,
   PRIVACY_LABELS,
-  TIKTOK_CAPTION_LIMIT,
-  publishChecklist,
+  tiktokSettingsChecklist,
   updateTikTokForm,
   viewTikTokForm,
   type TikTokFormValues,
 } from "@/lib/tiktok-form";
+import {
+  EMPTY_TEXT,
+  TT_CAPTION_LIMIT,
+  YT_CAPTION_LIMIT,
+  YT_PRIVACY_LABELS,
+  YT_TITLE_LIMIT,
+  buildPostBody,
+  composerIssues,
+  counter,
+  customize,
+  effectiveText,
+  removeShorts,
+  schemaProblem,
+  strictLimit,
+  titleFromVideoName,
+  type ComposerPlatform,
+  type ComposerText,
+  type Issue,
+  type IssueField,
+  type IssueFix,
+} from "@/lib/composer-form";
 import { fmtDuration } from "@/lib/format";
 import { ConnectButton } from "@/components/account-actions";
 import { PostStatus } from "@/components/post-status";
@@ -33,12 +70,14 @@ import {
   Button,
   Card,
   Checkbox,
+  Input,
   Kicker,
   Label,
   PlatformMark,
   Select,
   Skeleton,
   Spinner,
+  Switch,
   Textarea,
   buttonClass,
   cx,
@@ -52,16 +91,51 @@ export interface ComposerVideo {
 }
 export interface ComposerAccount {
   id: string;
+  platform: ComposerPlatform;
   displayName: string;
   avatarUrl: string | null;
   status: string;
 }
 
 type CreatorState =
-  | { kind: "idle" }
   | { kind: "loading" }
   | { kind: "ready"; info: Creator }
   | { kind: "error"; message: string; errorType?: string };
+
+const PLATFORMS: ComposerPlatform[] = ["YOUTUBE", "TIKTOK"];
+const NAME: Record<ComposerPlatform, string> = { YOUTUBE: "YouTube", TIKTOK: "TikTok" };
+/** The design's default visibility for YouTube. */
+const DEFAULT_YT_PRIVACY: YouTubePrivacy = "public";
+
+/** creator_info for the picked TikTok account, read fresh each time one is picked (TikTok rule). */
+function useCreatorInfo(accountId: string | null): CreatorState | null {
+  const [result, setResult] = useState<{ accountId: string; state: CreatorState } | null>(null);
+  useEffect(() => {
+    if (!accountId) return;
+    let cancelled = false;
+    fetch(`/api/accounts/${accountId}/creator-info`, { cache: "no-store" })
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        setResult({
+          accountId,
+          state: res.ok
+            ? { kind: "ready", info: data as Creator }
+            : { kind: "error", message: data.error ?? "Couldn't load your TikTok settings.", errorType: data.errorType },
+        });
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setResult({ accountId, state: { kind: "error", message: "Couldn't reach Vywal. Check your connection and try again." } });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId]);
+  if (!accountId) return null;
+  return result?.accountId === accountId ? result.state : { kind: "loading" };
+}
 
 export function Composer({
   videos: initialVideos,
@@ -69,6 +143,7 @@ export function Composer({
   workspaceName,
   initialVideoId,
   firstUpload = false,
+  youtubePrivateOnly = true,
 }: {
   videos: ComposerVideo[];
   accounts: ComposerAccount[];
@@ -76,20 +151,115 @@ export function Composer({
   initialVideoId?: string;
   /** The workspace has never had a video: show the first-run "Step 3 of 3" kicker until one is uploaded. */
   firstUpload?: boolean;
+  /** Until the YouTube API audit passes, every YouTube upload is private. */
+  youtubePrivateOnly?: boolean;
 }) {
   const [videos, setVideos] = useState(initialVideos);
   const [videoId, setVideoId] = useState(initialVideos.some((v) => v.id === initialVideoId) ? initialVideoId! : "");
-  const [accountId, setAccountId] = useState<string | null>(null); // nothing pre-selected
-  const [caption, setCaption] = useState("");
+  const [selected, setSelected] = useState<string[]>([]); // nothing pre-selected
+  const [text, setText] = useState<ComposerText>(EMPTY_TEXT);
+  const [ytPrivacy, setYtPrivacy] = useState<YouTubePrivacy>(DEFAULT_YT_PRIVACY);
+  const [tab, setTab] = useState<ComposerPlatform>("YOUTUBE");
+  // TikTok's form belongs to one creator: picking a different TikTok account starts it fresh.
+  const [ttForm, setTtForm] = useState<{ accountId: string | null; values: TikTokFormValues }>({ accountId: null, values: EMPTY_TIKTOK_FORM });
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<{ message: string; errorType?: string; platform?: ComposerPlatform } | null>(null);
   const [postId, setPostId] = useState<string | null>(null);
-  const [round, setRound] = useState(0); // bumps to give the next post a fresh form and request id
+  // One id per Publish sequence: a double tap or a retried request returns the same post.
+  const [requestId, setRequestId] = useState(newRequestId);
 
   const video = videos.find((v) => v.id === videoId) ?? null;
+  const picked = selected.map((id) => accounts.find((a) => a.id === id)).filter((a): a is ComposerAccount => !!a);
+  const platforms = new Set(picked.map((a) => a.platform));
+  const ttAccount = picked.find((a) => a.platform === "TIKTOK") ?? null;
+  const ttValues = ttForm.accountId === ttAccount?.id ? ttForm.values : EMPTY_TIKTOK_FORM;
+  const creator = useCreatorInfo(ttAccount?.id ?? null);
+  const info = creator?.kind === "ready" ? creator.info : null;
+
+  const eff = effectiveText(text);
+  const ttView = ttAccount && info ? viewTikTokForm(ttValues, info, eff.ttCaption, video?.durationSec ?? null) : null;
+  const ttChecklist = !ttAccount
+    ? []
+    : ttView
+      ? tiktokSettingsChecklist(ttValues, ttView)
+      : [creator?.kind === "error" ? "Your TikTok settings didn't load. See the TikTok tab." : "Wait for your TikTok settings to load."];
+  const videoName = video && /\.(mp4|mov)$/i.test(video.label) ? video.label : undefined;
+  const issues = composerIssues({ text, platforms, hasVideo: !!video, videoName });
+  const errors = issues.filter((i) => i.level === "err");
+  const warnings = issues.filter((i) => i.level === "warn");
+  const body = video
+    ? buildPostBody({
+        requestId,
+        videoId: video.id,
+        text,
+        accounts: picked,
+        youtubePrivacy: ytPrivacy,
+        tiktok: ttValues,
+      })
+    : null;
+  // The server's own schema as a last check, once nothing more specific is left to say.
+  const leftover = errors.length === 0 && ttChecklist.length === 0 && body ? schemaProblem(body) : null;
+  const openIssues = [...errors.map((i) => i.text), ...ttChecklist, ...(leftover ? [leftover] : [])];
+  const canPublish = openIssues.length === 0 && !!body && !submitting && (!ttAccount || !!ttView?.canPublish);
+  const activeTab = platforms.has(tab) ? tab : PLATFORMS.find((p) => platforms.has(p)) ?? null;
+
+  function edit(next: ComposerText) {
+    setSubmitError(null);
+    setText(next);
+  }
+  function setTt(patch: Partial<TikTokFormValues>) {
+    setSubmitError(null);
+    setTtForm({ accountId: ttAccount?.id ?? null, values: updateTikTokForm(ttValues, patch) });
+  }
+  function toggle(a: ComposerAccount) {
+    setSubmitError(null);
+    setSelected((list) => {
+      if (list.includes(a.id)) return list.filter((id) => id !== a.id);
+      // One TikTok account per post: its settings belong to that creator.
+      const others = a.platform === "TIKTOK" ? list.filter((id) => accounts.find((x) => x.id === id)?.platform !== "TIKTOK") : list;
+      return [...others, a.id];
+    });
+    if (!platforms.has(a.platform)) setTab(a.platform);
+  }
+  function fix(kind: IssueFix) {
+    if (kind === "useVideoName" && videoName) edit({ ...text, title: titleFromVideoName(videoName) });
+    if (kind === "customizeTikTok") {
+      edit(customize(text, "TIKTOK", true));
+      setTab("TIKTOK");
+    }
+    if (kind === "removeShorts") edit({ ...text, tiktok: { ...text.tiktok, caption: removeShorts(text.tiktok.caption) } });
+  }
 
   function addUploaded(v: UploadedVideo) {
     const entry = { id: v.id, label: v.name, durationSec: v.durationSec, sizeText: v.sizeText };
     setVideos((list) => [entry, ...list.filter((x) => x.id !== v.id)]);
     setVideoId(v.id);
+  }
+
+  async function publish() {
+    if (!canPublish || !body) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const { postId } = await postJson<{ postId: string }>("/api/posts", body);
+      setPostId(postId);
+    } catch (e) {
+      const err = e as Error & { errorType?: string };
+      // Name the platform when the message does, so Reconnect opens the right one.
+      const platform = /youtube/i.test(err.message) ? "YOUTUBE" : /tiktok/i.test(err.message) ? "TIKTOK" : undefined;
+      setSubmitError({ message: err.message, errorType: err.errorType, platform });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function startOver() {
+    setPostId(null);
+    setText(EMPTY_TEXT);
+    setSelected([]);
+    setYtPrivacy(DEFAULT_YT_PRIVACY);
+    setTtForm({ accountId: null, values: EMPTY_TIKTOK_FORM });
+    setRequestId(newRequestId());
   }
 
   const header = (
@@ -113,24 +283,19 @@ export function Composer({
     return (
       <>
         {header}
-        <PostStatus
-          postId={postId}
-          onNewPost={() => {
-            setPostId(null);
-            setCaption("");
-            setAccountId(null);
-            setRound((r) => r + 1);
-          }}
-        />
+        <PostStatus postId={postId} onNewPost={startOver} />
       </>
     );
   }
 
+  const at = (field: IssueField) => <IssueList issues={issues.filter((i) => i.field === field)} onFix={fix} />;
+
+  /* ───────────── Video ───────────── */
   const videoSection = (
     <Card as="section" aria-label="Video" className="order-1 md:order-none">
       {video ? (
         <div className="flex flex-wrap items-start gap-3.5">
-          {/* (g) A plain preview of the user's own file: no watermark or overlay added by Vywal */}
+          {/* A plain preview of the user's own file: no watermark or overlay added by Vywal */}
           <video
             key={video.id}
             src={`/api/videos/${video.id}/preview`}
@@ -141,7 +306,7 @@ export function Composer({
             className="aspect-9/16 w-[140px] shrink-0 border border-divider bg-black object-contain"
           />
           <div className="flex min-w-0 flex-[1_1_140px] flex-col gap-1">
-            <div className="font-heading text-xl leading-tight font-semibold">{video.label}</div>
+            <div className="font-heading text-xl leading-tight font-semibold [overflow-wrap:anywhere]">{video.label}</div>
             <div className="text-[13px] text-muted">
               {fmtDuration(video.durationSec)}
               {video.sizeText ? ` · ${video.sizeText}` : ""}
@@ -175,13 +340,14 @@ export function Composer({
     </Card>
   );
 
-  const active = accounts.filter((a) => a.status === "ACTIVE");
+  /* ───────────── Accounts ───────────── */
+  const groups = PLATFORMS.map((p) => ({ platform: p, list: accounts.filter((a) => a.platform === p) })).filter((g) => g.list.length);
   const accountsSection = (
     <Card as="section" aria-labelledby="accounts-h" className="order-2 md:order-none">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h4 id="accounts-h">Accounts</h4>
         <span aria-live="polite" className="text-[13px] font-semibold">
-          {accountId ? "1 account selected" : "None selected"}
+          {picked.length ? `${picked.length} selected` : "None selected"}
         </span>
       </div>
       {accounts.length === 0 ? (
@@ -189,8 +355,8 @@ export function Composer({
           <LinkIcon size={24} aria-hidden className="text-accent-700" />
           <div className="font-semibold">No accounts connected yet</div>
           <p className="text-sm text-pretty text-muted">
-            Connect a TikTok account to {workspaceName} to choose where this video goes. You&apos;ll approve access on
-            their site.
+            Connect a YouTube channel or TikTok account to {workspaceName} to choose where this video goes. You&apos;ll
+            approve access on their site.
           </p>
           <Link href="/app/accounts" className={buttonClass("primary")}>
             <Plus size={18} aria-hidden />
@@ -198,291 +364,237 @@ export function Composer({
           </Link>
         </div>
       ) : (
-        <div role="radiogroup" aria-label="TikTok accounts" className="flex flex-col gap-2">
-          <div className="flex items-center gap-2 text-[13px] font-semibold text-muted">
-            <PlatformMark platform="TIKTOK" size={16} />
-            TikTok
+        groups.map((g) => (
+          <div key={g.platform} role="group" aria-label={`${NAME[g.platform]} accounts`} className="flex flex-col gap-2">
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-muted">
+              <PlatformMark platform={g.platform} size={16} />
+              {NAME[g.platform]}
+              {g.platform === "TIKTOK" && g.list.length > 1 ? (
+                <span className="font-normal">· one TikTok account per post</span>
+              ) : null}
+            </div>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-2">
+              {g.list.map((a) => (
+                <AccountChoice key={a.id} account={a} on={selected.includes(a.id)} onToggle={() => toggle(a)} />
+              ))}
+            </div>
           </div>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-2">
-            {accounts.map((a) => {
-              const on = a.id === accountId;
-              const usable = a.status === "ACTIVE";
-              return (
-                <div
-                  key={a.id}
-                  className={cx(
-                    "flex items-center border",
-                    on ? "border-accent bg-accent/9" : "border-divider",
-                    usable ? "" : "border-dashed",
-                  )}
-                >
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    disabled={!usable}
-                    onClick={() => setAccountId(a.id)}
-                    className="flex min-h-16 min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2.5 text-left disabled:cursor-not-allowed"
-                  >
-                    <span
-                      aria-hidden
-                      className={cx(
-                        "size-[18px] shrink-0 rounded-full border-[1.5px]",
-                        on ? "border-accent bg-accent shadow-[inset_0_0_0_4px_var(--color-background)]" : "border-divider",
-                        usable ? "" : "opacity-50",
-                      )}
-                    />
-                    <span className={usable ? "" : "opacity-50"}>
-                      <Avatar src={a.avatarUrl} name={a.displayName} size={36} platform="TIKTOK" />
-                    </span>
-                    <span className="flex min-w-0 flex-col leading-snug">
-                      <span className="truncate font-medium">{a.displayName}</span>
-                      <span
-                        className={cx("inline-flex items-center gap-1 text-xs", usable ? "text-muted" : "text-err")}
-                      >
-                        {usable ? <CircleCheck size={13} aria-hidden /> : <CircleAlert size={13} aria-hidden />}
-                        {usable ? "Connected" : "Needs reconnect"}
-                      </span>
-                    </span>
-                  </button>
-                  {!usable ? (
-                    <ConnectButton
-                      variant="secondary"
-                      label="Reconnect"
-                      reconnectHandle={a.displayName}
-                      className="mr-2 min-h-10 shrink-0 text-sm"
-                    />
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        ))
       )}
-      {active.length === 0 && accounts.length > 0 ? (
-        <Alert tone="danger">Every TikTok account here needs reconnecting before you can post.</Alert>
+      {accounts.length > 0 && !accounts.some((a) => a.status === "ACTIVE") ? (
+        <Alert tone="danger">Every account here needs reconnecting before you can post.</Alert>
       ) : null}
-      <div className="flex flex-col gap-1 text-[13px] text-muted">
-        <span className="flex items-center gap-2">
-          <PlatformMark platform="YOUTUBE" size={16} className="opacity-50" />
-          YouTube posting is coming soon.
-        </span>
-        <span className="flex items-center gap-2">
-          <PlatformMark platform="INSTAGRAM" size={16} className="opacity-50" />
-          Instagram is coming soon.
-        </span>
+      {at("accounts")}
+      <div className="flex items-center gap-2 text-[13px] text-muted">
+        <PlatformMark platform="INSTAGRAM" size={16} className="opacity-50" />
+        Instagram is coming soon.
       </div>
     </Card>
   );
 
-  return (
-    <>
-      {header}
-      <ComposerBody
-        // A different creator can allow different options, so the TikTok form starts fresh.
-        key={`${accountId ?? "none"}:${round}`}
-        accountId={accountId}
-        account={accounts.find((a) => a.id === accountId) ?? null}
-        video={video}
-        caption={caption}
-        setCaption={setCaption}
-        videoSection={videoSection}
-        accountsSection={accountsSection}
-        onPublished={setPostId}
-      />
-    </>
-  );
-}
-
-function ComposerBody({
-  accountId,
-  account,
-  video,
-  caption,
-  setCaption,
-  videoSection,
-  accountsSection,
-  onPublished,
-}: {
-  accountId: string | null;
-  account: ComposerAccount | null;
-  video: ComposerVideo | null;
-  caption: string;
-  setCaption: (c: string) => void;
-  videoSection: ReactNode;
-  accountsSection: ReactNode;
-  onPublished: (postId: string) => void;
-}) {
-  const [creator, setCreator] = useState<CreatorState>(accountId ? { kind: "loading" } : { kind: "idle" });
-  const [values, setValues] = useState<TikTokFormValues>(EMPTY_TIKTOK_FORM);
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<{ message: string; errorType?: string } | null>(null);
-  // One id per Publish sequence: a double tap or a retried request returns the same post.
-  const requestId = useRef(newRequestId());
-
-  useEffect(() => {
-    if (!accountId) return;
-    // creator_info is read fresh each time an account is picked (TikTok rule); nothing is posted.
-    let cancelled = false;
-    fetch(`/api/accounts/${accountId}/creator-info`, { cache: "no-store" })
-      .then(async (res) => {
-        const data = await res.json().catch(() => ({}));
-        if (cancelled) return;
-        if (!res.ok) setCreator({ kind: "error", message: data.error ?? "Couldn't load your TikTok settings.", errorType: data.errorType });
-        else setCreator({ kind: "ready", info: data as Creator });
-      })
-      .catch(() => !cancelled && setCreator({ kind: "error", message: "Couldn't reach Vywal. Check your connection and try again." }));
-    return () => {
-      cancelled = true;
-    };
-  }, [accountId]);
-
-  const info = creator.kind === "ready" ? creator.info : null;
-  const view = info ? viewTikTokForm(values, info, caption, video?.durationSec ?? null) : null;
-  const checklist = publishChecklist(values, view, { hasVideo: !!video, hasAccount: !!accountId });
-  const canPublish = !!view?.canPublish && !!video && checklist.length === 0 && !submitting;
-  const set = (patch: Partial<TikTokFormValues>) => {
-    setSubmitError(null);
-    setValues((v) => updateTikTokForm(v, patch));
-  };
-  const captionTooLong = caption.length > TIKTOK_CAPTION_LIMIT;
-
-  async function publish() {
-    if (!video || !accountId || !canPublish) return;
-    setSubmitting(true);
-    setSubmitError(null);
-    try {
-      const { postId } = await postJson<{ postId: string }>("/api/posts", {
-        requestId: requestId.current,
-        videoId: video.id,
-        sharedCaption: caption,
-        targets: [{ socialAccountId: accountId, platform: "TIKTOK", platformOptions: values }],
-      });
-      onPublished(postId);
-    } catch (e) {
-      const err = e as Error & { errorType?: string };
-      setSubmitError({ message: err.message, errorType: err.errorType });
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
+  /* ───────────── Shared content ───────────── */
+  const strict = strictLimit(platforms);
+  const capCount = counter(text.caption.length, strict?.max ?? TT_CAPTION_LIMIT);
+  const titleCount = counter(text.title.length, YT_TITLE_LIMIT);
   const sharedSection = (
-    <Card as="section" title="Shared content" description="The caption every selected account uses." className="order-3 md:order-none">
+    <Card
+      as="section"
+      title="Shared content"
+      description="Changes here update every platform that isn't customized."
+      className="order-3 md:order-none"
+    >
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <Label htmlFor="title">Title · used by YouTube, optional elsewhere</Label>
+          {text.title || platforms.has("YOUTUBE") ? <Count c={titleCount} id="title-count" /> : null}
+        </div>
+        <Input
+          id="title"
+          value={text.title}
+          onChange={(e) => edit({ ...text, title: e.target.value })}
+          placeholder="What is the video about?"
+          aria-invalid={issues.some((i) => i.field === "title" && i.level === "err")}
+          aria-describedby="title-count"
+        />
+        {at("title")}
+      </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="caption">Caption</Label>
         <Textarea
           id="caption"
-          value={caption}
-          onChange={(e) => {
-            setSubmitError(null);
-            setCaption(e.target.value);
-          }}
-          placeholder="Say something about the video. Hashtags and @mentions work on TikTok."
-          aria-invalid={captionTooLong}
+          value={text.caption}
+          onChange={(e) => edit({ ...text, caption: e.target.value })}
+          placeholder="Say something about the video. Hashtags work on both platforms."
+          aria-invalid={issues.some((i) => i.field === "caption" && i.level === "err")}
           aria-describedby="caption-count"
         />
-        <div id="caption-count" className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs">
-          <span
-            aria-live="polite"
-            className={cx("inline-flex items-center gap-1 tabular-nums", captionTooLong ? "font-semibold text-err" : "text-muted")}
-          >
-            {captionTooLong ? <CircleAlert size={14} aria-hidden /> : null}
-            {caption.length.toLocaleString("en")} / {TIKTOK_CAPTION_LIMIT.toLocaleString("en")}
-          </span>
-          <span className="text-muted">Strictest limit: TikTok, {TIKTOK_CAPTION_LIMIT.toLocaleString("en")}</span>
+        <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs">
+          <Count c={capCount} id="caption-count" />
+          {strict ? <span className="text-muted">Strictest limit: {strict.name}, {strict.max.toLocaleString("en")}</span> : null}
         </div>
+        {at("caption")}
       </div>
     </Card>
   );
 
+  /* ───────────── Per platform ───────────── */
   const platformSection = (
     <Card
       as="section"
       title="Per platform"
-      description="Settings for each platform you post to."
+      description="Each platform uses the shared text unless you customize it."
       className="order-4 md:order-none"
     >
-      {!accountId ? (
-        <p className="text-sm text-muted">Select an account above to adjust its platform&apos;s settings.</p>
+      {!activeTab ? (
+        <p className="text-sm text-muted">Select an account above to adjust its platform&apos;s caption and settings.</p>
       ) : (
         <>
-          <div role="tablist" className="flex gap-1 overflow-x-auto border-b border-divider">
-            <span
-              role="tab"
-              aria-selected="true"
-              className="flex min-h-12 items-center gap-2 px-3 font-semibold whitespace-nowrap shadow-[inset_0_-2px_0_var(--color-accent)]"
-            >
-              <PlatformMark platform="TIKTOK" size={18} />
-              TikTok
-            </span>
+          <div role="tablist" aria-label="Platforms" className="flex gap-1 overflow-x-auto border-b border-divider">
+            {PLATFORMS.filter((p) => platforms.has(p)).map((p) => {
+              const on = p === activeTab;
+              const toFix = issues.filter((i) => i.platform === p && i.level === "err").length + (p === "TIKTOK" ? ttChecklist.length : 0);
+              const custom = p === "YOUTUBE" ? text.youtube.on : text.tiktok.on;
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  role="tab"
+                  id={`tab-${p}`}
+                  aria-selected={on}
+                  aria-controls={`panel-${p}`}
+                  onClick={() => setTab(p)}
+                  className={cx(
+                    "flex min-h-12 cursor-pointer items-center gap-2 px-3 whitespace-nowrap",
+                    on ? "font-semibold shadow-[inset_0_-2px_0_var(--color-accent)]" : "text-muted",
+                  )}
+                >
+                  <PlatformMark platform={p} size={18} />
+                  {NAME[p]}
+                  <span className="border border-divider px-1.5 text-[11px] font-normal text-muted">{custom ? "Custom" : "Shared"}</span>
+                  {toFix ? (
+                    <span className="inline-flex items-center gap-1 text-xs text-err">
+                      <CircleAlert size={14} aria-hidden />
+                      {toFix} to fix
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
           </div>
-          {creator.kind === "loading" ? (
-            <div className="flex flex-col gap-3" aria-busy="true">
-              <Spinner label="Loading your TikTok settings" />
-              <Skeleton className="h-11" />
-              <Skeleton className="h-32" />
+          {activeTab === "YOUTUBE" ? (
+            <YouTubePanel
+              text={text}
+              edit={edit}
+              privacy={ytPrivacy}
+              setPrivacy={setYtPrivacy}
+              privateOnly={youtubePrivateOnly}
+              issues={at("YOUTUBE")}
+            />
+          ) : (
+            <div role="tabpanel" id="panel-TIKTOK" aria-labelledby="tab-TIKTOK" className="flex flex-col gap-4">
+              <TikTokText text={text} edit={edit} issues={at("TIKTOK")} />
+              {creator?.kind === "loading" ? (
+                <div className="flex flex-col gap-3" aria-busy="true">
+                  <Spinner label="Loading your TikTok settings" />
+                  <Skeleton className="h-11" />
+                  <Skeleton className="h-32" />
+                </div>
+              ) : null}
+              {creator?.kind === "error" ? (
+                <Alert
+                  tone="danger"
+                  action={
+                    creator.errorType === "AUTH_EXPIRED" ? (
+                      <ConnectButton
+                        variant="secondary"
+                        label="Reconnect"
+                        reconnectHandle={ttAccount?.displayName ?? "TikTok"}
+                        platform="TIKTOK"
+                        className="min-h-9 bg-background text-sm"
+                      />
+                    ) : null
+                  }
+                >
+                  {creator.message}
+                </Alert>
+              ) : null}
+              {info && ttView ? <TikTokSettings info={info} view={ttView} values={ttValues} set={setTt} /> : null}
             </div>
-          ) : null}
-          {creator.kind === "error" ? (
-            <Alert
-              tone="danger"
-              action={
-                creator.errorType === "AUTH_EXPIRED" ? (
-                  <ConnectButton variant="secondary" label="Reconnect" reconnectHandle={account?.displayName ?? "TikTok"} className="min-h-9 bg-background text-sm" />
-                ) : null
-              }
-            >
-              {creator.message}
-            </Alert>
-          ) : null}
-          {info && view ? <TikTokSettings info={info} view={view} values={values} set={set} /> : null}
+          )}
         </>
       )}
     </Card>
   );
 
-  const privacyLabel = values.privacyLevel ? PRIVACY_LABELS[values.privacyLevel] ?? values.privacyLevel : null;
+  /* ───────────── What will happen ───────────── */
+  const reason = openIssues.length
+    ? `Fix ${openIssues.length} issue${openIssues.length > 1 ? "s" : ""} to publish.`
+    : warnings.length
+      ? `${warnings.length} warning${warnings.length > 1 ? "s" : ""}, but you can still publish.`
+      : "Each account posts separately. If one fails, the others still go out.";
   const summarySection = (
     <Card as="section" aria-labelledby="summary-h" className="order-5 md:order-none">
       <h4 id="summary-h">What will happen</h4>
-      {!account ? (
+      {picked.length === 0 ? (
         <p className="text-sm text-muted">Nothing selected yet. Pick an account.</p>
       ) : (
-        <div className="flex flex-col gap-1.5 border-b border-divider pb-3">
-          <div className="flex items-center gap-2.5">
-            <Avatar src={info?.avatarUrl ?? account.avatarUrl} name={info?.nickname ?? account.displayName} size={32} platform="TIKTOK" />
-            <span className="flex min-w-0 flex-1 flex-col leading-snug">
-              <span className="truncate font-medium">{info?.nickname ?? account.displayName}</span>
-              <span className="text-xs text-muted">TikTok · {privacyLabel ? `Who can view: ${privacyLabel}` : "Who can view: not chosen"}</span>
-            </span>
-            <span
-              className={cx(
-                "inline-flex items-center gap-1 text-xs font-semibold",
-                checklist.length ? "text-err" : "text-ok",
-              )}
-            >
-              {checklist.length ? <CircleAlert size={16} aria-hidden /> : <CircleCheck size={16} aria-hidden />}
-              {checklist.length ? "Not ready" : "Ready"}
-            </span>
-          </div>
-          <div className="text-[13px] text-pretty [overflow-wrap:anywhere]">
-            {caption ? (caption.length > 180 ? `${caption.slice(0, 180)}…` : caption) : <span className="text-muted">(no caption)</span>}
-          </div>
-          <div className="flex items-center gap-1.5 text-xs text-muted">
-            <Info size={13} aria-hidden />
-            May post as private until TikTok approves Vywal.
-          </div>
-        </div>
+        <ul className="flex flex-col">
+          {picked.map((a) => {
+            const yt = a.platform === "YOUTUBE";
+            const own = issues.filter((i) => i.platform === a.platform);
+            const bad = own.some((i) => i.level === "err") || (!yt && ttChecklist.length > 0);
+            const caption = yt ? eff.ytCaption : eff.ttCaption;
+            const ttPrivacy = ttValues.privacyLevel ? PRIVACY_LABELS[ttValues.privacyLevel] ?? ttValues.privacyLevel : null;
+            const meta = yt
+              ? `${text.youtube.on ? "Custom" : "Shared"} title and caption · ${YT_PRIVACY_LABELS[ytPrivacy]}`
+              : `${text.tiktok.on ? "Custom" : "Shared"} caption · ${ttPrivacy ? `Who can view: ${ttPrivacy}` : "Who can view: not chosen"}`;
+            const name = !yt && info ? info.nickname : a.displayName;
+            const avatar = !yt && info?.avatarUrl ? info.avatarUrl : a.avatarUrl;
+            return (
+              <li key={a.id} className="flex flex-col gap-1.5 border-b border-divider py-3 first:pt-0">
+                <div className="flex items-center gap-2.5">
+                  <Avatar src={avatar} name={name} size={32} platform={a.platform} />
+                  <span className="flex min-w-0 flex-1 flex-col leading-snug">
+                    <span className="truncate font-medium">{name}</span>
+                    <span className="text-xs text-muted">
+                      {NAME[a.platform]} · {meta}
+                    </span>
+                  </span>
+                  <span
+                    className={cx(
+                      "inline-flex items-center gap-1 text-xs font-semibold",
+                      bad ? "text-err" : own.length ? "text-warn" : "text-ok",
+                    )}
+                  >
+                    {bad ? <CircleAlert size={16} aria-hidden /> : own.length ? <TriangleAlert size={16} aria-hidden /> : <CircleCheck size={16} aria-hidden />}
+                    {bad ? "Not ready" : own.length ? "Ready, with a warning" : "Ready"}
+                  </span>
+                </div>
+                {yt ? <div className="text-sm font-semibold [overflow-wrap:anywhere]">{eff.ytTitle || "(no title)"}</div> : null}
+                <div className="text-[13px] text-pretty [overflow-wrap:anywhere]">
+                  {caption ? (caption.length > 180 ? `${caption.slice(0, 180)}…` : caption) : <span className="text-muted">(no caption)</span>}
+                </div>
+                <div className="flex items-center gap-1.5 text-xs text-muted">
+                  <Info size={13} aria-hidden />
+                  {yt
+                    ? youtubePrivateOnly
+                      ? "Posts as private until Google approves Vywal."
+                      : `Posts as ${YT_PRIVACY_LABELS[ytPrivacy].toLowerCase()}.`
+                    : "May post as private until TikTok approves Vywal."}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
 
-      {checklist.length > 0 ? (
+      {openIssues.length > 0 ? (
         <div className="border border-divider">
           <div className="border-b border-divider px-3 py-2 text-[11px] tracking-[0.08em] text-muted uppercase">
-            Open issues · {checklist.length}
+            Open issues · {openIssues.length}
           </div>
           <ul>
-            {checklist.map((item) => (
+            {openIssues.map((item) => (
               <li key={item} className="flex min-h-11 items-center gap-2 border-b border-hairline px-3 py-2 text-[13px] last:border-b-0">
                 <CircleAlert size={16} aria-hidden className="shrink-0 text-err" />
                 <span className="text-pretty">{item}</span>
@@ -497,8 +609,14 @@ function ComposerBody({
           tone="danger"
           title="Publishing didn't start."
           action={
-            submitError.errorType === "AUTH_EXPIRED" ? (
-              <ConnectButton variant="secondary" label="Reconnect" reconnectHandle={account?.displayName ?? "TikTok"} className="min-h-9 bg-background text-sm" />
+            submitError.errorType === "AUTH_EXPIRED" && submitError.platform ? (
+              <ConnectButton
+                variant="secondary"
+                label="Reconnect"
+                platform={submitError.platform}
+                reconnectHandle={picked.find((a) => a.platform === submitError.platform)?.displayName ?? NAME[submitError.platform]}
+                className="min-h-9 bg-background text-sm"
+              />
             ) : null
           }
         >
@@ -506,16 +624,16 @@ function ComposerBody({
         </Alert>
       ) : null}
 
-      {/* (f) Consent, directly above Publish: required before Publish turns on */}
-      {view ? (
+      {/* TikTok consent, directly above Publish: required before Publish turns on */}
+      {ttView ? (
         <Checkbox
           id="tiktok-consent"
-          checked={values.userConsented}
-          onChange={(checked) => set({ userConsented: checked })}
+          checked={ttValues.userConsented}
+          onChange={(checked) => setTt({ userConsented: checked })}
           label={
             <span className="font-normal">
-              {view.consent.text}{" "}
-              {view.consent.links.map((l, i) => (
+              {ttView.consent.text}{" "}
+              {ttView.consent.links.map((l, i) => (
                 <span key={l.href}>
                   {i > 0 ? " · " : ""}
                   <a href={l.href} target="_blank" rel="noreferrer" className="text-accent-700 underline">
@@ -529,30 +647,275 @@ function ComposerBody({
       ) : null}
       <Button type="button" onClick={publish} disabled={!canPublish} className="min-h-[52px] w-full text-[17px]">
         {submitting ? <LoaderCircle size={18} aria-hidden className="animate-spin" /> : null}
-        {submitting ? "Starting…" : account ? "Publish to 1 account" : "Publish"}
+        {submitting
+          ? "Starting…"
+          : picked.length
+            ? `Publish to ${picked.length} account${picked.length > 1 ? "s" : ""}`
+            : "Publish"}
       </Button>
-      <div className={cx("flex items-start gap-1.5 text-[13px]", checklist.length ? "text-err" : "text-muted")}>
-        {checklist.length ? <CircleAlert size={15} aria-hidden className="mt-0.5 shrink-0" /> : <Info size={15} aria-hidden className="mt-0.5 shrink-0" />}
-        <span className="text-pretty">
-          {checklist.length
-            ? `Fix ${checklist.length} issue${checklist.length > 1 ? "s" : ""} to publish.`
-            : "Each account posts separately. If one fails, the others still go out."}
-        </span>
+      <div className={cx("flex items-start gap-1.5 text-[13px]", openIssues.length ? "text-err" : "text-muted")}>
+        {openIssues.length ? <CircleAlert size={15} aria-hidden className="mt-0.5 shrink-0" /> : <Info size={15} aria-hidden className="mt-0.5 shrink-0" />}
+        <span className="text-pretty">{reason}</span>
       </div>
     </Card>
   );
 
   return (
-    <div className="flex flex-col gap-6 md:grid md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] md:items-start">
-      <div className="contents md:flex md:min-w-0 md:flex-col md:gap-6">
-        {accountsSection}
-        {sharedSection}
-        {platformSection}
+    <>
+      {header}
+      <div className="flex flex-col gap-6 md:grid md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] md:items-start">
+        <div className="contents md:flex md:min-w-0 md:flex-col md:gap-6">
+          {accountsSection}
+          {sharedSection}
+          {platformSection}
+        </div>
+        <div className="contents md:sticky md:top-4 md:flex md:min-w-0 md:flex-col md:gap-6">
+          {videoSection}
+          {summarySection}
+        </div>
       </div>
-      <div className="contents md:sticky md:top-4 md:flex md:min-w-0 md:flex-col md:gap-6">
-        {videoSection}
-        {summarySection}
+    </>
+  );
+}
+
+function AccountChoice({ account: a, on, onToggle }: { account: ComposerAccount; on: boolean; onToggle: () => void }) {
+  const usable = a.status === "ACTIVE";
+  return (
+    <div className={cx("flex items-center border", on ? "border-accent bg-accent/9" : "border-divider", usable ? "" : "border-dashed")}>
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={on}
+        disabled={!usable}
+        onClick={onToggle}
+        className="flex min-h-16 min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2.5 text-left disabled:cursor-not-allowed"
+      >
+        <span
+          aria-hidden
+          className={cx(
+            "flex size-[18px] shrink-0 items-center justify-center border-[1.5px]",
+            on ? "border-accent bg-accent text-background" : "border-muted",
+            usable ? "" : "opacity-50",
+          )}
+        >
+          {on ? <Check size={14} strokeWidth={2.5} /> : null}
+        </span>
+        <span className={usable ? "" : "opacity-50"}>
+          <Avatar src={a.avatarUrl} name={a.displayName} size={36} platform={a.platform} />
+        </span>
+        <span className="flex min-w-0 flex-col leading-snug">
+          <span className="truncate font-medium">{a.displayName}</span>
+          <span className={cx("inline-flex items-center gap-1 text-xs", usable ? "text-muted" : "text-err")}>
+            {usable ? <CircleCheck size={13} aria-hidden /> : <CircleAlert size={13} aria-hidden />}
+            {usable ? "Connected" : "Needs reconnect"}
+          </span>
+        </span>
+      </button>
+      {!usable ? (
+        <ConnectButton
+          variant="secondary"
+          label="Reconnect"
+          reconnectHandle={a.displayName}
+          platform={a.platform}
+          className="mr-2 min-h-10 shrink-0 text-sm"
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function YouTubePanel({
+  text,
+  edit,
+  privacy,
+  setPrivacy,
+  privateOnly,
+  issues,
+}: {
+  text: ComposerText;
+  edit: (t: ComposerText) => void;
+  privacy: YouTubePrivacy;
+  setPrivacy: (p: YouTubePrivacy) => void;
+  privateOnly: boolean;
+  issues: ReactNode;
+}) {
+  const ids = { sw: useId(), title: useId(), caption: useId(), vis: useId() };
+  const { ytTitle, ytCaption } = effectiveText(text);
+  const titleCount = counter(ytTitle.length, YT_TITLE_LIMIT);
+  const capCount = counter(ytCaption.length, YT_CAPTION_LIMIT);
+  const on = text.youtube.on;
+  return (
+    <div role="tabpanel" id="panel-YOUTUBE" aria-labelledby="tab-YOUTUBE" className="flex flex-col gap-4">
+      <PanelStatus on={on} text={on ? "Customized for YouTube" : "Using shared title and caption"} />
+      <Switch id={ids.sw} label="Customize for YouTube" checked={on} onChange={(v) => edit(customize(text, "YOUTUBE", v))} />
+      {on ? (
+        <>
+          <div className="flex flex-col gap-1.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <Label htmlFor={ids.title}>YouTube title</Label>
+              <Count c={titleCount} />
+            </div>
+            <Input id={ids.title} value={text.youtube.title} onChange={(e) => edit({ ...text, youtube: { ...text.youtube, title: e.target.value } })} />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <Label htmlFor={ids.caption}>YouTube caption</Label>
+              <Count c={capCount} />
+            </div>
+            <Textarea id={ids.caption} value={text.youtube.caption} onChange={(e) => edit({ ...text, youtube: { ...text.youtube, caption: e.target.value } })} />
+          </div>
+          <button type="button" onClick={() => edit(customize(text, "YOUTUBE", false))} className={buttonClass("ghost", "-ml-1.5 self-start")}>
+            <RotateCcw size={16} aria-hidden />
+            Reset to shared
+          </button>
+        </>
+      ) : (
+        <SharedPreview
+          lines={[text.title || "(no title yet)", text.caption || "(no caption yet)"]}
+          counts={[
+            ["Title", titleCount],
+            ["Caption", capCount],
+          ]}
+        />
+      )}
+      <div className="flex flex-col gap-1.5">
+        <span id={ids.vis} className="text-sm font-medium">
+          Visibility
+        </span>
+        <div role="radiogroup" aria-labelledby={ids.vis} className="flex border border-divider">
+          {YOUTUBE_PRIVACY.map((p) => (
+            <button
+              key={p}
+              type="button"
+              role="radio"
+              aria-checked={privacy === p}
+              onClick={() => setPrivacy(p)}
+              className={cx(
+                "min-h-11 flex-1 cursor-pointer px-3 text-sm",
+                privacy === p ? "bg-accent font-semibold text-background" : "hover:bg-foreground/4",
+              )}
+            >
+              {YT_PRIVACY_LABELS[p]}
+            </button>
+          ))}
+        </div>
+        {privateOnly ? (
+          <p className="text-[13px] text-muted">
+            YouTube keeps videos from Vywal private until Google approves the app. Your choice applies after that.
+          </p>
+        ) : null}
       </div>
+      {issues}
+    </div>
+  );
+}
+
+function TikTokText({ text, edit, issues }: { text: ComposerText; edit: (t: ComposerText) => void; issues: ReactNode }) {
+  const ids = { sw: useId(), caption: useId() };
+  const on = text.tiktok.on;
+  const capCount = counter(effectiveText(text).ttCaption.length, TT_CAPTION_LIMIT);
+  return (
+    <>
+      <PanelStatus on={on} text={`${on ? "Customized for TikTok" : "Using shared caption"} · TikTok has no title`} />
+      <Switch id={ids.sw} label="Customize for TikTok" checked={on} onChange={(v) => edit(customize(text, "TIKTOK", v))} />
+      {on ? (
+        <>
+          <div className="flex flex-col gap-1.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <Label htmlFor={ids.caption}>TikTok caption</Label>
+              <Count c={capCount} />
+            </div>
+            <Textarea id={ids.caption} value={text.tiktok.caption} onChange={(e) => edit({ ...text, tiktok: { ...text.tiktok, caption: e.target.value } })} />
+          </div>
+          <button type="button" onClick={() => edit(customize(text, "TIKTOK", false))} className={buttonClass("ghost", "-ml-1.5 self-start")}>
+            <RotateCcw size={16} aria-hidden />
+            Reset to shared
+          </button>
+        </>
+      ) : (
+        <SharedPreview lines={[text.caption || "(no caption yet)"]} counts={[["Caption", capCount]]} />
+      )}
+      {issues}
+    </>
+  );
+}
+
+function PanelStatus({ on, text }: { on: boolean; text: string }) {
+  return (
+    <div className="flex items-center gap-1.5 text-[13px] text-muted">
+      {on ? <Pencil size={15} aria-hidden /> : <LinkIcon size={15} aria-hidden />}
+      {text}
+    </div>
+  );
+}
+
+function SharedPreview({ lines, counts }: { lines: string[]; counts: [string, ReturnType<typeof counter>][] }) {
+  return (
+    <div className="flex flex-col gap-1 bg-surface px-3 py-2.5 text-sm">
+      {lines.map((l, i) => (
+        <span key={i} className={cx("[overflow-wrap:anywhere]", i === 0 && lines.length > 1 ? "font-semibold" : "text-muted")}>
+          {l.length > 180 ? `${l.slice(0, 180)}…` : l}
+        </span>
+      ))}
+      <span className="flex flex-wrap gap-x-4 text-xs">
+        {counts.map(([label, c]) => (
+          <Count key={label} c={c} label={label} />
+        ))}
+      </span>
+    </div>
+  );
+}
+
+function Count({ c, id, label }: { c: ReturnType<typeof counter>; id?: string; label?: string }) {
+  return (
+    <span
+      id={id}
+      aria-live="polite"
+      className={cx(
+        "inline-flex items-center gap-1 text-xs tabular-nums",
+        c.state === "over" ? "font-semibold text-err" : c.state === "near" ? "text-warn" : "text-muted",
+      )}
+    >
+      {c.state === "over" ? <CircleAlert size={14} aria-hidden /> : c.state === "near" ? <TriangleAlert size={14} aria-hidden /> : null}
+      {label ? `${label} ` : ""}
+      {c.text}
+      {c.extra ? ` · ${c.extra}` : ""}
+    </span>
+  );
+}
+
+const FIX_LABEL: Record<IssueFix, string> = {
+  useVideoName: "Use video name",
+  customizeTikTok: "Customize for TikTok",
+  removeShorts: "Remove #Shorts",
+};
+
+/** The design's inline "Must fix" / "Heads up" notes, with a one-tap fix where there is one. */
+function IssueList({ issues, onFix }: { issues: Issue[]; onFix: (f: IssueFix) => void }) {
+  if (!issues.length) return null;
+  return (
+    <div className="flex flex-col gap-1.5">
+      {issues.map((i) => {
+        const err = i.level === "err";
+        const Icon = err ? CircleAlert : TriangleAlert;
+        return (
+          <div
+            key={i.text}
+            role={err ? "alert" : "status"}
+            className={cx("flex flex-wrap items-center gap-x-2.5 gap-y-2 px-3 py-2.5 text-sm", err ? "bg-err-bg" : "bg-warn-bg")}
+          >
+            <Icon size={18} aria-hidden className={cx("shrink-0", err ? "text-err" : "text-warn")} />
+            <span className="min-w-0 flex-[1_1_180px] text-pretty">
+              <strong className={err ? "text-err" : "text-warn"}>{err ? "Must fix" : "Heads up"}:</strong> {i.text}
+            </span>
+            {i.fix ? (
+              <button type="button" onClick={() => onFix(i.fix!)} className={buttonClass("secondary", "min-h-9 bg-background text-sm")}>
+                {FIX_LABEL[i.fix]}
+              </button>
+            ) : null}
+          </div>
+        );
+      })}
     </div>
   );
 }

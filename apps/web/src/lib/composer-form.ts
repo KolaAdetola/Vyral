@@ -1,0 +1,206 @@
+/**
+ * The composer's cross-platform rules (design/source/app.dc.html "New post"): shared title and
+ * caption, per-platform overrides, character counters and the "Must fix" / "Heads up" issues.
+ * Pure, so every rule is unit-tested; the composer only renders what this returns.
+ *
+ * The request it builds is checked against the SAME createPostSchema the server runs (rule 7).
+ * TikTok's own settings (privacy, consent, ...) live in ./tiktok-form.ts.
+ */
+import { TEXT_LIMITS, YOUTUBE_FORBIDDEN_CHARS, createPostSchema, type YouTubePrivacy } from "@vywal/shared";
+import type { TikTokFormValues } from "./tiktok-form";
+
+export type ComposerPlatform = "YOUTUBE" | "TIKTOK";
+
+export const YT_TITLE_LIMIT = TEXT_LIMITS.YOUTUBE.title!;
+export const YT_CAPTION_LIMIT = TEXT_LIMITS.YOUTUBE.caption;
+export const TT_CAPTION_LIMIT = TEXT_LIMITS.TIKTOK.caption;
+/** YouTube ignores every hashtag on a video that has more than this many. */
+export const YT_MAX_HASHTAGS = 15;
+
+export const YT_PRIVACY_LABELS: Record<YouTubePrivacy, string> = {
+  public: "Public",
+  unlisted: "Unlisted",
+  private: "Private",
+};
+
+export interface ComposerText {
+  title: string;
+  caption: string;
+  youtube: { on: boolean; title: string; caption: string };
+  tiktok: { on: boolean; caption: string };
+}
+
+export const EMPTY_TEXT: ComposerText = {
+  title: "",
+  caption: "",
+  youtube: { on: false, title: "", caption: "" },
+  tiktok: { on: false, caption: "" },
+};
+
+/** What each platform will actually get. */
+export function effectiveText(t: ComposerText) {
+  return {
+    ytTitle: t.youtube.on ? t.youtube.title : t.title,
+    ytCaption: t.youtube.on ? t.youtube.caption : t.caption,
+    ttCaption: t.tiktok.on ? t.tiktok.caption : t.caption,
+  };
+}
+
+/** Turning "Customize for X" on starts from the shared text, as in the design. */
+export function customize(t: ComposerText, platform: ComposerPlatform, on: boolean): ComposerText {
+  if (platform === "YOUTUBE") {
+    return { ...t, youtube: on ? { on, title: t.title, caption: t.caption } : { on, title: "", caption: "" } };
+  }
+  return { ...t, tiktok: on ? { on, caption: t.caption } : { on, caption: "" } };
+}
+
+export const countHashtags = (text: string) => (text.match(/#[\p{L}\p{N}_]+/gu) ?? []).length;
+const SHORTS = /#shorts(?![\p{L}\p{N}_])/iu;
+export const removeShorts = (text: string) => text.replace(/\s*#shorts(?![\p{L}\p{N}_])/giu, "").trim();
+
+/** "Use video name": a file name without its extension. */
+export const titleFromVideoName = (name: string) => name.replace(/\.(mp4|mov)$/i, "").trim().slice(0, YT_TITLE_LIMIT);
+
+const n = (x: number) => x.toLocaleString("en");
+const chars = (x: number) => `${n(x)} character${x === 1 ? "" : "s"}`;
+
+export interface Counter {
+  text: string;
+  extra: string;
+  state: "ok" | "near" | "over";
+}
+
+/** "1,234 / 2,200", turning amber in the last 10% and red when over. */
+export function counter(len: number, max: number): Counter {
+  const over = len > max;
+  const near = !over && len > max * 0.9;
+  return {
+    text: `${n(len)} / ${n(max)}`,
+    extra: over ? `${n(len - max)} over` : near ? `${n(max - len)} left` : "",
+    state: over ? "over" : near ? "near" : "ok",
+  };
+}
+
+/** The strictest caption limit among the selected platforms, for the shared caption's counter. */
+export function strictLimit(platforms: Set<ComposerPlatform>): { name: string; max: number } | null {
+  if (platforms.has("TIKTOK")) return { name: "TikTok", max: TT_CAPTION_LIMIT };
+  if (platforms.has("YOUTUBE")) return { name: "YouTube", max: YT_CAPTION_LIMIT };
+  return null;
+}
+
+export type IssueField = "video" | "accounts" | "title" | "caption" | ComposerPlatform;
+export type IssueFix = "useVideoName" | "customizeTikTok" | "removeShorts";
+
+export interface Issue {
+  level: "err" | "warn";
+  /** Where it is shown: next to that field, or in that platform's tab. */
+  field: IssueField;
+  platform: ComposerPlatform | null;
+  text: string;
+  fix?: IssueFix;
+}
+
+export function composerIssues(input: {
+  text: ComposerText;
+  platforms: Set<ComposerPlatform>;
+  hasVideo: boolean;
+  /** For "Use video name". */
+  videoName?: string;
+}): Issue[] {
+  const { text: t, platforms } = input;
+  const yt = platforms.has("YOUTUBE");
+  const tt = platforms.has("TIKTOK");
+  const { ytTitle, ytCaption, ttCaption } = effectiveText(t);
+  const ytTitleField: IssueField = t.youtube.on ? "YOUTUBE" : "title";
+  const ytCapField: IssueField = t.youtube.on ? "YOUTUBE" : "caption";
+  const ttCapField: IssueField = t.tiktok.on ? "TIKTOK" : "caption";
+  const issues: Issue[] = [];
+  const add = (level: Issue["level"], field: IssueField, platform: ComposerPlatform | null, text: string, fix?: IssueFix) =>
+    issues.push({ level, field, platform, text, ...(fix ? { fix } : {}) });
+
+  if (!input.hasVideo) add("err", "video", null, "No video selected. Choose one from your library or upload one.");
+  if (platforms.size === 0) add("err", "accounts", null, "No account selected. Pick at least one account to post to.");
+
+  if (yt && !ytTitle.trim()) {
+    add(
+      "err",
+      ytTitleField,
+      "YOUTUBE",
+      "YouTube needs a title. Add a short one that says what the video is about.",
+      !t.youtube.on && input.videoName ? "useVideoName" : undefined,
+    );
+  }
+  if (yt && ytTitle.length > YT_TITLE_LIMIT) {
+    add("err", ytTitleField, "YOUTUBE", `The title is ${chars(ytTitle.length - YT_TITLE_LIMIT)} over YouTube's limit of ${YT_TITLE_LIMIT}. Shorten it.`);
+  }
+  if (yt && (YOUTUBE_FORBIDDEN_CHARS.test(ytTitle) || YOUTUBE_FORBIDDEN_CHARS.test(ytCaption))) {
+    add("err", t.youtube.on ? "YOUTUBE" : YOUTUBE_FORBIDDEN_CHARS.test(ytTitle) ? "title" : "caption", "YOUTUBE", "YouTube doesn't allow < or > in titles or captions. Remove them.");
+  }
+  if (yt && ytCaption.length > YT_CAPTION_LIMIT) {
+    add("err", ytCapField, "YOUTUBE", `This caption is ${chars(ytCaption.length - YT_CAPTION_LIMIT)} over YouTube's limit of ${n(YT_CAPTION_LIMIT)}. Shorten it.`);
+  }
+  if (tt && ttCaption.length > TT_CAPTION_LIMIT) {
+    add(
+      "err",
+      ttCapField,
+      "TIKTOK",
+      `This caption is ${chars(ttCaption.length - TT_CAPTION_LIMIT)} over TikTok's limit of ${n(TT_CAPTION_LIMIT)}. ${t.tiktok.on ? "Shorten it." : "Shorten it, or write a shorter one just for TikTok."}`,
+      t.tiktok.on ? undefined : "customizeTikTok",
+    );
+  }
+  const tags = countHashtags(ytCaption);
+  if (yt && tags > YT_MAX_HASHTAGS) {
+    add("warn", ytCapField, "YOUTUBE", `YouTube ignores every hashtag when there are more than ${YT_MAX_HASHTAGS}. You have ${tags}.`);
+  }
+  if (tt && SHORTS.test(ttCaption)) {
+    add("warn", ttCapField, "TIKTOK", "#Shorts only works on YouTube. On TikTok it does nothing.", t.tiktok.on ? "removeShorts" : "customizeTikTok");
+  }
+  if (tt && !ttCaption.trim()) {
+    add("warn", ttCapField, "TIKTOK", "TikTok caption is empty. That's allowed, but a caption helps people find the video.");
+  }
+  return issues;
+}
+
+export interface SelectedAccount {
+  id: string;
+  platform: ComposerPlatform;
+}
+
+/** The POST /api/posts body. Overrides are sent only for platforms that are customized. */
+export function buildPostBody(input: {
+  requestId: string;
+  videoId: string;
+  text: ComposerText;
+  accounts: SelectedAccount[];
+  youtubePrivacy: YouTubePrivacy;
+  tiktok: TikTokFormValues;
+}) {
+  const { text: t } = input;
+  return {
+    requestId: input.requestId,
+    videoId: input.videoId,
+    sharedTitle: t.title.trim() || undefined,
+    sharedCaption: t.caption,
+    targets: input.accounts.map((a) =>
+      a.platform === "YOUTUBE"
+        ? {
+            socialAccountId: a.id,
+            platform: a.platform,
+            ...(t.youtube.on ? { titleOverride: t.youtube.title, captionOverride: t.youtube.caption } : {}),
+            platformOptions: { privacyStatus: input.youtubePrivacy },
+          }
+        : {
+            socialAccountId: a.id,
+            platform: a.platform,
+            ...(t.tiktok.on ? { captionOverride: t.tiktok.caption } : {}),
+            platformOptions: input.tiktok,
+          },
+    ),
+  };
+}
+
+/** The server's own check, run in the browser before Publish: the first problem, or null. */
+export function schemaProblem(body: unknown): string | null {
+  const r = createPostSchema.safeParse(body);
+  return r.success ? null : (r.error.issues[0]?.message ?? "Something in this post isn't valid.");
+}

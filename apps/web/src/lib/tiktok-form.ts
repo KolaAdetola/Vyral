@@ -146,8 +146,20 @@ export function viewTikTokForm(
 }
 
 /**
- * Everything still standing between the user and Publish, in the order they appear on screen
- * (the design's "Open issues" list). Empty exactly when Publish can be pressed.
+ * What the TikTok settings still need, in on-screen order. The caption length is left out: the
+ * composer checks every platform's caption in one place (lib/composer-form.ts).
+ */
+export function tiktokSettingsChecklist(values: TikTokFormValues, view: TikTokFormView): string[] {
+  const items = view.errors.filter((e) => !(view.captionTooLong && e.startsWith("Captions can be up to")));
+  if (!values.privacyLevel) items.push("Choose who can view this video.");
+  if (view.needsDisclosureChoice) items.push("Choose Your brand, Branded content, or both.");
+  if (!values.userConsented) items.push("Agree to TikTok's terms above the Publish button.");
+  return items;
+}
+
+/**
+ * Everything still standing between the user and Publish on a TikTok-only post, in the order they
+ * appear on screen (the design's "Open issues" list). Empty exactly when Publish can be pressed.
  */
 export function publishChecklist(
   values: TikTokFormValues,
@@ -158,9 +170,7 @@ export function publishChecklist(
   if (!opts.hasVideo) items.push("Choose or upload a video.");
   if (!opts.hasAccount) items.push("Pick a TikTok account.");
   if (!view) return items;
-  items.push(...view.errors);
-  if (!values.privacyLevel) items.push("Choose who can view this video.");
-  if (view.needsDisclosureChoice) items.push("Choose Your brand, Branded content, or both.");
-  if (!values.userConsented) items.push("Agree to TikTok's terms above the Publish button.");
+  if (view.captionTooLong) items.push(`Captions can be up to ${TIKTOK_CAPTION_LIMIT} characters.`);
+  items.push(...tiktokSettingsChecklist(values, view));
   return items;
 }
