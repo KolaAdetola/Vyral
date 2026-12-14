@@ -44,8 +44,11 @@ describe("spike schemas", () => {
     expect(spikeUploadSchema.safeParse({ ...upload, mimeType: "video/webm" }).success).toBe(false);
   });
   it("requires a title", () => {
-    const ok = { workspaceId: "ws", videoId: "v", socialAccountId: "a", uploadId: "u", etag: "\"e\"", title: "Hi" };
+    const ok = { workspaceId: "ws", videoId: "v", socialAccountId: "a", uploadId: "u", etag: "\"e\"", title: "Hi", madeForKids: false };
     expect(spikePublishSchema.safeParse(ok).success).toBe(true);
     expect(spikePublishSchema.safeParse({ ...ok, title: "  " }).success).toBe(false);
+    // YouTube's made-for-kids answer is required: no default.
+    const { madeForKids: _omit, ...unanswered } = ok;
+    expect(spikePublishSchema.safeParse(unanswered).success).toBe(false);
   });
 });

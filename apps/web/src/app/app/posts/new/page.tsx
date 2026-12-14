@@ -22,9 +22,9 @@ async function ComposerLoader({ searchParams }: { searchParams: SearchParams }) 
       select: { id: true, durationSec: true, sizeBytes: true, createdAt: true },
     }),
     db.socialAccount.findMany({
-      where: { platform: "TIKTOK", status: { not: "DISCONNECTED" } },
+      where: { platform: { in: ["YOUTUBE", "TIKTOK"] }, status: { not: "DISCONNECTED" } },
       orderBy: { createdAt: "asc" },
-      select: { id: true, displayName: true, avatarUrl: true, status: true },
+      select: { id: true, platform: true, displayName: true, avatarUrl: true, status: true },
     }),
     // Workspace is not a tenant table; the id comes from the verified context.
     prisma.workspace.findUnique({ where: { id: ctx.workspaceId }, select: { name: true } }),
@@ -41,7 +41,9 @@ async function ComposerLoader({ searchParams }: { searchParams: SearchParams }) 
         label: `Video from ${fmtDate(v.createdAt)}`,
         sizeText: v.sizeBytes ? fmtSize(Number(v.sizeBytes)) : undefined,
       }))}
-      accounts={accounts}
+      accounts={accounts.map((a) => ({ ...a, platform: a.platform as "YOUTUBE" | "TIKTOK" }))}
+      // Same flag the worker reads: until the YouTube API audit passes, uploads are private.
+      youtubePrivateOnly={process.env.YOUTUBE_AUDIT_PASSED !== "true"}
     />
   );
 }

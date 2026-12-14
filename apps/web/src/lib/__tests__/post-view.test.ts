@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { failureCopy, postSummary, progressSteps, statusTag, type TargetState } from "../post-view";
+import { failureCopy, platformName, postSummary, progressSteps, statusTag, type TargetState } from "../post-view";
 
 const t = (over: Partial<TargetState>): TargetState => ({ status: "QUEUED", platformStatus: null, errorType: null, attempts: 0, ...over });
 
@@ -44,5 +44,16 @@ describe("post status wording", () => {
     expect(postSummary([t({ status: "PUBLISHED" })])).toEqual({ text: "Published to 1 of 1", tone: "ok" });
     expect(postSummary([t({ status: "FAILED" }), t({ status: "PUBLISHED" })])).toEqual({ text: "Failed on 1 of 2", tone: "err" });
     expect(postSummary([t({ status: "POSTING" })]).text).toBe("Posting now…");
+  });
+});
+
+describe("post status wording per platform", () => {
+  it("names the platform in progress and failure copy", () => {
+    expect(progressSteps(t({ status: "POSTING", platformStatus: "PROCESSING" }), "YOUTUBE")[1]!.detail).toBe("YouTube is processing");
+    expect(failureCopy("AUTH_EXPIRED", "YOUTUBE").title).toBe("Couldn't post: YouTube access expired");
+    expect(failureCopy("PLATFORM_DOWN", "YOUTUBE").todo).toContain("YouTube's side");
+    expect(failureCopy(null, "YOUTUBE").title).toBe("Couldn't post to YouTube");
+    expect(failureCopy("RATE_LIMITED").title).toContain("TikTok");
+    expect(platformName("INSTAGRAM")).toBe("Instagram");
   });
 });

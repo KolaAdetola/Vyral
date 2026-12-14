@@ -48,7 +48,7 @@ Phase 0 and the publish spike come first because they are the riskiest path.
 - [ ] Upload UI: starts on file select, progress bar, validation (200 MB, 60 s, MP4/MOV), thumbnail capture while uploading, keep screen awake, "keep this tab open" notice
 - [ ] Video library
 - [ ] Log upload speed and failure rate to Sentry; test on throttled and real mobile networks
-- [ ] Composer: shared caption/title, per-platform overrides, character counters, account selection, pre-publish warnings
+- [x] Composer: shared caption/title, per-platform overrides, character counters, account selection, pre-publish warnings (YouTube and TikTok in one post; one TikTok account per post; the design's "Recent hashtags" row is not built yet)
 - [ ] Publishing engine: states, backoff retries, idempotency, readable errors, store post URL/ID
 
 ### 5. TikTok (sandbox)

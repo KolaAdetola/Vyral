@@ -3,13 +3,15 @@
  *
  * Rules (CLAUDE.md): throws only PlatformError; never logs tokens or request/response bodies;
  * holds no state. Streams the video from R2 to YouTube and never buffers it in memory.
- * Until the YouTube API audit passes, every upload is forced to private.
+ * Until the YouTube API audit passes, every upload is forced to private; with
+ * YOUTUBE_AUDIT_PASSED=true it uses the visibility chosen in the composer.
  */
 import {
   PlatformError,
   TEXT_LIMITS,
   VIDEO_LIMITS,
   toPlatformError,
+  youtubeOptionsSchema,
   type AccountCredentials,
   type Metrics,
   type PlatformAdapter,
@@ -32,6 +34,8 @@ const TOKEN_URL = "https://oauth2.googleapis.com/token";
 export interface YouTubeAdapterConfig {
   clientId: string;
   clientSecret: string;
+  /** True once the YouTube API audit has passed; until then every upload is private. */
+  auditPassed?: boolean;
   /** Injected so tests never hit the network. */
   fetch?: typeof fetch;
 }
@@ -45,6 +49,16 @@ export class YouTubeAdapter implements PlatformAdapter {
   }
 
   async publish({ target, video, account }: PublishInput): Promise<PublishResult> {
+    // Validated on the way in; checked again here. Without the creator's own "made for kids"
+    // answer we don't upload: guessing it would be a legal declaration made on their behalf.
+    const parsed = youtubeOptionsSchema.safeParse(target.platformOptions ?? {});
+    if (!parsed.success) {
+      throw new PlatformError(
+        "INVALID_MEDIA",
+        "This post is missing YouTube's \"made for kids\" answer. Create the post again and answer it.",
+      );
+    }
+    const options = parsed.data;
     try {
       // 1. Open a resumable upload session with the video's metadata.
       const init = await this.fetch(UPLOAD_URL, {
@@ -60,8 +74,11 @@ export class YouTubeAdapter implements PlatformAdapter {
             title: target.title ?? target.caption.slice(0, TEXT_LIMITS.YOUTUBE.title),
             description: target.caption,
           },
-          // Forced private until the YouTube API audit passes (PHASES.md step 1 and 3).
-          status: { privacyStatus: "private", selfDeclaredMadeForKids: false },
+          status: {
+            // Forced private until the YouTube API audit passes (docs/YOUTUBE.md).
+            privacyStatus: this.config.auditPassed ? options.privacyStatus : "private",
+            selfDeclaredMadeForKids: options.madeForKids,
+          },
         }),
       });
       if (!init.ok) {

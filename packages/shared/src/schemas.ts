@@ -4,6 +4,13 @@ import { TEXT_LIMITS, UPLOAD, VIDEO_LIMITS } from "./limits";
 
 /** Shared client + server validation. Never trust the client: the API re-runs these. */
 
+export const MADE_FOR_KIDS_REQUIRED = "Say whether this video is made for kids. YouTube requires an answer.";
+/**
+ * YouTube's "made for kids" declaration (COPPA). It is the creator's own legal statement, so it has
+ * NO default and Vywal never answers it for them.
+ */
+export const madeForKidsSchema = z.boolean({ required_error: MADE_FOR_KIDS_REQUIRED, invalid_type_error: MADE_FOR_KIDS_REQUIRED });
+
 export const videoMetaSchema = z.object({
   mimeType: z.enum(VIDEO_LIMITS.mimeTypes),
   sizeBytes: z.number().int().positive().max(VIDEO_LIMITS.maxSizeBytes),
@@ -90,6 +97,8 @@ export const spikePublishSchema = z.object({
   title: z.string().trim().min(1, "Add a title").max(100),
   /** Mock mode reads [fail:...] and [slow] tags from here. */
   caption: z.string().max(5000).optional(),
+  /** YouTube's "made for kids" declaration: required, never defaulted (see youtubeOptionsSchema). */
+  madeForKids: madeForKidsSchema,
 });
 export type SpikePublishInput = z.infer<typeof spikePublishSchema>;
 
@@ -131,11 +140,22 @@ export const tiktokOptionsSchema = z
   });
 export type TikTokOptions = z.infer<typeof tiktokOptionsSchema>;
 
+export const YOUTUBE_PRIVACY = ["public", "unlisted", "private"] as const;
+export type YouTubePrivacy = (typeof YOUTUBE_PRIVACY)[number];
+
+/**
+ * YouTube publish options. The worker uploads as private regardless until the YouTube API audit
+ * passes (YOUTUBE_AUDIT_PASSED, docs/YOUTUBE.md); the choice is stored so it applies after that.
+ * madeForKids has no default (madeForKidsSchema above).
+ */
 export const youtubeOptionsSchema = z.object({
-  privacyStatus: z.enum(["private", "unlisted", "public"]).default("private"),
-  madeForKids: z.boolean().default(false),
+  privacyStatus: z.enum(YOUTUBE_PRIVACY).default("private"),
+  madeForKids: madeForKidsSchema,
 });
 export type YouTubeOptions = z.infer<typeof youtubeOptionsSchema>;
+
+/** YouTube refuses these in titles and descriptions. */
+export const YOUTUBE_FORBIDDEN_CHARS = /[<>]/;
 
 /** One target in a publish request: which account, plus optional per-platform overrides. */
 export const targetInputSchema = z.object({
@@ -162,11 +182,23 @@ export const createPostSchema = z
     scheduledAt: z.string().datetime().optional(),
   })
   .superRefine((v, ctx) => {
+    const seen = new Set<string>();
     v.targets.forEach((t, i) => {
+      if (seen.has(t.socialAccountId)) {
+        ctx.addIssue({ code: "custom", path: ["targets", i, "socialAccountId"], message: "Each account can only be picked once" });
+      }
+      seen.add(t.socialAccountId);
       const caption = t.captionOverride ?? v.sharedCaption ?? "";
       const limit = TEXT_LIMITS[t.platform].caption;
       if (caption.length > limit) {
         ctx.addIssue({ code: "custom", path: ["targets", i, "captionOverride"], message: `Captions on this platform are limited to ${limit} characters` });
+      }
+      if (t.platform === "YOUTUBE") {
+        const title = (t.titleOverride ?? v.sharedTitle ?? "").trim();
+        if (!title) ctx.addIssue({ code: "custom", path: ["targets", i, "titleOverride"], message: "YouTube needs a title" });
+        if (YOUTUBE_FORBIDDEN_CHARS.test(title) || YOUTUBE_FORBIDDEN_CHARS.test(caption)) {
+          ctx.addIssue({ code: "custom", path: ["targets", i, "captionOverride"], message: "YouTube doesn't allow < or > in titles or captions" });
+        }
       }
       const schema = t.platform === "TIKTOK" ? tiktokOptionsSchema : t.platform === "YOUTUBE" ? youtubeOptionsSchema : null;
       if (!schema) return;

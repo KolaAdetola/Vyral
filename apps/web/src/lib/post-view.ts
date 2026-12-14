@@ -14,6 +14,10 @@ export interface TargetState {
 
 export type StatusTone = "neutral" | "accent" | "ok" | "err";
 
+const NAMES: Record<string, string> = { YOUTUBE: "YouTube", TIKTOK: "TikTok", INSTAGRAM: "Instagram" };
+/** "YouTube" for "YOUTUBE"; unknown values pass through. */
+export const platformName = (platform: string) => NAMES[platform] ?? platform;
+
 /** The status tag: Queued, Posting (Uploading / Processing while POSTING), Published, Failed. */
 export function statusTag(t: TargetState): { label: string; tone: StatusTone } {
   switch (t.status) {
@@ -37,11 +41,11 @@ export interface Step {
 }
 
 /** The three-step progress row: Queued, Posting, then Published or Failed. */
-export function progressSteps(t: TargetState): Step[] {
+export function progressSteps(t: TargetState, platform = "TIKTOK"): Step[] {
   const reached = t.status === "QUEUED" ? 0 : t.status === "POSTING" ? 1 : 2;
   const failed = t.status === "FAILED";
   const posting =
-    t.platformStatus === "UPLOADING" ? "Uploading" : t.platformStatus === "PROCESSING" ? "TikTok is processing" : "Sending";
+    t.platformStatus === "UPLOADING" ? "Uploading" : t.platformStatus === "PROCESSING" ? `${platformName(platform)} is processing` : "Sending";
   const detail = ["In line", posting, failed ? "Stopped" : "Live"];
   return ["Queued", "Posting", failed ? "Failed" : "Published"].map((label, i) => ({
     label,
@@ -51,30 +55,31 @@ export function progressSteps(t: TargetState): Step[] {
 }
 
 /** What went wrong and what to do, by the adapter's normalized error type (CLAUDE.md rule 4). */
-export function failureCopy(errorType: string | null): { title: string; todo: string; reconnect: boolean } {
+export function failureCopy(errorType: string | null, platform = "TIKTOK"): { title: string; todo: string; reconnect: boolean } {
+  const name = platformName(platform);
   switch (errorType) {
     case "AUTH_EXPIRED":
       return {
-        title: "Couldn't post: TikTok access expired",
+        title: `Couldn't post: ${name} access expired`,
         todo: "Reconnect the account, then publish again. Your video is still in your library.",
         reconnect: true,
       };
     case "RATE_LIMITED":
-      return { title: "Couldn't post: TikTok is limiting posts", todo: "Wait a few minutes, then publish again.", reconnect: false };
+      return { title: `Couldn't post: ${name} is limiting posts`, todo: "Wait a few minutes, then publish again.", reconnect: false };
     case "PLATFORM_DOWN":
       return {
-        title: "Couldn't post: TikTok didn't respond",
-        todo: "This is usually temporary on TikTok's side. Wait 10 minutes, then publish again.",
+        title: `Couldn't post: ${name} didn't respond`,
+        todo: `This is usually temporary on ${name}'s side. Wait 10 minutes, then publish again.`,
         reconnect: false,
       };
     case "INVALID_MEDIA":
       return {
-        title: "Couldn't post: TikTok didn't accept the video",
-        todo: "Check the video and the TikTok settings, then publish again.",
+        title: `Couldn't post: ${name} didn't accept the video`,
+        todo: `Check the video and the ${name} settings, then publish again.`,
         reconnect: false,
       };
     default:
-      return { title: "Couldn't post to TikTok", todo: "Try publishing again. If it keeps failing, contact us.", reconnect: false };
+      return { title: `Couldn't post to ${name}`, todo: "Try publishing again. If it keeps failing, contact us.", reconnect: false };
   }
 }
 

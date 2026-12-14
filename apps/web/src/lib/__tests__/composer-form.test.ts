@@ -1,0 +1,171 @@
+import { describe, expect, it } from "vitest";
+import {
+  EMPTY_TEXT,
+  buildPostBody,
+  composerIssues,
+  countHashtags,
+  counter,
+  customize,
+  effectiveText,
+  removeShorts,
+  schemaProblem,
+  strictLimit,
+  titleFromVideoName,
+  type ComposerPlatform,
+  type ComposerText,
+} from "../composer-form";
+import { EMPTY_TIKTOK_FORM } from "../tiktok-form";
+
+const YT = new Set<ComposerPlatform>(["YOUTUBE"]);
+const TT = new Set<ComposerPlatform>(["TIKTOK"]);
+const BOTH = new Set<ComposerPlatform>(["YOUTUBE", "TIKTOK"]);
+const text = (over: Partial<ComposerText> = {}): ComposerText => ({ ...EMPTY_TEXT, title: "Puff-puff 3 ways", caption: "Sweet, spicy, savoury.", ...over });
+const issues = (
+  t: ComposerText,
+  platforms = BOTH,
+  extra: { hasVideo?: boolean; videoName?: string; kids?: boolean | null } = {},
+) =>
+  composerIssues({
+    text: t,
+    platforms,
+    hasVideo: extra.hasVideo ?? true,
+    videoName: extra.videoName,
+    youtubeMadeForKids: extra.kids === undefined ? false : extra.kids,
+  });
+const texts = (list: { text: string }[]) => list.map((i) => i.text);
+
+describe("composer text", () => {
+  it("uses the shared text unless a platform is customized, and customizing starts from the shared text", () => {
+    const t = customize(text(), "YOUTUBE", true);
+    expect(t.youtube).toEqual({ on: true, title: "Puff-puff 3 ways", caption: "Sweet, spicy, savoury." });
+    const edited = { ...t, youtube: { ...t.youtube, title: "Own title" }, caption: "Shared changed" };
+    expect(effectiveText(edited)).toEqual({ ytTitle: "Own title", ytCaption: "Sweet, spicy, savoury.", ttCaption: "Shared changed" });
+    expect(effectiveText(customize(edited, "YOUTUBE", false)).ytTitle).toBe("Puff-puff 3 ways");
+  });
+
+  it("counts toward the limit, warning in the last 10%", () => {
+    expect(counter(10, 100)).toEqual({ text: "10 / 100", extra: "", state: "ok" });
+    expect(counter(95, 100)).toEqual({ text: "95 / 100", extra: "5 left", state: "near" });
+    expect(counter(2300, 2200)).toEqual({ text: "2,300 / 2,200", extra: "100 over", state: "over" });
+    expect(strictLimit(BOTH)).toEqual({ name: "TikTok", max: 2200 });
+    expect(strictLimit(YT)).toEqual({ name: "YouTube", max: 5000 });
+    expect(strictLimit(new Set())).toBeNull();
+  });
+
+  it("hashtag helpers", () => {
+    expect(countHashtags("#a #b_c #ñandú no#tag? x # y")).toBe(4);
+    expect(removeShorts("Great clip #Shorts #food")).toBe("Great clip #food");
+    expect(removeShorts("#shortsfeed stays")).toBe("#shortsfeed stays");
+    expect(titleFromVideoName("puff-puff.MP4")).toBe("puff-puff");
+  });
+});
+
+describe("composer issues (design copy)", () => {
+  it("a clean post has none", () => {
+    expect(issues(text())).toEqual([]);
+  });
+
+  it("YouTube needs a made-for-kids answer: no default, and either answer is fine", () => {
+    expect(issues(text(), YT, { kids: null })).toEqual([
+      {
+        level: "err",
+        field: "YOUTUBE",
+        platform: "YOUTUBE",
+        text: "Say whether this video is made for kids. YouTube requires an answer.",
+      },
+    ]);
+    expect(issues(text(), YT, { kids: true })).toEqual([]);
+    expect(issues(text(), TT, { kids: null })).toEqual([]);
+  });
+
+  it("needs a video and an account", () => {
+    expect(texts(issues(text(), new Set(), { hasVideo: false }))).toEqual([
+      "No video selected. Choose one from your library or upload one.",
+      "No account selected. Pick at least one account to post to.",
+    ]);
+  });
+
+  it("YouTube needs a title, offering the video name when there is one", () => {
+    const [i] = issues(text({ title: " " }), YT, { videoName: "clip.mp4" });
+    expect(i).toMatchObject({ level: "err", field: "title", platform: "YOUTUBE", fix: "useVideoName" });
+    // TikTok alone doesn't need one.
+    expect(issues(text({ title: "" }), TT)).toEqual([]);
+    // Customized: the issue moves to the YouTube tab, with no shared-title fix.
+    const custom = customize(text(), "YOUTUBE", true);
+    const [c] = issues({ ...custom, youtube: { ...custom.youtube, title: "" } }, YT, { videoName: "clip.mp4" });
+    expect(c).toMatchObject({ field: "YOUTUBE" });
+    expect(c!.fix).toBeUndefined();
+  });
+
+  it("over-limit title and captions are errors", () => {
+    expect(texts(issues(text({ title: "x".repeat(103) }), YT))).toEqual(["The title is 3 characters over YouTube's limit of 100. Shorten it."]);
+    const long = "x".repeat(2300);
+    const [tt] = issues(text({ caption: long }), BOTH);
+    expect(tt).toMatchObject({
+      field: "caption",
+      platform: "TIKTOK",
+      fix: "customizeTikTok",
+      text: "This caption is 100 characters over TikTok's limit of 2,200. Shorten it, or write a shorter one just for TikTok.",
+    });
+    expect(texts(issues(text({ caption: "x".repeat(5001) }), YT))).toEqual(["This caption is 1 character over YouTube's limit of 5,000. Shorten it."]);
+  });
+
+  it("refuses < and > for YouTube only", () => {
+    expect(issues(text({ caption: "a <b>" }), YT)[0]).toMatchObject({ level: "err", field: "caption" });
+    expect(issues(text({ caption: "a <b>" }), TT)).toEqual([]);
+  });
+
+  it("warns about more than 15 hashtags on YouTube and #Shorts on TikTok", () => {
+    const tags = Array.from({ length: 16 }, (_, i) => `#t${i}`).join(" ");
+    expect(issues(text({ caption: tags }), YT)[0]).toMatchObject({ level: "warn", text: "YouTube ignores every hashtag when there are more than 15. You have 16." });
+    const shorts = issues(text({ caption: "Clip #Shorts" }), BOTH);
+    expect(shorts).toEqual([expect.objectContaining({ level: "warn", platform: "TIKTOK", fix: "customizeTikTok" })]);
+    const custom = customize(text({ caption: "Clip #Shorts" }), "TIKTOK", true);
+    expect(issues(custom, TT)[0]).toMatchObject({ field: "TIKTOK", fix: "removeShorts" });
+  });
+
+  it("warns when the TikTok caption is empty", () => {
+    expect(issues(text({ caption: "" }), TT)[0]).toMatchObject({ level: "warn", platform: "TIKTOK" });
+  });
+});
+
+describe("the publish request", () => {
+  const tiktok = { ...EMPTY_TIKTOK_FORM, privacyLevel: "SELF_ONLY", userConsented: true };
+  const accounts = [
+    { id: "yt1", platform: "YOUTUBE" as const },
+    { id: "tt1", platform: "TIKTOK" as const },
+  ];
+  const build = (t: ComposerText, kids: boolean | null = false) =>
+    buildPostBody({
+      requestId: "6f1c2b8e-3a4d-4e5f-9a0b-1c2d3e4f5a6b",
+      videoId: "v1",
+      text: t,
+      accounts,
+      youtubePrivacy: "unlisted",
+      youtubeMadeForKids: kids,
+      tiktok,
+    });
+
+  it("sends overrides only for customized platforms, and passes the server's schema", () => {
+    const shared = build(text());
+    expect(shared.sharedTitle).toBe("Puff-puff 3 ways");
+    expect(shared.targets).toEqual([
+      { socialAccountId: "yt1", platform: "YOUTUBE", platformOptions: { privacyStatus: "unlisted", madeForKids: false } },
+      { socialAccountId: "tt1", platform: "TIKTOK", platformOptions: tiktok },
+    ]);
+    expect(schemaProblem(shared)).toBeNull();
+
+    const custom = customize(text(), "TIKTOK", true);
+    const body = build({ ...custom, tiktok: { on: true, caption: "Short for TikTok" } });
+    expect(body.targets[1]).toMatchObject({ captionOverride: "Short for TikTok" });
+    expect(body.targets[0]).not.toHaveProperty("captionOverride");
+  });
+
+  it("the schema catches what the server would refuse", () => {
+    expect(schemaProblem(build(text({ title: "" })))).toBe("YouTube needs a title");
+    expect(build(text({ title: "  " })).sharedTitle).toBeUndefined();
+    const unanswered = build(text(), null);
+    expect(unanswered.targets[0]!.platformOptions).not.toHaveProperty("madeForKids");
+    expect(schemaProblem(unanswered)).toBe("Say whether this video is made for kids. YouTube requires an answer.");
+  });
+});

@@ -18,7 +18,7 @@ export async function POST(request: Request) {
 
   const parsed = spikePublishSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return badRequest(parsed.error);
-  const { workspaceId, videoId, socialAccountId, uploadId, etag, title, caption } = parsed.data;
+  const { workspaceId, videoId, socialAccountId, uploadId, etag, title, caption, madeForKids } = parsed.data;
 
   const userId = await spikeActingUserId(workspaceId);
   if (!userId) return notFound();
@@ -69,8 +69,8 @@ export async function POST(request: Request) {
       workspaceId,
       postId: post.id,
       socialAccountId: account.id,
-      // Forced private until the YouTube audit passes.
-      platformOptions: { privacyStatus: "private" },
+      // Forced private until the YouTube audit passes; madeForKids is the user's own answer.
+      platformOptions: { privacyStatus: "private", madeForKids },
     },
   });
 

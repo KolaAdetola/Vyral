@@ -1,7 +1,7 @@
 /**
- * Create a post from the composer: validate (shared Zod schemas), re-check the TikTok creator's
+ * Create a post from the composer: validate (shared Zod schemas), re-check each TikTok creator's
  * current settings on the server, create Post + one PostTarget per account, enqueue one job per
- * target (CLAUDE.md rule 5). Nothing reaches TikTok or the queue before this runs, i.e. before
+ * target (CLAUDE.md rule 5). Nothing reaches a platform or the queue before this runs, i.e. before
  * the user clicks Publish.
  *
  * Everything is scoped to ctx.workspaceId: a video or account from another workspace is simply
@@ -14,6 +14,7 @@ import {
   createPostSchema,
   isPlatformError,
   tiktokOptionsSchema,
+  youtubeOptionsSchema,
   type CreatorInfo,
   type PublishJobData,
 } from "@vywal/shared";
@@ -28,6 +29,15 @@ interface StoredTarget {
   status: string;
 }
 
+interface NewTarget {
+  socialAccountId: string;
+  captionOverride?: string;
+  titleOverride?: string;
+  platformOptions: Record<string, unknown>;
+}
+
+const PLATFORM_NAME: Record<string, string> = { YOUTUBE: "YouTube", TIKTOK: "TikTok", INSTAGRAM: "Instagram" };
+
 export interface PostStore {
   findPostByRequestId(requestId: string): Promise<{ id: string; targets: StoredTarget[] } | null>;
   findReadyVideo(videoId: string): Promise<{ id: string; durationSec: number | null } | null>;
@@ -38,7 +48,7 @@ export interface PostStore {
     clientRequestId: string;
     sharedTitle?: string;
     sharedCaption: string;
-    targets: { socialAccountId: string; captionOverride?: string; platformOptions: Record<string, unknown> }[];
+    targets: NewTarget[];
   }): Promise<{ id: string; targets: StoredTarget[] }>;
 }
 
@@ -71,12 +81,23 @@ export async function createPost(ctx: WorkspaceContext, body: unknown, deps: Pos
   const video = await deps.store.findReadyVideo(input.videoId);
   if (!video) return fail(404, "That video isn't available. Upload it again.");
 
-  const targets: { socialAccountId: string; captionOverride?: string; platformOptions: Record<string, unknown> }[] = [];
+  const targets: NewTarget[] = [];
   for (const t of input.targets) {
-    if (t.platform !== "TIKTOK") return fail(400, "Only TikTok can be published from the composer for now.");
+    if (t.platform !== "TIKTOK" && t.platform !== "YOUTUBE") return fail(400, "Instagram isn't available yet.");
+    const name = PLATFORM_NAME[t.platform];
     const account = await deps.store.findAccount(t.socialAccountId);
     if (!account || account.platform !== t.platform) return fail(404, "That account isn't connected to this workspace.");
-    if (account.status !== "ACTIVE") return fail(409, "Reconnect this TikTok account first.", "AUTH_EXPIRED");
+    if (account.status !== "ACTIVE") return fail(409, `Reconnect this ${name} account first.`, "AUTH_EXPIRED");
+
+    if (t.platform === "YOUTUBE") {
+      targets.push({
+        socialAccountId: account.id,
+        captionOverride: t.captionOverride,
+        titleOverride: t.titleOverride?.trim() || undefined,
+        platformOptions: youtubeOptionsSchema.parse(t.platformOptions ?? {}),
+      });
+      continue;
+    }
 
     const options = tiktokOptionsSchema.parse(t.platformOptions ?? {});
     // TikTok's rules: the creator's settings can change at any time, so check them again now.
@@ -114,7 +135,7 @@ export async function createPost(ctx: WorkspaceContext, body: unknown, deps: Pos
       videoId: video.id,
       createdBy: ctx.userId,
       clientRequestId: input.requestId,
-      sharedTitle: input.sharedTitle,
+      sharedTitle: input.sharedTitle?.trim() || undefined,
       sharedCaption: input.sharedCaption ?? "",
       targets,
     });
@@ -159,6 +180,7 @@ export function prismaPostStore(ctx: WorkspaceContext): PostStore {
               workspaceId: ctx.workspaceId,
               socialAccountId: t.socialAccountId,
               captionOverride: t.captionOverride,
+              titleOverride: t.titleOverride,
               platformOptions: t.platformOptions as Prisma.InputJsonValue,
             })),
           },
