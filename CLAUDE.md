@@ -66,7 +66,7 @@ Unaudited TikTok apps can only post `SELF_ONLY` (private), max 5 users per 24h. 
 - Solo MVP: keep scope lean (see `docs/PHASES.md`). Build the app shell and a small shadcn/ui component set once, then reuse it instead of inventing new primitives.
 - `apps/web` runs Next.js 16 with breaking changes: read `apps/web/AGENTS.md` and the docs in `node_modules/next/dist/docs/` before writing Next code.
 - The app name for platform registrations (Google consent screen, TikTok app, domain) must be **Vywal** and consistent everywhere; TikTok checks that the app name matches the website.
-- Design reference: the Vywal design canvas (landing, app shell, legal pages, composer desktop and mobile). Brand assets are in `assets/brand/`. Accent colour is steel blue `#82a8cd` on dark `#131517`.
+- Design reference: before building any UI, read `design/README.md` and open the matching screen in `design/source/` (`app.dc.html` is the main one). Match its layout, copy, spacing and tokens; say "Vywal" where it says "Vyral"; where the README lists TikTok conflicts, the TikTok rules win. Tokens live once in Tailwind 4 `@theme` in `apps/web/src/app/globals.css`, and components never hardcode hex values. Brand assets are in `assets/brand/`. Accent colour is steel blue `#82a8cd` on dark `#131517`.
 - Tests: Vitest. Put tests next to the package they cover. Write the isolation test before the feature that needs it.
 - If a requirement here conflicts with the code, stop and ask. Don't silently change a rule.
 - Free-tier constraints are real: the worker sleeps after ~15 min idle (cron pings `/health`), Supabase free pauses on inactivity, Vercel Hobby is non-commercial. Don't add paid services without a cost trigger from `docs/TECH_DOC.md` section 13.

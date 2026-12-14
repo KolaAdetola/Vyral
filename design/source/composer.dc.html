@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="design_doc_mode" content="canvas">
+<link rel="stylesheet" href="styles.css">
+<script src="_ds/industry-5b225f71-5ef6-4c49-87a8-f446a8db85ef/_ds_bundle.js"></script>
+<script src="vy-icon.js"></script>
+<style>
+body{margin:0}
+a{color:var(--color-accent-700)} a:hover{color:var(--color-accent)}
+[data-theme]{--vy-muted:#5d5d60;--vy-ok:#2c6e50;--vy-ok-bg:#dff0e7;--vy-warn:#7d5300;--vy-warn-bg:#f8ecd2;--vy-err:#ad2a20;--vy-err-bg:#f9e2df;--vy-field:#1d2d3d;--vy-paper:#f2f2f3}
+[data-theme=dark]{--color-bg:#131517;--color-surface:#1c1f22;--color-text:#e7e9eb;--color-accent:#82a8cd;--color-divider:color-mix(in srgb,#e7e9eb 17%,transparent);--color-accent-100:#1d2d3d;--color-accent-200:#2c455d;--color-accent-300:#416180;--color-accent-400:#597ea3;--color-accent-500:#749dc4;--color-accent-600:#94bce3;--color-accent-700:#b5d9fd;--color-accent-800:#d6ebff;--color-accent-900:#eef6ff;--color-neutral-100:#2b2b2d;--color-neutral-800:#e7e7ea;--shadow-lg:0 12px 32px rgb(0 0 0/.55);--vy-muted:#a7aaad;--vy-ok:#86d3ad;--vy-ok-bg:#163126;--vy-warn:#ecc46a;--vy-warn-bg:#352a11;--vy-err:#f39a91;--vy-err-bg:#3a1b18;--vy-field:#0c141c}
+[data-theme] .btn{min-height:44px;font-size:15px}
+[data-theme] .input{min-height:44px;font-size:15px}
+@keyframes vy-spin{to{transform:rotate(360deg)}}
+@keyframes vy-pulse{0%,100%{opacity:1}50%{opacity:.4}}
+</style>
+</helmet>
+<div data-theme="{{ theme }}" style="background:var(--color-bg);color:var(--color-text);font-family:var(--font-body);min-height:100vh;padding:64px;display:flex;flex-direction:column;gap:96px;width:max-content;min-width:100%;box-sizing:border-box">
+
+<section id="intro" style="max-width:900px;display:flex;flex-direction:column;gap:12px">
+  <div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700)">Vyral · Post composer · Nov 2026</div>
+  <h1 style="font-size:72px;margin:0;line-height:.95">New post</h1>
+  <p style="margin:0;font-size:18px;max-width:700px;color:var(--vy-muted)">Choose accounts, write once, adjust per platform, fix what's flagged, publish. Each selected account becomes its own target that succeeds or fails on its own.</p>
+  <div style="display:flex;gap:20px;font-size:15px;flex-wrap:wrap"><a href="#proto">01 Prototype</a><a href="Vyral Composer Mobile.dc.html">02 Mobile states</a><a href="Vyral Composer Desktop.dc.html">03 Desktop states</a><a href="#notes">04 Developer notes</a><a href="Vyral.dc.html">Design system and other flows</a></div>
+</section>
+
+<section id="proto" style="display:flex;flex-direction:column;gap:28px">
+  <div><div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700)">01</div><h2 style="margin:0;font-size:48px">Clickable prototype</h2><p style="margin:0;max-width:720px;color:var(--vy-muted)">Follow the steps. Switch device at any time; your work is kept.</p></div>
+  <div style="display:flex;gap:40px;align-items:flex-start">
+    <div style="width:320px;flex:none;display:flex;flex-direction:column;gap:16px">
+      <div class="seg" role="radiogroup" style="align-self:flex-start">
+        <sc-for list="{{ devOpts }}" as="d"><button role="radio" aria-checked="{{ d.on }}" onClick="{{ d.set }}" style="all:unset;box-sizing:border-box;cursor:pointer;padding:0 18px;min-height:44px;display:inline-flex;align-items:center;gap:8px;background:{{ d.bg }};color:{{ d.fg }};border-right:1px solid var(--color-divider)"><vy-icon name="{{ d.icon }}" size="18"></vy-icon>{{ d.label }}</button></sc-for>
+      </div>
+      <div class="blueprint" style="padding:14px;display:flex;flex-direction:column;gap:12px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div style="font:600 20px/1.1 var(--font-heading)">Publish with a custom TikTok caption</div><button class="btn btn-secondary" onClick="{{ restart }}">Restart</button></div>
+        <ol style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px">
+          <sc-for list="{{ steps }}" as="st"><li style="display:flex;gap:10px;font-size:14px;line-height:1.35;color:{{ st.fg }};font-weight:{{ st.fw }}"><span style="width:20px;height:20px;flex:none;background:{{ st.dotBg }};color:{{ st.dotFg }};border:1px solid {{ st.dotBd }};display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600">{{ st.mark }}</span><span>{{ st.text }}</span></li></sc-for>
+        </ol>
+      </div>
+    </div>
+    <div style="width:{{ protoW }};height:{{ protoH }};flex:none;border:{{ protoBorder }};border-radius:{{ protoR }};overflow:hidden;box-shadow:var(--shadow-lg)">
+      <dc-import name="VyralApp" device="{{ device }}" theme="{{ theme }}" flow="explore" preset="composer" flow-key="{{ flowKey }}" on-state="{{ onState }}" hint-size="100%,100%" style="width:100%;height:100%;display:block"></dc-import>
+    </div>
+  </div>
+</section>
+
+<section id="states" style="display:flex;flex-direction:column;gap:16px;max-width:900px">
+  <div><div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700)">02 · 03</div><h2 style="margin:0;font-size:48px">All states</h2><p style="margin:0;max-width:720px;color:var(--vy-muted)">Each state is a live frame, so they sit on their own boards to keep this one fast.</p></div>
+  <div style="display:flex;gap:16px;flex-wrap:wrap"><a class="btn btn-secondary" href="Vyral Composer Mobile.dc.html" style="text-decoration:none">Mobile states · 18 frames</a><a class="btn btn-secondary" href="Vyral Composer Desktop.dc.html" style="text-decoration:none">Desktop states · 14 frames</a></div>
+</section>
+
+<section id="notes" style="width:1280px;display:flex;flex-direction:column;gap:28px">
+  <div><div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700)">04</div><h2 style="margin:0;font-size:48px">Developer notes</h2></div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:32px">
+    <sc-for list="{{ notes }}" as="nt">
+      <div class="blueprint" style="padding:18px;display:flex;flex-direction:column;gap:8px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+        <div style="display:flex;align-items:center;gap:8px;color:var(--color-accent-700)"><vy-icon name="{{ nt.icon }}" size="18"></vy-icon><span style="font-size:11px;letter-spacing:.1em;text-transform:uppercase">{{ nt.kicker }}</span></div>
+        <h4 style="margin:0">{{ nt.title }}</h4>
+        <ul style="margin:0;padding-left:18px;font-size:14px;display:flex;flex-direction:column;gap:6px"><sc-for list="{{ nt.items }}" as="it"><li style="text-wrap:pretty">{{ it }}</li></sc-for></ul>
+      </div>
+    </sc-for>
+  </div>
+</section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;light&quot;,&quot;dark&quot;],&quot;default&quot;:&quot;light&quot;,&quot;tsType&quot;:&quot;'light'|'dark'&quot;}}">
+class Component extends DCLogic {
+  state = { device: 'mobile', flowKey: 0, sig: {} };
+  onState = sig => this.setState({ sig });
+  renderVals() {
+    const S = this.state, g = S.sig || {};
+    const theme = this.props.theme || 'light';
+    const isM = S.device === 'mobile';
+    const devOpts = [['mobile', 'Mobile', 'smartphone'], ['desktop', 'Desktop', 'monitor']].map(([k, l, ic]) => { const on = S.device === k; return { label: l, icon: ic, on, bg: on ? 'var(--color-accent)' : 'transparent', fg: on ? 'var(--color-bg)' : 'var(--color-text)', set: () => this.setState({ device: k }) }; });
+    const onComp = g.screen === 'composer';
+    const defs = [
+      ['Select @lagoseats on YouTube and on TikTok', onComp && g.sel < 2],
+      ['Write a caption, then tap #Shorts under Recent hashtags', onComp && !g.capShorts],
+      ['Open the TikTok tab and turn on Customize for TikTok', onComp && !g.ttOv],
+      ['Fix the warning: tap Remove #Shorts', onComp && g.ttWarn],
+      ['Tap Publish, check the sheet, confirm', onComp],
+      ['Watch each account go from Queued to Published', g.screen === 'post']];
+    const cur = defs.findIndex(x => x[1]);
+    const steps = defs.map((x, j) => { const done = cur > -1 && j < cur, now = j === cur; return { text: x[0], mark: done ? '✓' : String(j + 1), fg: now ? 'var(--color-text)' : 'var(--vy-muted)', fw: now ? '600' : '400', dotBg: now ? 'var(--color-accent)' : done ? 'var(--color-accent-100)' : 'transparent', dotFg: now ? 'var(--color-bg)' : done ? 'var(--color-accent-800)' : 'var(--vy-muted)', dotBd: now ? 'var(--color-accent)' : 'var(--color-divider)' }; });
+    const B = (preset, title, note, h) => ({ preset, title, note, h: h || '1700px' });
+    const groups = [
+      { title: 'Core', m: [
+        B('composer', 'Default', 'Video chosen, title taken from the video name, nothing selected. The bar says why Publish is off.', '1500px'),
+        B('composer:filled', 'Filled, multiple accounts', 'Two accounts, a caption and hashtags. No issues, ready to publish.'),
+        B('composer:one', 'One account selected', 'Only YouTube. The TikTok tab and limits disappear.', '1600px'),
+        B('composer:error', 'Filled with errors', 'Video too long, missing title, TikTok over by 12, #Shorts on TikTok. Each sits next to its field with a fix.', '2100px')] },
+      { title: 'Empty and loading', m: [
+        B('composer:noaccounts', 'No accounts connected', 'Explains what to do and offers one action.', '1300px'),
+        B('composer:loading', 'Loading', 'Skeleton until the draft and accounts arrive.', '900px')] },
+      { title: 'Per-platform overrides', m: [
+        B('composer:tt', 'TikTok customized', 'Own caption, prefilled from the shared text. Reset to shared puts it back.', '1800px'),
+        B('composer:yt', 'YouTube customized', 'Own title and caption, set to Unlisted. TikTok still uses the shared caption.', '1900px'),
+        B('composer:overlimit', 'Over on TikTok, fine on YouTube', 'Shared caption is 2,212 characters: 12 over TikTok, well under YouTube.', '1900px')] },
+      { title: 'Problems and permissions', m: [
+        B('composer:reconnect', 'Account needs reconnecting', 'Shown, not hidden. Dashed and unselectable, with Reconnect in place.'),
+        B('composer:viewer', 'Viewer, read-only', 'Fields are locked and the reason is stated at the top and by the button.', '1600px'),
+        B('composer:offline', 'Offline while editing', 'The draft stays on the device. Editing continues; publishing waits.'),
+        B('composer:servererror', 'Publish failed to start', 'Nothing was sent. All input is kept and Try again reopens the confirmation.', '1800px')] },
+      { title: 'Publishing', m: [
+        B('composer#publish', 'Confirming', 'A bottom sheet lists every destination and what it receives.', '1000px'),
+        B('composer:publishing', 'Submitting', 'Button locks with a spinner. Repeated taps are ignored.', '1000px'),
+        B('composer:success', 'Started', 'Brief confirmation before moving to the post status screen.', '1000px'),
+        B('post:p3', 'After publishing', 'Per-account status. The failed TikTok target explains why and offers Retry.', '1300px')] }];
+    const D = (preset, title, note, h) => ({ preset, title, note, h: h || '1100px' });
+    const dBoards = [
+      D('composer', 'Default', 'Nothing selected yet; the reason sits under the disabled Publish button.'),
+      D('composer:filled', 'Filled', 'Two accounts, ready to publish.'),
+      D('composer:error', 'Errors', 'Inline next to each field, and listed under What will happen. Tap a row to jump to it.', '1500px'),
+      D('composer:noaccounts', 'No accounts connected', 'One clear action.'),
+      D('composer:loading', 'Loading', 'Skeleton layout.', '900px'),
+      D('composer:one', 'One account selected', 'YouTube only.'),
+      D('composer:tt', 'TikTok customized', 'Override on, with privacy and comments.', '1300px'),
+      D('composer:overlimit', 'Over on TikTok, fine on YouTube', 'Shared counter shows the strictest limit.', '1300px'),
+      D('composer:reconnect', 'Account needs reconnecting', 'Inline Reconnect on the card.'),
+      D('composer:viewer', 'Viewer, read-only', 'Locked fields with the reason.'),
+      D('composer:offline', 'Offline while editing', 'Draft saved on this device.'),
+      D('composer:servererror', 'Publish failed to start', 'Input kept, clear retry.'),
+      D('composer#publish', 'Confirming', 'Centered dialog.', '900px'),
+      D('post:p3', 'After publishing', 'Per-account status with a failed example.', '900px')];
+    const notes = [
+      { icon: 'cloud', kicker: 'Autosave', title: 'Save quietly, show it plainly', items: ['Debounce saves 800ms after the last keystroke, and save on blur and before navigating away.', 'Write to local storage first, then sync to the server. The header shows Saving…, then Draft saved with a time.', 'When offline, keep saving locally and show "Saved on this device". Sync when the browser fires online.', 'Send a draft version number; if the server has a newer one (another tab or teammate), ask which to keep.'] },
+      { icon: 'hash', kicker: 'Counters', title: 'Live and on the platform\'s terms', items: ['Recount on every input event. Counting is cheap; don\'t debounce it.', 'Count the way each platform does: graphemes, not UTF-16 units, so emoji and Yoruba diacritics count correctly. Confirm limits against each API (assumed here: YouTube title 100, caption 5,000; TikTok caption 2,200).', 'States: fine, near (over 90%), over. Each pairs color with an icon and words like "12 over".', 'The shared counter compares against the strictest selected platform.'] },
+      { icon: 'list-checks', kicker: 'Validation timing', title: 'Calm until it matters', items: ['Required-field errors (missing title, no account) appear after the field loses focus or when Publish is tried, never while the user is still typing.', 'Limit errors appear the moment a limit is crossed and clear the moment it isn\'t.', 'Errors block Publish; warnings don\'t. Run the same rules on the server; the client is only a preview.', 'Tapping an issue switches to the right tab, scrolls the field into view and moves focus to it.'] },
+      { icon: 'git-branch', kicker: 'Overrides', title: 'Shared by default', items: ['A platform without an override reads the shared fields live, so editing shared text updates every preview at once.', 'Turning Customize on copies the current shared text once. After that, the two are independent.', 'Reset to shared deletes the override and confirms with a toast.', 'Only selected platforms get a tab. Deselecting a platform keeps its override in the draft in case it\'s reselected.'] },
+      { icon: 'send', kicker: 'Publishing', title: 'One action, independent targets', items: ['Publish sends one request with an idempotency key; a double tap or retry never creates two posts.', 'The server creates one target per account and queues each separately. One failure never blocks the others.', 'If the request itself fails (timeout, 5xx), nothing was created: keep everything, show "Publishing didn\'t start" and let them try again with the same key.', 'On success, go to the post status screen and poll each target (5s while active, backing off to 30s).'] },
+      { icon: 'shield-check', kicker: 'Accounts and roles', title: 'Show state, enforce on the server', items: ['Account status comes with the composer payload. A disconnected account stays visible with an inline Reconnect; after OAuth completes, refresh just that account.', 'Viewers get the screen read-only. Hide nothing they can see, but disable editing and say why. The API rejects publish for Viewers regardless.', 'The TikTok "may be private" note shows until Vyral\'s app passes TikTok\'s review; drive it from a server flag.', 'Every control has a label, focus is always visible, and targets are at least 44px.'] }];
+    return {
+      theme, devOpts, steps, groups, dBoards, notes, device: S.device, flowKey: S.flowKey, onState: this.onState,
+      restart: () => this.setState(st => ({ flowKey: st.flowKey + 1, sig: {} })),
+      protoW: isM ? '375px' : '1280px', protoH: isM ? '780px' : '800px', protoBorder: isM ? '10px solid #111' : '1px solid var(--color-divider)', protoR: isM ? '36px' : '0'
+    };
+  }
+}
+</script>
+</body>
+</html>

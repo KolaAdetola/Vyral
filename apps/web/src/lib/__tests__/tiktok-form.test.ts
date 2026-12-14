@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CreatorInfo } from "@vywal/shared";
-import { EMPTY_TIKTOK_FORM, updateTikTokForm, viewTikTokForm, type TikTokFormValues } from "../tiktok-form";
+import { EMPTY_TIKTOK_FORM, publishChecklist, updateTikTokForm, viewTikTokForm, type TikTokFormValues } from "../tiktok-form";
 
 const creator: CreatorInfo = {
   nickname: "mock_creator",
@@ -84,5 +84,36 @@ describe("TikTok composer rules", () => {
     expect(view(ready, "hi", 601).canPublish).toBe(false);
     expect(view(ready, "hi", 30, { ...creator, canPostNow: false }).canPublish).toBe(false);
     expect(view(ready, "hi", null).canPublish).toBe(false);
+  });
+});
+
+describe("publish checklist (the composer's Open issues list)", () => {
+  const opts = { hasVideo: true, hasAccount: true };
+
+  it("asks for a video and an account before anything else", () => {
+    expect(publishChecklist(EMPTY_TIKTOK_FORM, null, { hasVideo: false, hasAccount: false })).toEqual([
+      "Choose or upload a video.",
+      "Pick a TikTok account.",
+    ]);
+  });
+
+  it("lists privacy and consent on a fresh form, because neither has a default", () => {
+    const items = publishChecklist(EMPTY_TIKTOK_FORM, view(EMPTY_TIKTOK_FORM), opts);
+    expect(items).toEqual(["Choose who can view this video.", "Agree to TikTok's terms above the Publish button."]);
+  });
+
+  it("asks for a disclosure choice once the toggle is on", () => {
+    const v = updateTikTokForm(ready, { commercialContent: true });
+    expect(publishChecklist(v, view(v), opts)).toContain("Choose Your brand, Branded content, or both.");
+  });
+
+  it("includes the creator's limits, such as a video that is too long", () => {
+    const items = publishChecklist(ready, view(ready, "hi", 900), opts);
+    expect(items).toContain("This account can post videos up to 600 seconds.");
+  });
+
+  it("is empty exactly when Publish is allowed", () => {
+    expect(publishChecklist(ready, view(ready), opts)).toEqual([]);
+    expect(view(ready).canPublish).toBe(true);
   });
 });

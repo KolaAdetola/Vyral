@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<title>Legal · Vyral</title>
+<link rel="stylesheet" href="styles.css">
+<script src="_ds/industry-5b225f71-5ef6-4c49-87a8-f446a8db85ef/_ds_bundle.js"></script>
+<script src="vy-icon.js"></script>
+<style>
+body{margin:0}
+a{color:var(--color-accent-700)} a:hover{color:var(--color-accent)}
+[data-theme]{--vy-muted:#5d5d60;--vy-err:#ad2a20}
+[data-theme=dark]{--color-bg:#131517;--color-surface:#1c1f22;--color-text:#e7e9eb;--color-accent:#82a8cd;--color-divider:color-mix(in srgb,#e7e9eb 17%,transparent);--color-accent-100:#1d2d3d;--color-accent-700:#b5d9fd;--color-accent-800:#d6ebff;--color-neutral-100:#2b2b2d;--color-neutral-800:#e7e7ea;--vy-muted:#a7aaad}
+[data-theme] .btn{min-height:44px;font-size:15px}
+[data-theme] a.btn{text-decoration:none}
+</style>
+</helmet>
+<div ref="{{ rootRef }}" data-theme="{{ theme }}" style="background:var(--color-bg);color:var(--color-text);font-family:var(--font-body);font-size:16px;line-height:1.55;min-width:0">
+  <header style="position:sticky;top:0;z-index:10;background:var(--color-bg);border-bottom:1px solid var(--color-divider)">
+    <nav aria-label="Main" style="max-width:1184px;margin:0 auto;padding:0 {{ padX }};height:64px;display:flex;align-items:center;gap:16px">
+      <a href="VyralLanding.dc.html" aria-label="Vyral home" style="display:flex;align-items:center;gap:8px;color:var(--color-text);text-decoration:none;margin-right:auto"><span style="width:28px;height:28px;border:1px solid var(--color-text);display:inline-flex;align-items:center;justify-content:center;font:600 17px/1 var(--font-heading)">V</span><span style="font:600 21px/1 var(--font-heading);letter-spacing:.03em">VYRAL</span></a>
+      <sc-for list="{{ docs }}" as="d"><a href="#" onClick="{{ d.go }}" aria-current="{{ d.cur }}" style="color:{{ d.fg }};font-weight:{{ d.fw }};text-decoration:none;font-size:15px;min-height:44px;display:inline-flex;align-items:center">{{ d.label }}</a></sc-for>
+    </nav>
+  </header>
+  <main style="max-width:1184px;margin:0 auto;padding:{{ mainPad }};display:flex;flex-wrap:wrap;gap:40px 64px;align-items:flex-start">
+    <div style="flex:1 1 100%;display:flex;flex-direction:column;gap:12px">
+      <div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700)">Legal</div>
+      <h1 style="font-size:{{ h1 }};margin:0;line-height:1">{{ docTitle }}</h1>
+      <div style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:14px;color:var(--vy-muted)"><span>Last updated 7 November 2026</span><span class="tag tag-neutral">Draft for legal review</span></div>
+      <p style="margin:0;max-width:680px;font-size:18px;text-wrap:pretty">{{ intro }}</p>
+    </div>
+    <nav aria-label="On this page" style="flex:0 0 {{ tocW }};position:{{ tocPos }};top:88px;border:1px solid var(--color-divider)">
+      <sc-if value="{{ isM }}"><button onClick="{{ toggleToc }}" aria-expanded="{{ tocOpen }}" style="all:unset;box-sizing:border-box;cursor:pointer;width:100%;min-height:52px;padding:0 16px;display:flex;align-items:center;justify-content:space-between;font:600 18px var(--font-heading)">On this page<vy-icon name="{{ tocIcon }}" size="18"></vy-icon></button></sc-if>
+      <sc-if value="{{ tocShow }}">
+        <ol style="list-style:none;margin:0;padding:8px 0;border-top:{{ tocBt }}">
+          <sc-for list="{{ sections }}" as="s"><li><a href="#{{ s.id }}" onClick="{{ s.go }}" style="display:flex;gap:10px;align-items:center;min-height:40px;padding:4px 16px;color:var(--color-text);text-decoration:none;font-size:15px;box-shadow:{{ s.bar }}"><span style="font:500 12px ui-monospace,monospace;color:var(--vy-muted);width:20px">{{ s.n }}</span>{{ s.title }}</a></li></sc-for>
+        </ol>
+      </sc-if>
+    </nav>
+    <article style="flex:1 1 520px;min-width:0;max-width:700px;display:flex;flex-direction:column;gap:40px;font-size:17px;line-height:1.7">
+      <sc-for list="{{ sections }}" as="s">
+        <section id="{{ s.id }}" style="display:flex;flex-direction:column;gap:12px;scroll-margin-top:88px">
+          <h2 style="font-size:30px;margin:0;display:flex;gap:12px;align-items:baseline"><span style="font:500 14px ui-monospace,monospace;color:var(--color-accent-700)">{{ s.n }}</span>{{ s.title }}</h2>
+          <sc-for list="{{ s.paras }}" as="p"><p style="margin:0;text-wrap:pretty">{{ p }}</p></sc-for>
+          <sc-if value="{{ s.hasList }}"><ul style="margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px"><sc-for list="{{ s.list }}" as="li"><li>{{ li }}</li></sc-for></ul></sc-if>
+        </section>
+      </sc-for>
+      <div style="border-top:1px solid var(--color-divider);padding-top:20px;font-size:15px;color:var(--vy-muted)">Questions about this page? Email <a href="mailto:privacy@vyral.app">privacy@vyral.app</a>.</div>
+    </article>
+  </main>
+  <footer style="border-top:1px solid var(--color-divider)">
+    <div style="max-width:1184px;margin:0 auto;padding:24px {{ padX }} 32px;display:flex;flex-wrap:wrap;gap:8px 24px;font-size:13px;color:var(--vy-muted)"><span>© 2026 [Company name] Ltd, Lagos, Nigeria.</span><a href="VyralLanding.dc.html">Home</a><a href="mailto:hello@vyral.app">hello@vyral.app</a></div>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;light&quot;,&quot;dark&quot;],&quot;default&quot;:&quot;light&quot;,&quot;tsType&quot;:&quot;'light'|'dark'&quot;},&quot;doc&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;privacy&quot;,&quot;terms&quot;],&quot;default&quot;:&quot;privacy&quot;,&quot;tsType&quot;:&quot;'privacy'|'terms'&quot;}}">
+class Component extends DCLogic {
+  rootRef = React.createRef();
+  state = { w: 1280, doc: null, toc: false, active: 0 };
+  componentDidMount() { const el = this.rootRef.current; if (el && window.ResizeObserver) { this.ro = new ResizeObserver(() => this.setState({ w: el.clientWidth })); this.ro.observe(el); this.setState({ w: el.clientWidth }); } }
+  componentWillUnmount() { this.ro && this.ro.disconnect(); }
+  renderVals() {
+    const S = this.state, P = this.props;
+    const w = S.w || 1280, isM = w < 860;
+    const doc = S.doc || P.doc || 'privacy';
+    const PRIV = [
+      ['Who we are', ['Vyral is a service for publishing videos to YouTube and TikTok and tracking how they perform. It is run by [Company name] Ltd, a company registered in Nigeria with its office in Lagos.', 'In this policy, "we" means [Company name] Ltd and "you" means anyone who uses Vyral or visits our website.']],
+      ['What we collect', ['We collect only what we need to run the service:'], ['Account details: your name, email address and a protected version of your password.', 'Workspace details: workspace names, members and their roles.', 'Content you add: videos, cover frames, titles and captions.', 'Connected accounts: the channel or account name, profile picture and the access tokens the platform gives us when you connect.', 'Post results: views, likes, comments and shares for posts made through Vyral.', 'Technical data: device type, browser, and logs of sign-ins and errors.']],
+      ['How we use it', ['We use your information to publish videos where you ask, show post status and stats, run workspaces and roles, keep the service secure, answer support requests and send product emails. You can turn off product emails at any time; service emails, such as a failed post, stay on.']],
+      ['YouTube and TikTok data', ["When you connect an account, you approve access on the platform's own page. We ask only for permission to upload videos, read basic profile details and read stats for posts made through Vyral.", "Vyral uses YouTube API Services. By connecting YouTube you agree to the YouTube Terms of Service, and Google's Privacy Policy applies to the data Google processes. You can remove Vyral's access at any time from your Google account's security settings or from Vyral.", 'We never sell platform data or use it for advertising.']],
+      ['How we protect it', ['Access tokens are encrypted at rest. All traffic uses HTTPS. Only staff who need it for support or security can access customer data, and that access is logged.']],
+      ['How long we keep it', ['We keep account and workspace data while your account is open. Uploaded videos are deleted 90 days after their last post unless you delete them sooner. When you delete your account, we remove your data within 30 days, including from backups.']],
+      ['Your rights', ['Under the Nigeria Data Protection Act 2023 and similar laws, you can ask to see, correct, export or delete your personal data, and object to some uses of it. Most of this you can do yourself in settings. For anything else, email privacy@vyral.app and we will reply within 30 days.']],
+      ['Who we share it with', ['We share data only with providers that help us run Vyral (hosting, email and payments), with YouTube and TikTok when you publish, and with authorities when the law requires it. Each provider is bound by a contract to protect it.']],
+      ['Changes to this policy', ['If we make a meaningful change, we will email account owners at least 14 days before it takes effect.']]];
+    const TERMS = [
+      ['Agreement', ['By creating a Vyral account, you agree to these terms. If you use Vyral for a business or a client, you confirm you have the authority to accept them for that business.']],
+      ['Your account', ['Keep your login details private and tell us straight away if you think someone else has access. You are responsible for activity in your account.']],
+      ['Workspaces and roles', ['Workspace Admins control who can join, what role they have and which accounts are connected. Editors can upload and publish. Viewers can only look.']],
+      ['Your content', ['You own the videos and captions you upload. You give us permission to store, process and send them to the platforms you choose, only to provide the service. You confirm you have the rights to everything you post.']],
+      ['Platform rules', ["Posts made through Vyral must follow each platform's own terms and community rules, including the YouTube Terms of Service and TikTok's Terms of Service. A platform may remove content or limit an account under its own rules; we can't override that."]],
+      ['Acceptable use', ["Don't use Vyral to post spam, illegal content or content that infringes someone else's rights, and don't try to get around plan limits or security controls. We may suspend accounts that do."]],
+      ['Plans and payment', ['Paid plans are billed in advance, monthly or yearly, in naira or US dollars. Prices are shown before you pay. If a payment fails, we will tell you and retry for 7 days before pausing paid features.']],
+      ['Cancelling', ['You can cancel any time from Billing. Your plan stays active until the end of the period you paid for. We do not refund partial periods unless the law requires it.']],
+      ['Availability', ['We work to keep Vyral running, but we cannot promise it will always be available or that a platform will accept every post. Planned maintenance will be announced in advance where possible.']],
+      ['Liability', ["To the extent the law allows, our total liability to you is limited to the amount you paid us in the 12 months before the claim. We are not liable for losses caused by a platform's decisions or outages."]],
+      ['Governing law', ['These terms are governed by the laws of the Federal Republic of Nigeria. Disputes will be handled by the courts of Lagos State, unless the law where you live says otherwise.']]];
+    const src = doc === 'terms' ? TERMS : PRIV;
+    const sections = src.map((s, i) => ({ id: doc + '-' + (i + 1), n: String(i + 1).padStart(2, '0'), title: s[0], paras: s[1], list: s[2] || [], hasList: !!s[2], bar: i === S.active ? 'inset 2px 0 0 var(--color-accent)' : 'none', go: () => this.setState({ active: i, toc: false }) }));
+    const docs = [['privacy', 'Privacy policy'], ['terms', 'Terms of service']].map(([k, l]) => ({ label: l, cur: k === doc ? 'page' : 'false', fg: k === doc ? 'var(--color-text)' : 'var(--vy-muted)', fw: k === doc ? '600' : '400', go: e => { e.preventDefault(); this.setState({ doc: k, active: 0 }); } }));
+    return {
+      rootRef: this.rootRef, theme: P.theme || 'light', isM, docs, sections,
+      docTitle: doc === 'terms' ? 'Terms of service' : 'Privacy policy',
+      intro: doc === 'terms' ? 'The rules for using Vyral, in plain language. Please read them before you create an account.' : 'What we collect, why, and the control you have over it. We keep this short and plain on purpose.',
+      padX: isM ? '16px' : '32px', mainPad: isM ? '32px 16px 64px' : '56px 32px 96px', h1: isM ? '44px' : '64px',
+      tocW: isM ? '100%' : '260px', tocPos: isM ? 'static' : 'sticky', tocOpen: !isM || S.toc, tocShow: !isM || S.toc, tocIcon: S.toc ? 'chevron-up' : 'chevron-down', tocBt: isM ? '1px solid var(--color-divider)' : 'none', toggleToc: () => this.setState({ toc: !S.toc })
+    };
+  }
+}
+</script>
+</body>
+</html>

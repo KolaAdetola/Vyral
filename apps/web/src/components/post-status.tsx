@@ -1,32 +1,32 @@
 "use client";
 
-/** After Publish: polls the post every 3 seconds and shows each target's progress. */
+/**
+ * After Publish: the design's post detail card for each account (status tag, Queued → Posting →
+ * Published progress, and on failure what went wrong and what to do). Polls every 3 seconds.
+ */
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Alert, Badge, buttonClass, Card, Spinner } from "@/components/ui";
+import { CircleAlert, CircleCheck, Clock, ExternalLink, LoaderCircle, WifiOff, type LucideIcon } from "lucide-react";
+import { failureCopy, postSummary, progressSteps, statusTag, type StatusTone, type TargetState } from "@/lib/post-view";
+import { ConnectButton } from "@/components/account-actions";
+import { Alert, Avatar, Badge, Card, Skeleton, buttonClass, cx } from "@/components/ui";
 
-interface TargetView {
+interface TargetView extends TargetState {
   id: string;
-  status: "QUEUED" | "POSTING" | "PUBLISHED" | "FAILED";
-  platformStatus: string | null;
-  errorType: string | null;
   errorMessage: string | null;
   externalPostUrl: string | null;
-  attempts: number;
   socialAccount: { platform: string; displayName: string };
 }
 
 const POLL_MS = 3_000;
 
-function describe(t: TargetView): { label: string; tone: "neutral" | "accent" | "success" | "danger" } {
-  if (t.status === "PUBLISHED") return { label: "Published", tone: "success" };
-  if (t.status === "FAILED") return { label: "Failed", tone: "danger" };
-  if (t.status === "POSTING") {
-    if (t.platformStatus === "UPLOADING") return { label: "Uploading to TikTok", tone: "accent" };
-    if (t.platformStatus === "PROCESSING") return { label: "TikTok is processing", tone: "accent" };
-    return { label: "Posting", tone: "accent" };
-  }
-  return { label: t.attempts > 0 ? "Waiting to retry" : "Queued", tone: "neutral" };
-}
+const TAG_ICON: Record<StatusTone, LucideIcon> = {
+  neutral: Clock,
+  accent: LoaderCircle,
+  ok: CircleCheck,
+  err: CircleAlert,
+};
+const SUMMARY_TONE = { ok: "text-ok", err: "text-err", accent: "text-accent-700" } as const;
 
 export function PostStatus({ postId, onNewPost }: { postId: string; onNewPost: () => void }) {
   const [targets, setTargets] = useState<TargetView[] | null>(null);
@@ -57,54 +57,116 @@ export function PostStatus({ postId, onNewPost }: { postId: string; onNewPost: (
   }, [postId]);
 
   const done = targets?.every((t) => t.status === "PUBLISHED" || t.status === "FAILED");
+  const summary = targets ? postSummary(targets) : null;
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div aria-live="polite" className="text-sm text-muted">
+        {summary ? <span className={cx("font-medium", SUMMARY_TONE[summary.tone])}>{summary.text}</span> : "Publishing started…"}
+        {" · "}You can leave this page; status keeps updating.
+      </div>
+      {offline ? (
+        <Alert tone="warning" icon={WifiOff}>
+          Connection lost. Still checking…
+        </Alert>
+      ) : null}
+
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-5">
+        {!targets ? (
+          <Card aria-busy="true" aria-label="Loading post status">
+            <Skeleton className="h-6 w-2/3" />
+            <Skeleton className="h-10" />
+          </Card>
+        ) : (
+          targets.map((t) => <TargetCard key={t.id} t={t} />)
+        )}
+      </div>
+
+      {done ? (
+        <div className="flex flex-wrap gap-2.5">
+          <button type="button" onClick={onNewPost} className={buttonClass("primary")}>
+            Create another post
+          </button>
+          <Link href="/app" className={buttonClass("secondary")}>
+            Back to library
+          </Link>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function TargetCard({ t }: { t: TargetView }) {
+  const tag = statusTag(t);
+  const steps = progressSteps(t);
+  const failure = t.status === "FAILED" ? failureCopy(t.errorType) : null;
+  const Icon = TAG_ICON[tag.tone];
 
   return (
     <Card>
-      <h2 className="text-lg font-semibold">Publishing</h2>
-      <div className="mt-3 flex flex-col gap-3" aria-live="polite">
-        {!targets ? <Spinner label="Sending to the queue" /> : null}
-        {targets?.map((t) => {
-          const d = describe(t);
-          return (
-            <div key={t.id} className="flex flex-col gap-2 rounded-lg bg-surface-2 p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate font-medium">{t.socialAccount.displayName}</span>
-                <Badge tone={d.tone}>{d.label}</Badge>
-              </div>
-              {t.status === "POSTING" || t.status === "QUEUED" ? <Spinner label="Working on it" /> : null}
-              {t.status === "QUEUED" && t.errorMessage ? <p className="text-sm text-muted">{t.errorMessage}</p> : null}
-              {t.status === "PUBLISHED" ? (
-                <p className="text-sm text-muted">
-                  Done. It may take a few minutes to appear on your TikTok profile.
-                  {t.externalPostUrl ? (
-                    <>
-                      {" "}
-                      <a href={t.externalPostUrl} target="_blank" rel="noreferrer" className="text-accent underline">
-                        Open on TikTok
-                      </a>
-                    </>
-                  ) : null}
-                </p>
-              ) : null}
-              {t.status === "FAILED" ? (
-                <>
-                  <Alert tone="danger">{t.errorMessage ?? "The post failed."}</Alert>
-                  {t.errorType === "AUTH_EXPIRED" ? (
-                    <a href="/api/oauth/tiktok/start" className={buttonClass("primary")}>
-                      Reconnect TikTok
-                    </a>
-                  ) : null}
-                </>
-              ) : null}
-            </div>
-          );
-        })}
-        {offline ? <Alert tone="warning">Connection lost. Still checking…</Alert> : null}
+      <div className="flex items-center gap-2.5">
+        <Avatar name={t.socialAccount.displayName} size={32} platform="TIKTOK" />
+        <span className="flex min-w-0 flex-1 flex-col leading-tight">
+          <span className="font-semibold">TikTok</span>
+          <span className="truncate text-[13px] text-muted">{t.socialAccount.displayName}</span>
+        </span>
+        <Badge tone={tag.tone} icon={Icon} spin={tag.tone === "accent"} className="px-2.5 py-1 text-[13px]">
+          {tag.label}
+        </Badge>
       </div>
-      {done ? (
-        <button type="button" onClick={onNewPost} className={buttonClass("secondary", "mt-4 w-full")}>
-          Create another post
-        </button>
+
+      <ol aria-label="Progress" className="grid grid-cols-3">
+        {steps.map((s, i) => (
+          <li key={s.label} className="flex flex-col gap-1.5">
+            <span className="flex items-center">
+              <span
+                aria-hidden
+                className={cx(
+                  "size-3 shrink-0",
+                  s.state === "failed" ? "bg-err" : s.state === "waiting" ? "bg-divider" : i === 2 ? "bg-ok" : "bg-accent",
+                )}
+              />
+              {i < 2 ? (
+                <span aria-hidden className={cx("h-0.5 flex-1", steps[i + 1]!.state === "waiting" ? "bg-divider" : "bg-accent")} />
+              ) : null}
+            </span>
+            <span className={cx("text-[13px] leading-tight", s.state === "waiting" ? "text-muted" : "text-foreground")}>
+              {s.label}
+              <br />
+              <span className="text-xs text-muted">{s.detail}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+
+      {failure ? (
+        <div role="alert" className="flex flex-col gap-2 bg-err-bg p-3.5">
+          <div className="flex items-center gap-2 font-semibold text-err">
+            <CircleAlert size={18} aria-hidden />
+            {failure.title}
+          </div>
+          {t.errorMessage ? <p className="text-sm text-pretty">{t.errorMessage}</p> : null}
+          <p className="text-sm font-medium text-pretty">{failure.todo}</p>
+          {failure.reconnect ? (
+            <div className="mt-1">
+              <ConnectButton label="Reconnect TikTok" reconnectHandle={t.socialAccount.displayName} />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {t.status === "QUEUED" && t.errorMessage ? <p className="text-[13px] text-muted">{t.errorMessage}</p> : null}
+
+      {t.status === "PUBLISHED" ? (
+        <div className="flex flex-col gap-2">
+          {t.externalPostUrl ? (
+            <a href={t.externalPostUrl} target="_blank" rel="noreferrer" className={buttonClass("secondary", "self-start")}>
+              <ExternalLink size={16} aria-hidden />
+              View on TikTok
+            </a>
+          ) : null}
+          <p className="text-[13px] text-muted">It may take a few minutes to appear on your TikTok profile.</p>
+        </div>
       ) : null}
     </Card>
   );

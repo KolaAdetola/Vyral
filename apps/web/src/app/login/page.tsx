@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
-import Image from "next/image";
+import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { signIn } from "@/lib/auth";
 import { devLoginEnabled, googleSignInConfigured } from "@/lib/auth";
-import { Alert, Button, Card, Input, Label, Spinner } from "@/components/ui";
+import { Wordmark } from "@/components/brand";
+import { Alert, Button, Input, Label, PlatformMark, Skeleton } from "@/components/ui";
 
-export const metadata: Metadata = { title: "Sign in · Vywal" };
+export const metadata: Metadata = { title: "Log in · Vywal" };
 
 /** Only same-site paths inside the app, so ?next= can't be used as an open redirect. */
 function safeNext(value: unknown): string {
@@ -32,6 +33,16 @@ async function signInDev(formData: FormData) {
   });
 }
 
+function Divider({ children }: { children: string }) {
+  return (
+    <div className="flex items-center gap-3 text-[13px] text-muted">
+      <span className="h-px flex-1 bg-divider" />
+      {children}
+      <span className="h-px flex-1 bg-divider" />
+    </div>
+  );
+}
+
 async function SignInOptions({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await connection();
   const params = await searchParams;
@@ -41,29 +52,31 @@ async function SignInOptions({ searchParams }: { searchParams: Promise<Record<st
   const dev = devLoginEnabled();
 
   return (
-    <div className="flex flex-col gap-4">
+    <>
       {error ? <Alert tone="danger">{error}</Alert> : null}
 
       {google ? (
         <form action={signInWithGoogle}>
           <input type="hidden" name="next" value={next} />
-          <Button type="submit" className="w-full">
+          <Button type="submit" variant="secondary" className="w-full gap-2.5">
+            <span aria-hidden className="font-body text-base leading-none font-bold text-google">
+              G
+            </span>
             Continue with Google
           </Button>
         </form>
       ) : null}
 
       {dev ? (
-        <form action={signInDev} className="flex flex-col gap-3 rounded-lg border border-dashed border-border p-4">
+        <form action={signInDev} className="flex flex-col gap-4">
           <input type="hidden" name="next" value={next} />
-          <p className="text-sm text-muted">
-            Dev sign-in (local only). Seeded users: kola@example.com, femi@example.com, manager@example.com.
-          </p>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="email">Email</Label>
+          <Divider>or, on this computer only</Divider>
+          <div className="flex flex-col gap-[5px]">
+            <Label htmlFor="email">Email of a seeded user</Label>
             <Input id="email" name="email" type="email" required defaultValue="kola@example.com" autoComplete="email" />
+            <p className="text-xs text-muted">Dev sign-in. Try kola@example.com, femi@example.com or manager@example.com.</p>
           </div>
-          <Button type="submit" variant="secondary">
+          <Button type="submit" variant="secondary" className="w-full">
             Sign in as this user
           </Button>
         </form>
@@ -75,29 +88,67 @@ async function SignInOptions({ searchParams }: { searchParams: Promise<Record<st
           development.
         </Alert>
       ) : null}
-    </div>
+    </>
   );
 }
 
+/** design/source/app.dc.html sign-up: brand panel on desktop, the form on its own on phones. Google only for the MVP. */
 export default function LoginPage(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-4 py-10">
-      <div className="flex flex-col items-center gap-3 text-center">
-        <Image src="/brand/vywal-icon.svg" alt="" width={56} height={56} priority />
-        <h1 className="text-2xl font-semibold">Sign in to Vywal</h1>
-        <p className="text-sm text-muted">Upload once. Publish to TikTok and YouTube. Track it all in one place.</p>
+    <div className="flex flex-1">
+      <div className="hidden flex-1 flex-col justify-between bg-field p-12 text-paper md:flex">
+        <Wordmark size="lg" />
+        <div className="flex max-w-[440px] flex-col gap-5">
+          <h2 className="text-[56px] leading-none tracking-[-0.02em]">
+            Upload once.
+            <br />
+            Post everywhere.
+            <br />
+            Track it all.
+          </h2>
+          <p className="text-[17px] opacity-85">
+            Publish one video to YouTube and TikTok, then see how each post performs, from one place.
+          </p>
+          <div className="flex items-center gap-4 text-sm">
+            <span className="inline-flex items-center gap-2">
+              <PlatformMark platform="YOUTUBE" size={20} />
+              YouTube
+            </span>
+            <span className="inline-flex items-center gap-2">
+              <PlatformMark platform="TIKTOK" size={20} />
+              TikTok
+            </span>
+            <span className="opacity-70">Instagram next</span>
+          </div>
+        </div>
+        <div className="text-[13px] opacity-60">Prices in ₦ and $</div>
       </div>
-      <Card>
-        <Suspense
-          fallback={
-            <div className="flex justify-center py-6">
-              <Spinner label="Loading sign-in options" />
-            </div>
-          }
-        >
-          <SignInOptions searchParams={props.searchParams} />
-        </Suspense>
-      </Card>
-    </main>
+
+      <div className="flex flex-1 flex-col px-5 py-6">
+        <div className="md:hidden">
+          <Wordmark />
+        </div>
+        <main className="my-auto flex w-full max-w-[400px] flex-col gap-[18px] self-center py-7">
+          <div>
+            <h1 className="mb-1 text-[34px]">Log in or create your account</h1>
+            <p className="text-muted">Free to start. No card needed.</p>
+          </div>
+          <Suspense fallback={<Skeleton className="h-11" />}>
+            <SignInOptions searchParams={props.searchParams} />
+          </Suspense>
+          <p className="text-[13px] text-muted">
+            By continuing you agree to the{" "}
+            <Link href="/terms" className="text-accent-700">
+              Terms
+            </Link>{" "}
+            and{" "}
+            <Link href="/privacy" className="text-accent-700">
+              Privacy Policy
+            </Link>
+            .
+          </p>
+        </main>
+      </div>
+    </div>
   );
 }

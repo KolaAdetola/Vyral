@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="design_doc_mode" content="canvas">
+<link rel="stylesheet" href="styles.css">
+<script src="_ds/industry-5b225f71-5ef6-4c49-87a8-f446a8db85ef/_ds_bundle.js"></script>
+<script src="vy-icon.js"></script>
+<style>
+body{margin:0}
+a{color:var(--color-accent-700)} a:hover{color:var(--color-accent)}
+[data-theme]{--vy-muted:#5d5d60;--vy-ok:#2c6e50;--vy-ok-bg:#dff0e7;--vy-warn:#7d5300;--vy-warn-bg:#f8ecd2;--vy-err:#ad2a20;--vy-err-bg:#f9e2df;--vy-field:#1d2d3d;--vy-paper:#f2f2f3}
+[data-theme=dark]{--color-bg:#131517;--color-surface:#1c1f22;--color-text:#e7e9eb;--color-accent:#82a8cd;--color-divider:color-mix(in srgb,#e7e9eb 17%,transparent);--color-accent-100:#1d2d3d;--color-accent-200:#2c455d;--color-accent-300:#416180;--color-accent-400:#597ea3;--color-accent-500:#749dc4;--color-accent-600:#94bce3;--color-accent-700:#b5d9fd;--color-accent-800:#d6ebff;--color-accent-900:#eef6ff;--color-neutral-100:#2b2b2d;--color-neutral-800:#e7e7ea;--shadow-lg:0 12px 32px rgb(0 0 0/.55);--vy-muted:#a7aaad;--vy-ok:#86d3ad;--vy-ok-bg:#163126;--vy-warn:#ecc46a;--vy-warn-bg:#352a11;--vy-err:#f39a91;--vy-err-bg:#3a1b18;--vy-field:#0c141c}
+[data-theme] .btn{min-height:44px;font-size:15px}
+[data-theme] .input{min-height:44px;font-size:15px}
+@keyframes vy-spin{to{transform:rotate(360deg)}}
+@keyframes vy-pulse{0%,100%{opacity:1}50%{opacity:.4}}
+</style>
+</helmet>
+<div data-theme="{{ theme }}" style="background:var(--color-bg);color:var(--color-text);font-family:var(--font-body);min-height:100vh;padding:64px;display:flex;flex-direction:column;gap:72px;width:max-content;min-width:100%;box-sizing:border-box">
+  <section style="max-width:900px;display:flex;flex-direction:column;gap:10px">
+    <div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700)">Vyral · Post composer · Mobile 375</div>
+    <h1 style="font-size:64px;margin:0;line-height:.95">Mobile states</h1>
+    <p style="margin:0;max-width:700px;color:var(--vy-muted)">Full-length frames. Order: video (collapsed), accounts, shared content, per platform, what will happen, then the pinned publish bar. Frames load as they scroll into view.</p>
+    <div style="display:flex;gap:20px;font-size:15px"><a href="Vyral Composer.dc.html">Prototype and notes</a><a href="Vyral Composer Desktop.dc.html">Desktop states</a></div>
+  </section>
+  <sc-for list="{{ groups }}" as="gr" hint-placeholder-count="5">
+    <section style="display:flex;flex-direction:column;gap:16px">
+      <h2 style="margin:0;font-size:36px">{{ gr.title }}</h2>
+      <div style="display:flex;gap:40px;align-items:flex-start">
+        <sc-for list="{{ gr.m }}" as="b">
+          <div style="display:flex;flex-direction:column;gap:10px;width:375px">
+            <div><div style="font:600 19px/1.1 var(--font-heading)">{{ b.title }}</div><div style="font-size:13px;color:var(--vy-muted);min-height:38px;text-wrap:pretty">{{ b.note }}</div></div>
+            <div data-k="{{ b.k }}" style="width:375px;height:{{ b.h }};border:1px solid var(--color-divider);overflow:hidden">
+              <sc-if value="{{ b.show }}"><dc-import name="VyralApp" device="mobile" theme="{{ theme }}" preset="{{ b.preset }}" hint-size="375px,100%" style="width:100%;height:100%;display:block"></dc-import></sc-if>
+              <sc-if value="{{ b.hide }}"><div style="height:100%;background:var(--color-surface);display:flex;align-items:flex-start;justify-content:center;padding-top:80px;font:500 12px ui-monospace,monospace;color:var(--vy-muted)">frame loads when visible</div></sc-if>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;light&quot;,&quot;dark&quot;],&quot;default&quot;:&quot;light&quot;,&quot;tsType&quot;:&quot;'light'|'dark'&quot;}}">
+class Component extends DCLogic {
+  state = { vis: {}, hs: {} };
+  startMeasure() { this.mt = setInterval(() => { const hs = {}; document.querySelectorAll('[data-k]').forEach(el => { const sc = el.querySelector('[data-scroll]'); if (!sc) return; const extra = sc.scrollHeight - sc.clientHeight; if (extra > 1) hs[el.dataset.k] = el.clientHeight + extra; }); if (Object.keys(hs).length) this.setState(s => ({ hs: Object.assign({}, s.hs, hs) })); }, 800); }
+  componentDidMount() {
+    this.io = new IntersectionObserver(es => {
+      const add = {}; es.forEach(e => { if (e.isIntersecting) { add[e.target.dataset.k] = true; this.io.unobserve(e.target); } });
+      if (Object.keys(add).length) this.setState(s => ({ vis: Object.assign({}, s.vis, add) }));
+    }, { rootMargin: '400px' });
+    this.observe();
+    this.startMeasure();
+  }
+  componentDidUpdate() { this.observe(); }
+  componentWillUnmount() { this.io && this.io.disconnect(); clearInterval(this.mt); }
+  observe() { if (!this.io) return; document.querySelectorAll('[data-k]').forEach(el => { if (!this.state.vis[el.dataset.k]) this.io.observe(el); }); }
+  renderVals() {
+    const vis = this.state.vis, hs = this.state.hs;
+    const B = (preset, title, note, h) => ({ k: preset, preset, title, note, h: hs[preset] ? hs[preset] + 'px' : (h || '1700px'), show: !!vis[preset], hide: !vis[preset] });
+    const groups = [
+      { title: 'Core', m: [
+        B('composer', 'Default', 'Video chosen, title taken from the video name, nothing selected. The bar says why Publish is off.', '1500px'),
+        B('composer:filled', 'Filled, multiple accounts', 'Two accounts, a caption and hashtags. No issues, ready to publish.'),
+        B('composer:one', 'One account selected', 'Only YouTube. The TikTok tab and limits disappear.', '1600px'),
+        B('composer:error', 'Filled with errors', 'Video too long, missing title, TikTok over by 12, #Shorts on TikTok. Each sits next to its field with a fix.', '2100px')] },
+      { title: 'Empty and loading', m: [
+        B('composer:noaccounts', 'No accounts connected', 'Explains what to do and offers one action.', '1300px'),
+        B('composer:loading', 'Loading', 'Skeleton until the draft and accounts arrive.', '900px')] },
+      { title: 'Per-platform overrides', m: [
+        B('composer:tt', 'TikTok customized', 'Own caption, prefilled from the shared text. Reset to shared puts it back.', '1800px'),
+        B('composer:yt', 'YouTube customized', 'Own title and caption, set to Unlisted. TikTok still uses the shared caption.', '1900px'),
+        B('composer:overlimit', 'Over on TikTok, fine on YouTube', 'Shared caption is 2,212 characters: 12 over TikTok, well under YouTube.', '1900px')] },
+      { title: 'Problems and permissions', m: [
+        B('composer:reconnect', 'Account needs reconnecting', 'Shown, not hidden. Dashed and unselectable, with Reconnect in place.'),
+        B('composer:viewer', 'Viewer, read-only', 'Fields are locked and the reason is stated at the top and by the button.', '1600px'),
+        B('composer:offline', 'Offline while editing', 'The draft stays on the device. Editing continues; publishing waits.'),
+        B('composer:servererror', 'Publish failed to start', 'Nothing was sent. All input is kept and Try again reopens the confirmation.', '1800px')] },
+      { title: 'Publishing', m: [
+        B('composer#publish', 'Confirming', 'A bottom sheet lists every destination and what it receives.', '1000px'),
+        B('composer:publishing', 'Submitting', 'Button locks with a spinner. Repeated taps are ignored.', '1000px'),
+        B('composer:success', 'Started', 'Brief confirmation before moving to the post status screen.', '1000px'),
+        B('post:p3', 'After publishing', 'Per-account status. The failed TikTok target explains why and offers Retry.', '1300px')] }];
+    return { theme: this.props.theme || 'light', groups };
+  }
+}
+</script>
+</body>
+</html>

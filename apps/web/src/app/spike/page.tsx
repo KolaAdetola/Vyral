@@ -83,12 +83,12 @@ export default function SpikePage() {
 
   return (
     <main className="mx-auto flex w-full max-w-lg flex-col gap-4 p-6">
-      <h1 className="text-2xl font-semibold">Vywal publish spike</h1>
-      <p className="text-sm text-zinc-500">
+      <h1 className="font-heading text-3xl font-semibold">Vywal publish spike</h1>
+      <p className="text-sm text-muted">
         Uploads one video to storage and publishes it to YouTube as a private video. MP4 or MOV, up
         to {VIDEO_LIMITS.maxDurationSec}s and {maxMb} MB.
       </p>
-      <p className="text-sm text-zinc-500">
+      <p className="text-sm text-muted">
         In mock mode, put a tag in the caption to try an error path: <code>[fail:auth]</code>,{" "}
         <code>[fail:media]</code>, <code>[fail:rate]</code>, <code>[fail:down]</code> (add{" "}
         <code>:N</code> to fail N times) or <code>[slow]</code>.
@@ -96,19 +96,19 @@ export default function SpikePage() {
 
       <label className="flex flex-col gap-1 text-sm">
         Workspace ID
-        <input className="rounded border px-3 py-2" value={workspaceId} onChange={(e) => setWorkspaceId(e.target.value)} />
+        <input className="min-h-11 border border-divider bg-field px-3 py-2" value={workspaceId} onChange={(e) => setWorkspaceId(e.target.value)} />
       </label>
       <label className="flex flex-col gap-1 text-sm">
         YouTube socialAccountId (printed by db:seed or connect:youtube)
-        <input className="rounded border px-3 py-2" value={socialAccountId} onChange={(e) => setSocialAccountId(e.target.value)} />
+        <input className="min-h-11 border border-divider bg-field px-3 py-2" value={socialAccountId} onChange={(e) => setSocialAccountId(e.target.value)} />
       </label>
       <label className="flex flex-col gap-1 text-sm">
         Title
-        <input className="rounded border px-3 py-2" maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input className="min-h-11 border border-divider bg-field px-3 py-2" maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} />
       </label>
       <label className="flex flex-col gap-1 text-sm">
         Caption
-        <textarea className="rounded border px-3 py-2" maxLength={5000} value={caption} onChange={(e) => setCaption(e.target.value)} />
+        <textarea className="min-h-11 border border-divider bg-field px-3 py-2" maxLength={5000} value={caption} onChange={(e) => setCaption(e.target.value)} />
       </label>
       <label className="flex flex-col gap-1 text-sm">
         Video
@@ -116,7 +116,7 @@ export default function SpikePage() {
       </label>
 
       <button
-        className="rounded bg-[#82a8cd] px-4 py-2 font-medium text-[#131517] disabled:opacity-50"
+        className="min-h-11 border border-accent bg-accent px-4 py-2 font-heading font-semibold text-background disabled:opacity-50"
         disabled={busy || !file || !title.trim() || !socialAccountId}
         onClick={publish}
       >
@@ -126,7 +126,7 @@ export default function SpikePage() {
       {phase === "uploading" && (
         <progress className="w-full" max={100} value={progress} aria-label="Upload progress" />
       )}
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-sm text-err">{error}</p>}
       {postTargetId && (
         <p className="text-sm" aria-live="polite">
           Target <code>{postTargetId}</code>: {target?.status ?? "QUEUED"}

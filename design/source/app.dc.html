@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="styles.css">
+<script src="vy-icon.js"></script>
+<style>
+[data-theme]{--vy-muted:#5d5d60;--vy-ok:#2c6e50;--vy-ok-bg:#dff0e7;--vy-warn:#7d5300;--vy-warn-bg:#f8ecd2;--vy-err:#ad2a20;--vy-err-bg:#f9e2df;--vy-field:#1d2d3d;--vy-paper:#f2f2f3}
+[data-theme=dark]{--color-bg:#131517;--color-surface:#1c1f22;--color-text:#e7e9eb;--color-accent:#82a8cd;--color-divider:color-mix(in srgb,#e7e9eb 17%,transparent);--color-accent-100:#1d2d3d;--color-accent-200:#2c455d;--color-accent-300:#416180;--color-accent-400:#597ea3;--color-accent-500:#749dc4;--color-accent-600:#94bce3;--color-accent-700:#b5d9fd;--color-accent-800:#d6ebff;--color-accent-900:#eef6ff;--color-neutral-100:#2b2b2d;--color-neutral-800:#e7e7ea;--shadow-lg:0 12px 32px rgb(0 0 0/.55);--vy-muted:#a7aaad;--vy-ok:#86d3ad;--vy-ok-bg:#163126;--vy-warn:#ecc46a;--vy-warn-bg:#352a11;--vy-err:#f39a91;--vy-err-bg:#3a1b18;--vy-field:#0c141c}
+[data-theme] .btn{min-height:44px;font-size:15px}
+[data-theme] .input{min-height:44px;font-size:15px}
+@keyframes vy-spin{to{transform:rotate(360deg)}}
+@keyframes vy-pulse{0%,100%{opacity:1}50%{opacity:.4}}
+</style>
+</helmet>
+<div data-theme="{{ theme }}" style="width:100%;height:100%;position:relative;overflow:hidden;background:var(--color-bg);color:var(--color-text);font-family:var(--font-body);font-size:15px;line-height:1.5">
+
+<sc-if value="{{ isAuth }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;height:100%">
+  <sc-if value="{{ isD }}">
+  <div style="flex:1 1 0;background:var(--vy-field);color:var(--vy-paper);padding:48px;display:flex;flex-direction:column;justify-content:space-between">
+    <div style="display:flex;align-items:center;gap:10px"><span style="width:30px;height:30px;border:1px solid var(--vy-paper);display:inline-flex;align-items:center;justify-content:center;font:600 18px/1 var(--font-heading)">V</span><span style="font:600 22px/1 var(--font-heading);letter-spacing:.02em">VYRAL</span></div>
+    <div style="display:flex;flex-direction:column;gap:20px;max-width:440px">
+      <div style="font:600 56px/1 var(--font-heading);letter-spacing:-0.02em">Upload once.<br>Post everywhere.<br>Track it all.</div>
+      <p style="margin:0;font-size:17px;opacity:.85">Publish one video to YouTube and TikTok, then see how each post performs, from one place.</p>
+      <div style="display:flex;gap:16px;font-size:14px;align-items:center">
+        <span style="display:inline-flex;align-items:center;gap:8px"><span style="width:20px;height:20px;background:#FF0033;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:8px">▶︎</span>YouTube</span>
+        <span style="display:inline-flex;align-items:center;gap:8px"><span style="width:20px;height:20px;background:#000;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px;box-shadow:inset 0 0 0 1px rgb(255 255 255/.3)">♪</span>TikTok</span>
+        <span style="opacity:.7">Instagram next</span>
+      </div>
+    </div>
+    <div style="font-size:13px;opacity:.6">Prices in ₦ and $</div>
+  </div>
+  </sc-if>
+  <div ref="{{ authRef }}" style="flex:1 1 0;overflow:auto;display:flex;flex-direction:column;padding:24px 20px">
+    <sc-if value="{{ isM }}"><div style="display:flex;align-items:center;gap:8px"><span style="width:26px;height:26px;border:1px solid var(--color-text);display:inline-flex;align-items:center;justify-content:center;font:600 16px/1 var(--font-heading)">V</span><span style="font:600 19px/1 var(--font-heading);letter-spacing:.02em">VYRAL</span></div></sc-if>
+    <div style="margin:auto 0;width:100%;max-width:400px;align-self:center;padding:28px 0;display:flex;flex-direction:column;gap:18px">
+
+      <sc-if value="{{ s.signup }}" hint-placeholder-val="{{ false }}">
+        <div><h1 style="font-size:34px;margin:0 0 4px">Create your account</h1><p style="margin:0;color:var(--vy-muted)">Free to start. No card needed.</p></div>
+        <button class="btn btn-secondary" onClick="{{ h.google }}" style="width:100%;gap:10px"><span style="font:700 16px/1 var(--font-body);color:#4285F4">G</span>Continue with Google</button>
+        <div style="display:flex;align-items:center;gap:12px;color:var(--vy-muted);font-size:13px"><span style="flex:1;height:1px;background:var(--color-divider)"></span>or with email<span style="flex:1;height:1px;background:var(--color-divider)"></span></div>
+        <div class="field"><label>Full name</label><input class="input" value="Ada Obi" readOnly="{{ true }}"></div>
+        <div class="field"><label>Email</label><input class="input" type="email" value="{{ email }}" readOnly="{{ true }}"></div>
+        <div class="field"><label>Password</label>
+          <div style="position:relative"><input class="input" type="{{ pwType }}" value="lagos2026!" readOnly="{{ true }}" style="padding-right:52px"><button class="btn btn-ghost" onClick="{{ h.togglePw }}" aria-label="Show password" style="position:absolute;right:0;top:0;width:44px;padding:0;border:none"><vy-icon name="{{ pwIcon }}" size="18"></vy-icon></button></div>
+          <div style="font-size:12px;color:var(--vy-muted);margin-top:5px">At least 8 characters.</div>
+        </div>
+        <button class="btn btn-primary blueprint" onClick="{{ h.signup }}" style="width:100%"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>Create account</button>
+        <p style="margin:0;font-size:13px;color:var(--vy-muted)">By continuing you agree to the Terms and Privacy Policy.</p>
+        <p style="margin:0;font-size:14px">Already have an account? <a href="#" onClick="{{ h.login }}" style="color:var(--color-accent-700)">Log in</a></p>
+      </sc-if>
+
+      <sc-if value="{{ s.verify }}" hint-placeholder-val="{{ false }}">
+        <span class="blueprint" style="width:56px;height:56px;display:inline-flex;align-items:center;justify-content:center;color:var(--color-accent-700)"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><vy-icon name="mail" size="26"></vy-icon></span>
+        <div><h1 style="font-size:34px;margin:0 0 6px">Check your email</h1><p style="margin:0;color:var(--vy-muted)">We sent a link to <strong style="color:var(--color-text)">{{ email }}</strong>. Open it to verify your account. It can take a minute to arrive.</p></div>
+        <button class="btn btn-primary blueprint" onClick="{{ h.toVerified }}" style="width:100%"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>I've verified (demo)</button>
+        <button class="btn btn-secondary" disabled="{{ true }}" style="width:100%">Resend email in 0:45</button>
+        <p style="margin:0;font-size:14px;color:var(--vy-muted)">Not there? Check spam or promotions. Wrong email? <a href="#" onClick="{{ h.toSignup }}" style="color:var(--color-accent-700)">Change it</a></p>
+      </sc-if>
+
+      <sc-if value="{{ s.verified }}" hint-placeholder-val="{{ false }}">
+        <span style="width:56px;height:56px;display:inline-flex;align-items:center;justify-content:center;background:var(--vy-ok-bg);color:var(--vy-ok)"><vy-icon name="circle-check" size="28"></vy-icon></span>
+        <div><h1 style="font-size:34px;margin:0 0 6px">Email verified</h1><p style="margin:0;color:var(--vy-muted)">You're in, Ada. Next, create a workspace for your content or for a client.</p></div>
+        <button class="btn btn-primary blueprint" onClick="{{ h.toCreateWs }}" style="width:100%"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>Create a workspace<vy-icon name="arrow-right" size="18"></vy-icon></button>
+      </sc-if>
+    </div>
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{ s.createws }}" hint-placeholder-val="{{ false }}">
+<div style="height:100%;overflow:auto;padding:24px 20px;display:flex;flex-direction:column">
+  <div style="display:flex;align-items:center;gap:8px"><span style="width:26px;height:26px;border:1px solid var(--color-text);display:inline-flex;align-items:center;justify-content:center;font:600 16px/1 var(--font-heading)">V</span><span style="font:600 19px/1 var(--font-heading);letter-spacing:.02em">VYRAL</span></div>
+  <div style="margin:auto 0;width:100%;max-width:460px;align-self:center;padding:28px 0;display:flex;flex-direction:column;gap:20px">
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px"><span style="height:3px;background:var(--color-accent)"></span><span style="height:3px;background:var(--color-divider)"></span><span style="height:3px;background:var(--color-divider)"></span></div>
+    <div><div style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--color-accent-700);margin-bottom:6px">Step 1 of 3 · Workspace</div><h1 style="font-size:34px;margin:0 0 6px">Create your first workspace</h1><p style="margin:0;color:var(--vy-muted)">A workspace holds videos, connected accounts and team members. Make one per brand or client.</p></div>
+    <div class="field"><label>Workspace name</label><input class="input" value="{{ wsName }}" onChange="{{ h.onWsName }}" placeholder="e.g. Ada Creates"></div>
+    <div style="display:flex;flex-direction:column;gap:8px"><div style="font-size:12px;color:var(--vy-muted)">Who is it for?</div>
+      <sc-for list="{{ purposes }}" as="pu" hint-placeholder-count="3">
+        <button onClick="{{ pu.set }}" style="all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:12px;align-items:center;padding:12px 14px;min-height:56px;border:1px solid {{ pu.bd }};background:{{ pu.bg }}">
+          <span style="width:18px;height:18px;border-radius:50%;border:1.5px solid {{ pu.bd }};box-shadow:inset 0 0 0 4px var(--color-bg);background:{{ pu.dot }};flex:none"></span>
+          <span style="display:flex;flex-direction:column"><span style="font-weight:500">{{ pu.label }}</span><span style="font-size:13px;color:var(--vy-muted)">{{ pu.sub }}</span></span>
+        </button>
+      </sc-for>
+    </div>
+    <button class="btn btn-primary blueprint" onClick="{{ h.createWs }}" disabled="{{ wsNameEmpty }}" style="width:100%"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>Create workspace</button>
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isApp }}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;height:100%">
+  <sc-if value="{{ isD }}">
+  <aside style="width:232px;flex:none;border-right:1px solid var(--color-divider);display:flex;flex-direction:column;padding:20px 14px;gap:4px">
+    <div style="display:flex;align-items:center;gap:8px;padding:0 8px 18px"><span style="width:26px;height:26px;border:1px solid var(--color-text);display:inline-flex;align-items:center;justify-content:center;font:600 16px/1 var(--font-heading)">V</span><span style="font:600 19px/1 var(--font-heading);letter-spacing:.02em">VYRAL</span></div>
+    <button class="btn btn-primary blueprint" onClick="{{ h.newPost }}" style="width:100%;margin-bottom:14px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><vy-icon name="plus" size="18"></vy-icon>New post</button>
+    <sc-for list="{{ nav }}" as="n" hint-placeholder-count="5">
+      <button onClick="{{ n.go }}" style="all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:12px;min-height:42px;padding:0 10px;color:{{ n.fg }};background:{{ n.bg }};font-weight:{{ n.fw }};box-shadow:{{ n.bar }}"><vy-icon name="{{ n.icon }}" size="18"></vy-icon>{{ n.label }}</button>
+    </sc-for>
+    <div style="flex:1"></div>
+    <button onClick="{{ h.toggleTheme }}" style="all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:12px;min-height:42px;padding:0 10px;color:var(--vy-muted)"><vy-icon name="{{ themeIcon }}" size="18"></vy-icon>{{ themeLabel }}</button>
+    <div style="display:flex;align-items:center;gap:10px;padding:10px;border-top:1px solid var(--color-divider)"><span style="width:32px;height:32px;background:var(--color-accent-100);color:var(--color-accent-800);display:inline-flex;align-items:center;justify-content:center;font-weight:600;font-size:13px">AO</span><span style="display:flex;flex-direction:column;min-width:0"><span style="font-weight:500;font-size:14px">Ada Obi</span><span style="font-size:12px;color:var(--vy-muted);overflow:hidden;text-overflow:ellipsis">{{ email }}</span></span></div>
+  </aside>
+  </sc-if>
+  <div style="flex:1;min-width:0;display:flex;flex-direction:column;height:100%">
+    <header style="height:{{ headerH }};flex:none;display:flex;align-items:center;gap:8px;padding:0 {{ padX }};border-bottom:1px solid var(--color-divider)">
+      <button onClick="{{ h.openWs }}" aria-label="Switch workspace" style="all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 10px 4px 4px;border:1px solid var(--color-divider);min-width:0">
+        <span style="width:34px;height:34px;background:{{ wsv.avBg }};color:{{ wsv.avFg }};display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex:none">{{ wsv.ini }}</span>
+        <span style="display:flex;flex-direction:column;min-width:0;line-height:1.2"><span style="font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px">{{ wsv.name }}</span><span style="font-size:12px;color:var(--vy-muted)">{{ wsv.role }}</span></span>
+        <vy-icon name="chevrons-up-down" size="16"></vy-icon>
+      </button>
+      <div style="flex:1"></div>
+      <button class="btn btn-ghost" onClick="{{ h.bell }}" aria-label="Notifications" style="width:44px;padding:0;color:var(--color-text);position:relative"><vy-icon name="bell" size="20"></vy-icon><span style="position:absolute;top:10px;right:11px;width:7px;height:7px;background:var(--vy-err)"></span></button>
+      <sc-if value="{{ isM }}"><button class="btn btn-ghost" onClick="{{ h.toggleTheme }}" aria-label="Toggle dark mode" style="width:44px;padding:0;color:var(--color-text)"><vy-icon name="{{ themeIcon }}" size="20"></vy-icon></button></sc-if>
+    </header>
+    <sc-if value="{{ banner.show }}" hint-placeholder-val="{{ false }}">
+      <div role="alert" style="flex:none;display:flex;align-items:center;gap:10px;padding:10px {{ padX }};background:{{ banner.bg }};border-bottom:1px solid var(--color-divider);font-size:14px">
+        <span style="color:{{ banner.fg }};display:inline-flex"><vy-icon name="{{ banner.icon }}" size="18"></vy-icon></span>
+        <span style="flex:1;min-width:0;text-wrap:pretty">{{ banner.text }}</span>
+        <button class="btn btn-secondary" onClick="{{ banner.act }}" style="min-height:36px;font-size:14px;background:var(--color-bg)">{{ banner.cta }}</button>
+      </div>
+    </sc-if>
+    <div ref="{{ contentRef }}" data-scroll="1" style="flex:1;overflow:auto;min-height:0">
+      <div style="padding:{{ padY }} {{ padX }} 40px;max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:20px">
+
+<sc-if value="{{ s.library }}" hint-placeholder-val="{{ true }}">
+  <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap">
+    <div><h1 style="font-size:{{ h1 }};margin:0">Library</h1><p style="margin:0;color:var(--vy-muted);font-size:14px">{{ lib.countText }}</p></div>
+    <sc-if value="{{ isD }}"><button class="btn btn-secondary" onClick="{{ h.toUpload }}"><vy-icon name="upload" size="18"></vy-icon>Upload video</button></sc-if>
+  </div>
+  <div style="position:relative;color:var(--vy-muted)"><span style="position:absolute;left:12px;top:12px;display:inline-flex"><vy-icon name="search" size="20"></vy-icon></span><input class="input" value="{{ search }}" onChange="{{ h.onSearch }}" placeholder="Search videos" aria-label="Search videos" style="padding-left:42px"></div>
+  <sc-if value="{{ lib.loading }}" hint-placeholder-val="{{ false }}">
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px">
+      <sc-for list="{{ skel }}" as="k"><div style="border:1px solid var(--color-divider)"><div style="aspect-ratio:3/4;background:var(--color-surface);animation:vy-pulse 1.4s ease-in-out infinite"></div><div style="padding:10px;display:flex;flex-direction:column;gap:8px"><div style="height:12px;width:85%;background:var(--color-surface);animation:vy-pulse 1.4s ease-in-out infinite"></div><div style="height:10px;width:50%;background:var(--color-surface);animation:vy-pulse 1.4s ease-in-out infinite"></div></div></div></sc-for>
+    </div>
+  </sc-if>
+  <sc-if value="{{ lib.empty }}" hint-placeholder-val="{{ false }}">
+    <div class="blueprint" style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding:48px 20px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <span style="color:var(--color-accent-700)"><vy-icon name="film" size="32"></vy-icon></span>
+      <h3 style="margin:0">No videos yet</h3>
+      <p style="margin:0;color:var(--vy-muted);max-width:300px;text-wrap:pretty">Upload a short video, up to 60 seconds, and post it to YouTube and TikTok in one go.</p>
+      <button class="btn btn-primary blueprint" onClick="{{ h.toUpload }}"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>Upload video</button>
+    </div>
+  </sc-if>
+  <sc-if value="{{ lib.noResults }}" hint-placeholder-val="{{ false }}">
+    <div style="padding:32px 0;text-align:center;color:var(--vy-muted)">No videos match "{{ search }}". <button class="btn btn-ghost" onClick="{{ h.clearSearch }}">Clear search</button></div>
+  </sc-if>
+  <sc-if value="{{ lib.list }}" hint-placeholder-val="{{ true }}">
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px">
+      <sc-for list="{{ lib.videos }}" as="v" hint-placeholder-count="6">
+        <div style="border:1px solid var(--color-divider);display:flex;flex-direction:column">
+          <button onClick="{{ v.open }}" aria-label="Post this video" style="all:unset;cursor:pointer;display:block;aspect-ratio:3/4;background:{{ v.thumb }};position:relative">
+            <span style="position:absolute;left:8px;top:8px;font:500 10px/1 ui-monospace,monospace;color:rgb(0 0 0/.55)">thumbnail</span>
+            <span style="position:absolute;right:6px;bottom:6px;background:rgb(0 0 0/.72);color:#fff;font-size:12px;padding:2px 6px">{{ v.dur }}</span>
+          </button>
+          <div style="padding:10px;display:flex;flex-direction:column;gap:6px;flex:1">
+            <div style="font-weight:500;font-size:14px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">{{ v.title }}</div>
+            <div style="display:flex;align-items:center;gap:6px;margin-top:auto">
+              <span class="tag" style="background:{{ v.stBg }};color:{{ v.stFg }};padding:2px 6px">{{ v.stLabel }}</span>
+              <span style="font-size:12px;color:var(--vy-muted);flex:1">{{ v.date }}</span>
+              <sc-if value="{{ v.canDel }}"><button class="btn btn-ghost" onClick="{{ v.del }}" aria-label="Delete video" style="width:36px;min-height:36px;padding:0;color:var(--vy-muted)"><vy-icon name="trash-2" size="16"></vy-icon></button></sc-if>
+            </div>
+          </div>
+        </div>
+      </sc-for>
+    </div>
+  </sc-if>
+</sc-if>
+
+<sc-if value="{{ s.upload }}" hint-placeholder-val="{{ false }}">
+  <div><h1 style="font-size:{{ h1 }};margin:0">Upload video</h1><p style="margin:0;color:var(--vy-muted)">One upload, ready for YouTube Shorts and TikTok.</p></div>
+  <sc-if value="{{ onboardUpload }}"><div style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--color-accent-700)">Step 3 of 3 · First upload</div></sc-if>
+  <div style="display:flex;flex-wrap:wrap;gap:8px">
+    <span class="tag tag-neutral" style="gap:6px;font-size:13px;padding:5px 10px"><vy-icon name="film" size="16"></vy-icon>MP4 or MOV</span>
+    <span class="tag tag-neutral" style="gap:6px;font-size:13px;padding:5px 10px"><vy-icon name="timer" size="16"></vy-icon>Up to 60 seconds</span>
+    <span class="tag tag-neutral" style="gap:6px;font-size:13px;padding:5px 10px"><vy-icon name="hard-drive" size="16"></vy-icon>Up to 50 MB</span>
+  </div>
+  <sc-if value="{{ up.idle }}" hint-placeholder-val="{{ true }}">
+    <button onClick="{{ h.startUpload }}" style="all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;min-height:{{ dropH }};padding:32px 20px;border:1.5px dashed var(--color-accent);background:color-mix(in srgb,var(--color-accent) 5%,transparent)">
+      <span style="color:var(--color-accent-700)"><vy-icon name="cloud-upload" size="36"></vy-icon></span>
+      <span style="font:600 22px/1.1 var(--font-heading)">{{ up.dropTitle }}</span>
+      <span style="color:var(--vy-muted);font-size:14px">{{ up.dropSub }}</span>
+    </button>
+    <p style="margin:0;font-size:13px;color:var(--vy-muted)">If your connection drops, the upload picks up where it stopped.</p>
+  </sc-if>
+  <sc-if value="{{ up.uploading }}" hint-placeholder-val="{{ false }}">
+    <div class="blueprint" style="padding:18px;display:flex;flex-direction:column;gap:14px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <div style="display:flex;gap:12px;align-items:center">
+        <div style="width:42px;height:56px;flex:none;background:repeating-linear-gradient(135deg,var(--color-surface) 0 6px,var(--color-divider) 6px 12px)"></div>
+        <div style="flex:1;min-width:0"><div style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">jollof-round-2.mp4</div><div style="font-size:13px;color:var(--vy-muted)">{{ up.mbText }} · {{ up.leftText }}</div></div>
+        <div style="font:600 20px/1 var(--font-heading)">{{ up.pctText }}</div>
+      </div>
+      <div role="progressbar" aria-label="Upload progress" aria-valuenow="{{ upPct }}" style="height:6px;background:var(--color-surface)"><div style="height:100%;width:{{ up.pctText }};background:var(--color-accent);transition:width .3s"></div></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><span style="font-size:13px;color:var(--vy-muted)">Keep this tab open until it reaches 100%.</span><button class="btn btn-secondary" onClick="{{ h.cancelUpload }}">Cancel</button></div>
+    </div>
+  </sc-if>
+  <sc-if value="{{ up.success }}" hint-placeholder-val="{{ false }}">
+    <div class="blueprint" style="padding:18px;display:flex;flex-direction:column;gap:18px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <div style="display:flex;gap:8px;align-items:center;color:var(--vy-ok);font-weight:500"><vy-icon name="circle-check" size="20"></vy-icon>Upload complete<span style="color:var(--vy-muted);font-weight:400">· 0:52 · 32.1 MB</span></div>
+      <div style="display:flex;flex-wrap:wrap;gap:20px">
+        <div style="width:140px;aspect-ratio:9/16;background:{{ up.coverBg }};position:relative;flex:none;border:1px solid var(--color-divider)"><span style="position:absolute;left:6px;bottom:6px;font:500 10px/1.2 ui-monospace,monospace;background:rgb(0 0 0/.6);color:#fff;padding:3px 5px">cover · {{ up.coverAt }}</span></div>
+        <div style="flex:1 1 220px;display:flex;flex-direction:column;gap:14px;min-width:0">
+          <div class="field"><label>Video title</label><input class="input" value="{{ upTitle }}" onChange="{{ h.onUpTitle }}"></div>
+          <div><div style="font-size:12px;color:var(--vy-muted);margin-bottom:6px">Cover frame, captured from your video</div>
+            <div style="display:flex;gap:8px"><sc-for list="{{ up.frames }}" as="fr"><button onClick="{{ fr.pick }}" aria-label="{{ fr.label }}" style="width:44px;height:62px;padding:0;cursor:pointer;background:{{ fr.bg }};border:2px solid {{ fr.bd }};outline-offset:2px"></button></sc-for></div>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-primary blueprint" onClick="{{ h.createFromUpload }}"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>Create post<vy-icon name="arrow-right" size="18"></vy-icon></button><button class="btn btn-secondary" onClick="{{ h.resetUpload }}">Upload another</button></div>
+    </div>
+  </sc-if>
+  <sc-if value="{{ up.error }}" hint-placeholder-val="{{ false }}">
+    <div role="alert" style="border:1px solid var(--vy-err);padding:18px;display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;gap:12px;align-items:flex-start">
+        <span style="width:40px;height:40px;flex:none;background:var(--vy-err-bg);color:var(--vy-err);display:inline-flex;align-items:center;justify-content:center"><vy-icon name="{{ up.errIcon }}" size="20"></vy-icon></span>
+        <div><h4 style="margin:0 0 4px">{{ up.errTitle }}</h4><p style="margin:0;font-size:14px;text-wrap:pretty">{{ up.errMsg }}</p></div>
+      </div>
+      <sc-if value="{{ up.isNet }}"><div style="height:6px;background:var(--color-surface)"><div style="height:100%;width:64%;background:var(--vy-warn)"></div></div></sc-if>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <sc-if value="{{ up.isNet }}"><button class="btn btn-primary" onClick="{{ h.retryUpload }}"><vy-icon name="refresh-cw" size="18"></vy-icon>Retry upload</button><button class="btn btn-secondary" onClick="{{ h.resetUpload }}">Cancel</button></sc-if>
+        <sc-if value="{{ up.notNet }}"><button class="btn btn-primary" onClick="{{ h.startUpload }}">Choose another file</button></sc-if>
+      </div>
+    </div>
+  </sc-if>
+</sc-if>
+
+<sc-if value="{{ s.composer }}" hint-placeholder-val="{{ false }}">
+  <div style="display:flex;flex-direction:column;gap:4px">
+    <button class="btn btn-ghost" onClick="{{ h.toLibrary }}" style="align-self:flex-start;color:var(--color-text);margin-left:-6px"><vy-icon name="arrow-left" size="18"></vy-icon>Library</button>
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:6px 16px;flex-wrap:wrap">
+      <h1 style="font-size:{{ h1 }};margin:0">New post</h1>
+      <div style="display:flex;align-items:center;gap:6px 14px;font-size:13px;color:var(--vy-muted);flex-wrap:wrap">
+        <span style="display:inline-flex;align-items:center;gap:6px"><vy-icon name="briefcase" size="15"></vy-icon>{{ comp.wsName }}</span>
+        <span role="status" aria-live="polite" style="display:inline-flex;align-items:center;gap:6px"><span style="display:inline-flex;animation:{{ comp.draft.spin }}"><vy-icon name="{{ comp.draft.icon }}" size="15"></vy-icon></span>{{ comp.draft.text }}</span>
+      </div>
+    </div>
+  </div>
+
+  <sc-if value="{{ comp.offline }}"><div role="status" style="display:flex;gap:10px;align-items:flex-start;padding:12px;background:var(--vy-warn-bg);font-size:14px"><span style="color:var(--vy-warn);display:inline-flex"><vy-icon name="wifi-off" size="18"></vy-icon></span><span style="flex:1;text-wrap:pretty"><strong>You're offline.</strong> Your draft is saved on this device and you can keep editing. Publishing comes back when you reconnect.</span></div></sc-if>
+  <sc-if value="{{ comp.ro }}"><div role="status" style="display:flex;gap:10px;align-items:flex-start;padding:12px;background:var(--color-accent-100);color:var(--color-accent-900);font-size:14px"><span style="display:inline-flex"><vy-icon name="lock" size="18"></vy-icon></span><span style="flex:1;text-wrap:pretty"><strong>You don't have permission to publish.</strong> You're a Viewer in {{ comp.wsName }}, so this draft is read-only. Ask an Admin to make you an Editor.</span></div></sc-if>
+
+  <sc-if value="{{ comp.loading }}">
+    <div aria-busy="true" aria-label="Loading composer" style="display:flex;flex-direction:column;gap:16px">
+      <div style="height:84px;background:var(--color-surface);animation:vy-pulse 1.4s ease-in-out infinite"></div>
+      <div style="height:14px;width:30%;background:var(--color-surface);animation:vy-pulse 1.4s ease-in-out infinite"></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px"><sc-for list="{{ skel3 }}" as="k"><div style="height:64px;border:1px solid var(--color-divider);background:var(--color-surface);animation:vy-pulse 1.4s ease-in-out infinite"></div></sc-for></div>
+      <div style="height:44px;background:var(--color-surface);animation:vy-pulse 1.4s ease-in-out infinite"></div>
+      <div style="height:130px;background:var(--color-surface);animation:vy-pulse 1.4s ease-in-out infinite"></div>
+      <div style="height:180px;background:var(--color-surface);animation:vy-pulse 1.4s ease-in-out infinite"></div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ comp.loaded }}" hint-placeholder-val="{{ true }}">
+  <div style="display:{{ comp.layout }};flex-direction:column;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:24px;align-items:start">
+    <div style="order:{{ comp.formOrder }};display:flex;flex-direction:column;gap:24px;min-width:0">
+
+      <section data-field="accounts" class="blueprint" style="padding:16px;display:flex;flex-direction:column;gap:14px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap"><h4 style="margin:0">Accounts</h4><span aria-live="polite" style="font-size:13px;font-weight:600">{{ comp.selText }}</span></div>
+        <sc-if value="{{ comp.noAccounts }}">
+          <div style="display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:16px;border:1px dashed var(--color-divider)">
+            <span style="color:var(--color-accent-700)"><vy-icon name="link" size="24"></vy-icon></span>
+            <div style="font-weight:600">No accounts connected yet</div>
+            <p style="margin:0;font-size:14px;color:var(--vy-muted);text-wrap:pretty">Connect a YouTube channel or TikTok account to {{ comp.wsName }} to choose where this video goes. You'll approve access on their site.</p>
+            <button class="btn btn-primary blueprint" onClick="{{ h.connect }}"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><vy-icon name="plus" size="18"></vy-icon>Connect an account</button>
+          </div>
+        </sc-if>
+        <sc-for list="{{ comp.groups }}" as="g">
+          <div role="group" aria-label="{{ g.pName }} accounts" style="display:flex;flex-direction:column;gap:8px">
+            <div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--vy-muted)"><span style="width:16px;height:16px;background:{{ g.pbg }};color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:{{ g.pfs }};line-height:1;box-shadow:inset 0 0 0 1px rgb(255 255 255/.25)">{{ g.pg }}</span>{{ g.pName }}</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px">
+              <sc-for list="{{ g.accounts }}" as="a">
+                <div style="display:flex;align-items:center;border:1px {{ a.bstyle }} {{ a.bd }};background:{{ a.bg }}">
+                  <button role="checkbox" aria-checked="{{ a.on }}" aria-disabled="{{ a.dis }}" onClick="{{ a.toggle }}" style="all:unset;box-sizing:border-box;cursor:{{ a.cursor }};flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:10px 12px;min-height:64px">
+                    <span style="width:20px;height:20px;flex:none;border:1.5px solid {{ a.ckBd }};background:{{ a.ckBg }};color:var(--color-bg);display:inline-flex;align-items:center;justify-content:center;opacity:{{ a.op }}"><span style="opacity:{{ a.ckOp }};display:inline-flex"><vy-icon name="check" size="14" stroke="2.5"></vy-icon></span></span>
+                    <span style="position:relative;flex:none;opacity:{{ a.op }}"><span style="width:36px;height:36px;background:{{ a.avBg }};color:{{ a.avFg }};display:inline-flex;align-items:center;justify-content:center;font-weight:600;font-size:13px">{{ a.ini }}</span><span style="position:absolute;right:-5px;bottom:-5px;width:16px;height:16px;background:{{ a.pbg }};color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:{{ a.pfs }};line-height:1;box-shadow:0 0 0 2px var(--color-bg)">{{ a.pg }}</span></span>
+                    <span style="display:flex;flex-direction:column;min-width:0;line-height:1.3">
+                      <span style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ a.name }}</span>
+                      <span style="font-size:12px;color:var(--vy-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ a.handle }}</span>
+                      <span style="font-size:12px;color:{{ a.subFg }};display:inline-flex;align-items:center;gap:4px"><span style="display:inline-flex;animation:{{ a.spin }}"><vy-icon name="{{ a.subIcon }}" size="13"></vy-icon></span>{{ a.sub }}</span>
+                    </span>
+                  </button>
+                  <sc-if value="{{ a.showRe }}"><button class="btn btn-secondary" onClick="{{ a.reconnect }}" style="margin-right:8px;min-height:40px;font-size:14px;flex:none">Reconnect</button></sc-if>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </sc-for>
+        <div style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--vy-muted)"><span style="width:16px;height:16px;background:#C13584;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:10px;opacity:.5">◎</span>Instagram is coming soon.</div>
+        <sc-for list="{{ comp.iss.accounts }}" as="is"><div role="alert" style="display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:10px 12px;background:{{ is.bg }};font-size:14px"><span style="color:{{ is.fg }};display:inline-flex"><vy-icon name="{{ is.icon }}" size="18"></vy-icon></span><span style="flex:1 1 180px;text-wrap:pretty"><strong style="color:{{ is.fg }}">{{ is.tag }}:</strong> {{ is.text }}</span><sc-if value="{{ is.hasFix }}"><button class="btn btn-secondary" onClick="{{ is.doFix }}" style="min-height:36px;font-size:14px;background:var(--color-bg)">{{ is.fixLabel }}</button></sc-if></div></sc-for>
+      </section>
+
+      <section class="blueprint" style="padding:16px;display:flex;flex-direction:column;gap:16px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+        <div><h4 style="margin:0">Shared content</h4><p style="margin:0;font-size:13px;color:var(--vy-muted)">Changes here update every platform that isn't customized.</p></div>
+        <div data-field="title" style="display:flex;flex-direction:column;gap:8px">
+          <div class="field"><label style="display:flex;flex-direction:column;gap:5px;margin:0"><span style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>Title · used by YouTube, optional elsewhere</span><sc-if value="{{ comp.showTitleCnt }}"><span style="display:inline-flex;align-items:center;gap:4px;color:{{ comp.titleCnt.fg }};font-weight:{{ comp.titleCnt.fw }};font-variant-numeric:tabular-nums"><sc-if value="{{ comp.titleCnt.hasIcon }}"><vy-icon name="{{ comp.titleCnt.icon }}" size="14"></vy-icon></sc-if>{{ comp.titleCnt.text }}<sc-if value="{{ comp.titleCnt.hasIcon }}"> · {{ comp.titleCnt.extra }}</sc-if></span></sc-if></span><input class="input" value="{{ comp.title }}" onChange="{{ h.onTitle }}" disabled="{{ comp.ro }}" placeholder="What's this video about?"></label></div>
+          <sc-for list="{{ comp.iss.title }}" as="is"><div role="alert" style="display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:10px 12px;background:{{ is.bg }};font-size:14px"><span style="color:{{ is.fg }};display:inline-flex"><vy-icon name="{{ is.icon }}" size="18"></vy-icon></span><span style="flex:1 1 180px;text-wrap:pretty"><strong style="color:{{ is.fg }}">{{ is.tag }}:</strong> {{ is.text }}</span><sc-if value="{{ is.hasFix }}"><button class="btn btn-secondary" onClick="{{ is.doFix }}" style="min-height:36px;font-size:14px;background:var(--color-bg)">{{ is.fixLabel }}</button></sc-if></div></sc-for>
+        </div>
+        <div data-field="caption" style="display:flex;flex-direction:column;gap:8px">
+          <div class="field"><label style="display:flex;flex-direction:column;gap:5px;margin:0">Caption<textarea class="input" value="{{ comp.caption }}" onChange="{{ h.onCaption }}" disabled="{{ comp.ro }}" placeholder="Say something about the video. Hashtags work on both platforms." style="min-height:130px;padding:10px 12px"></textarea></label></div>
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;font-size:12px">
+            <span style="display:inline-flex;align-items:center;gap:4px;color:{{ comp.capC.fg }};font-weight:{{ comp.capC.fw }};font-variant-numeric:tabular-nums"><sc-if value="{{ comp.capC.hasIcon }}"><vy-icon name="{{ comp.capC.icon }}" size="14"></vy-icon></sc-if>{{ comp.capC.text }}<sc-if value="{{ comp.capC.hasIcon }}"> · {{ comp.capC.extra }}</sc-if></span>
+            <span style="color:var(--vy-muted)">{{ comp.strictText }}</span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span style="font-size:12px;color:var(--vy-muted)">Recent hashtags</span><sc-for list="{{ comp.recent }}" as="r"><button onClick="{{ r.add }}" aria-pressed="{{ r.used }}" style="all:unset;box-sizing:border-box;cursor:pointer;min-height:36px;padding:0 10px;border:1px solid {{ r.bd }};color:{{ r.fg }};font-size:13px;display:inline-flex;align-items:center">{{ r.tg }}</button></sc-for></div>
+          <sc-for list="{{ comp.iss.caption }}" as="is"><div role="alert" style="display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:10px 12px;background:{{ is.bg }};font-size:14px"><span style="color:{{ is.fg }};display:inline-flex"><vy-icon name="{{ is.icon }}" size="18"></vy-icon></span><span style="flex:1 1 180px;text-wrap:pretty"><strong style="color:{{ is.fg }}">{{ is.tag }}:</strong> {{ is.text }}</span><sc-if value="{{ is.hasFix }}"><button class="btn btn-secondary" onClick="{{ is.doFix }}" style="min-height:36px;font-size:14px;background:var(--color-bg)">{{ is.fixLabel }}</button></sc-if></div></sc-for>
+        </div>
+      </section>
+
+      <section data-field="overrides" class="blueprint" style="padding:16px;display:flex;flex-direction:column;gap:16px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+        <div><h4 style="margin:0">Per platform</h4><p style="margin:0;font-size:13px;color:var(--vy-muted)">Each platform uses the shared text unless you customize it.</p></div>
+        <sc-if value="{{ comp.noTabs }}"><p style="margin:0;font-size:14px;color:var(--vy-muted)">Select an account above to adjust its platform's caption and settings.</p></sc-if>
+        <sc-if value="{{ comp.hasTabs }}">
+          <div role="tablist" style="display:flex;gap:4px;border-bottom:1px solid var(--color-divider);overflow-x:auto">
+            <sc-for list="{{ comp.tabs }}" as="tb">
+              <button role="tab" aria-selected="{{ tb.on }}" onClick="{{ tb.set }}" style="all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:8px;min-height:48px;padding:0 12px;color:{{ tb.fg }};font-weight:{{ tb.fw }};box-shadow:inset 0 -2px 0 {{ tb.bd }};white-space:nowrap">
+                <span style="width:18px;height:18px;background:{{ tb.pbg }};color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:{{ tb.pfs }};line-height:1;box-shadow:inset 0 0 0 1px rgb(255 255 255/.25)">{{ tb.pg }}</span>{{ tb.pName }}
+                <span class="tag tag-neutral" style="padding:1px 6px;font-size:11px">{{ tb.state }}</span>
+                <sc-if value="{{ tb.hasErr }}"><span style="display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--vy-err)"><vy-icon name="circle-alert" size="14"></vy-icon>{{ tb.errLabel }}</span></sc-if>
+              </button>
+            </sc-for>
+          </div>
+
+          <sc-if value="{{ comp.tabYt }}">
+            <div data-field="yt" role="tabpanel" style="display:flex;flex-direction:column;gap:16px">
+              <div style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--vy-muted)"><vy-icon name="{{ comp.yt.statusIcon }}" size="15"></vy-icon>{{ comp.yt.status }}</div>
+              <button role="switch" aria-checked="{{ comp.yt.swOn }}" onClick="{{ h.toggleYt }}" disabled="{{ comp.ro }}" style="all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:12px;min-height:44px">
+                <span style="width:44px;height:24px;flex:none;background:{{ comp.yt.swBg }};position:relative;transition:background .15s"><span style="position:absolute;top:3px;left:3px;width:18px;height:18px;background:var(--color-bg);transform:translateX({{ comp.yt.swX }});transition:transform .15s"></span></span>
+                <span style="font-weight:500">Customize for YouTube</span>
+              </button>
+              <sc-if value="{{ comp.yt.off }}">
+                <div style="padding:12px;border:1px dashed var(--color-divider);font-size:14px;display:flex;flex-direction:column;gap:6px">
+                  <span style="font-weight:600">{{ comp.yt.sharedTitle }}</span><span style="color:var(--vy-muted);overflow-wrap:anywhere">{{ comp.yt.sharedCap }}</span>
+                  <span style="display:flex;gap:4px 14px;flex-wrap:wrap;font-size:12px"><span style="display:inline-flex;align-items:center;gap:4px;color:{{ comp.yt.titleCnt.fg }};font-weight:{{ comp.yt.titleCnt.fw }}"><sc-if value="{{ comp.yt.titleCnt.hasIcon }}"><vy-icon name="{{ comp.yt.titleCnt.icon }}" size="14"></vy-icon></sc-if>Title {{ comp.yt.titleCnt.text }}</span><span style="display:inline-flex;align-items:center;gap:4px;color:{{ comp.yt.descCnt.fg }};font-weight:{{ comp.yt.descCnt.fw }}"><sc-if value="{{ comp.yt.descCnt.hasIcon }}"><vy-icon name="{{ comp.yt.descCnt.icon }}" size="14"></vy-icon></sc-if>Caption {{ comp.yt.descCnt.text }}</span></span>
+                </div>
+              </sc-if>
+              <sc-if value="{{ comp.yt.on }}">
+                <div class="field"><label style="display:flex;flex-direction:column;gap:5px;margin:0"><span style="display:flex;justify-content:space-between;gap:8px"><span>YouTube title</span><span style="display:inline-flex;align-items:center;gap:4px;color:{{ comp.yt.titleCnt.fg }};font-weight:{{ comp.yt.titleCnt.fw }}"><sc-if value="{{ comp.yt.titleCnt.hasIcon }}"><vy-icon name="{{ comp.yt.titleCnt.icon }}" size="14"></vy-icon></sc-if>{{ comp.yt.titleCnt.text }}<sc-if value="{{ comp.yt.titleCnt.hasIcon }}"> · {{ comp.yt.titleCnt.extra }}</sc-if></span></span><input class="input" value="{{ comp.yt.title }}" onChange="{{ h.onYtTitle }}" disabled="{{ comp.ro }}"></label></div>
+                <div class="field"><label style="display:flex;flex-direction:column;gap:5px;margin:0"><span style="display:flex;justify-content:space-between;gap:8px"><span>YouTube caption</span><span style="display:inline-flex;align-items:center;gap:4px;color:{{ comp.yt.descCnt.fg }};font-weight:{{ comp.yt.descCnt.fw }}"><sc-if value="{{ comp.yt.descCnt.hasIcon }}"><vy-icon name="{{ comp.yt.descCnt.icon }}" size="14"></vy-icon></sc-if>{{ comp.yt.descCnt.text }}<sc-if value="{{ comp.yt.descCnt.hasIcon }}"> · {{ comp.yt.descCnt.extra }}</sc-if></span></span><textarea class="input" value="{{ comp.yt.caption }}" onChange="{{ h.onYtDesc }}" disabled="{{ comp.ro }}" style="min-height:110px;padding:10px 12px"></textarea></label></div>
+                <button class="btn btn-ghost" onClick="{{ h.resetYt }}" style="align-self:flex-start;margin-left:-6px"><vy-icon name="rotate-ccw" size="16"></vy-icon>Reset to shared</button>
+              </sc-if>
+              <div role="radiogroup" aria-label="Visibility" style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;color:var(--vy-muted)">Visibility</span>
+                <div class="seg" style="align-self:flex-start"><sc-for list="{{ comp.yt.priv }}" as="o"><button role="radio" aria-checked="{{ o.on }}" onClick="{{ o.set }}" style="all:unset;box-sizing:border-box;cursor:pointer;padding:0 16px;min-height:44px;display:inline-flex;align-items:center;font-size:14px;background:{{ o.bg }};color:{{ o.fg }};border-right:1px solid var(--color-divider)">{{ o.label }}</button></sc-for></div>
+              </div>
+              <sc-for list="{{ comp.iss.yt }}" as="is"><div role="alert" style="display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:10px 12px;background:{{ is.bg }};font-size:14px"><span style="color:{{ is.fg }};display:inline-flex"><vy-icon name="{{ is.icon }}" size="18"></vy-icon></span><span style="flex:1 1 180px;text-wrap:pretty"><strong style="color:{{ is.fg }}">{{ is.tag }}:</strong> {{ is.text }}</span><sc-if value="{{ is.hasFix }}"><button class="btn btn-secondary" onClick="{{ is.doFix }}" style="min-height:36px;font-size:14px;background:var(--color-bg)">{{ is.fixLabel }}</button></sc-if></div></sc-for>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ comp.tabTt }}">
+            <div data-field="tt" role="tabpanel" style="display:flex;flex-direction:column;gap:16px">
+              <div style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--vy-muted)"><vy-icon name="{{ comp.tt.statusIcon }}" size="15"></vy-icon>{{ comp.tt.status }} · TikTok has no title</div>
+              <button role="switch" aria-checked="{{ comp.tt.swOn }}" onClick="{{ h.toggleTt }}" disabled="{{ comp.ro }}" style="all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:12px;min-height:44px">
+                <span style="width:44px;height:24px;flex:none;background:{{ comp.tt.swBg }};position:relative;transition:background .15s"><span style="position:absolute;top:3px;left:3px;width:18px;height:18px;background:var(--color-bg);transform:translateX({{ comp.tt.swX }});transition:transform .15s"></span></span>
+                <span style="font-weight:500">Customize for TikTok</span>
+              </button>
+              <sc-if value="{{ comp.tt.off }}">
+                <div style="padding:12px;border:1px dashed var(--color-divider);font-size:14px;display:flex;flex-direction:column;gap:6px">
+                  <span style="color:var(--vy-muted);overflow-wrap:anywhere">{{ comp.tt.sharedCap }}</span>
+                  <span style="display:inline-flex;align-items:center;gap:4px;font-size:12px;color:{{ comp.tt.capCnt.fg }};font-weight:{{ comp.tt.capCnt.fw }}"><sc-if value="{{ comp.tt.capCnt.hasIcon }}"><vy-icon name="{{ comp.tt.capCnt.icon }}" size="14"></vy-icon></sc-if>{{ comp.tt.capCnt.text }}<sc-if value="{{ comp.tt.capCnt.hasIcon }}"> · {{ comp.tt.capCnt.extra }}</sc-if></span>
+                </div>
+              </sc-if>
+              <sc-if value="{{ comp.tt.on }}">
+                <div class="field"><label style="display:flex;flex-direction:column;gap:5px;margin:0"><span style="display:flex;justify-content:space-between;gap:8px"><span>TikTok caption</span><span style="display:inline-flex;align-items:center;gap:4px;color:{{ comp.tt.capCnt.fg }};font-weight:{{ comp.tt.capCnt.fw }}"><sc-if value="{{ comp.tt.capCnt.hasIcon }}"><vy-icon name="{{ comp.tt.capCnt.icon }}" size="14"></vy-icon></sc-if>{{ comp.tt.capCnt.text }}<sc-if value="{{ comp.tt.capCnt.hasIcon }}"> · {{ comp.tt.capCnt.extra }}</sc-if></span></span><textarea class="input" value="{{ comp.tt.caption }}" onChange="{{ h.onTtCap }}" disabled="{{ comp.ro }}" style="min-height:120px;padding:10px 12px"></textarea></label></div>
+                <button class="btn btn-ghost" onClick="{{ h.resetTt }}" style="align-self:flex-start;margin-left:-6px"><vy-icon name="rotate-ccw" size="16"></vy-icon>Reset to shared</button>
+              </sc-if>
+              <div role="radiogroup" aria-label="Who can view" style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;color:var(--vy-muted)">Who can view</span>
+                <div class="seg" style="align-self:flex-start"><sc-for list="{{ comp.tt.priv }}" as="o"><button role="radio" aria-checked="{{ o.on }}" onClick="{{ o.set }}" style="all:unset;box-sizing:border-box;cursor:pointer;padding:0 14px;min-height:44px;display:inline-flex;align-items:center;font-size:14px;background:{{ o.bg }};color:{{ o.fg }};border-right:1px solid var(--color-divider)">{{ o.label }}</button></sc-for></div>
+              </div>
+              <button role="switch" aria-checked="{{ comp.tt.comments.swOn }}" onClick="{{ h.toggleComments }}" disabled="{{ comp.ro }}" style="all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:12px;min-height:44px">
+                <span style="width:44px;height:24px;flex:none;background:{{ comp.tt.comments.swBg }};position:relative"><span style="position:absolute;top:3px;left:3px;width:18px;height:18px;background:var(--color-bg);transform:translateX({{ comp.tt.comments.swX }});transition:transform .15s"></span></span>
+                <span style="font-weight:500">Allow comments</span>
+              </button>
+              <div style="display:flex;gap:10px;padding:10px 12px;background:var(--color-accent-100);color:var(--color-accent-900);font-size:13px"><span style="display:inline-flex"><vy-icon name="info" size="16"></vy-icon></span><span style="text-wrap:pretty">Posts may be restricted to private until TikTok approves Vyral.</span></div>
+              <sc-for list="{{ comp.iss.tt }}" as="is"><div role="alert" style="display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:10px 12px;background:{{ is.bg }};font-size:14px"><span style="color:{{ is.fg }};display:inline-flex"><vy-icon name="{{ is.icon }}" size="18"></vy-icon></span><span style="flex:1 1 180px;text-wrap:pretty"><strong style="color:{{ is.fg }}">{{ is.tag }}:</strong> {{ is.text }}</span><sc-if value="{{ is.hasFix }}"><button class="btn btn-secondary" onClick="{{ is.doFix }}" style="min-height:36px;font-size:14px;background:var(--color-bg)">{{ is.fixLabel }}</button></sc-if></div></sc-for>
+            </div>
+          </sc-if>
+        </sc-if>
+      </section>
+    </div>
+
+    <div style="display:{{ comp.sideDisplay }};flex-direction:column;gap:24px;position:sticky;top:0;min-width:0">
+      <section data-field="video" class="blueprint" style="order:{{ comp.vOrder }};padding:16px;display:flex;flex-direction:column;gap:12px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+        <sc-if value="{{ comp.noVideo }}">
+          <h4 style="margin:0">Video</h4>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-secondary" onClick="{{ h.toLibrary }}">From library</button><button class="btn btn-secondary" onClick="{{ h.toUpload }}"><vy-icon name="upload" size="18"></vy-icon>Upload</button></div>
+        </sc-if>
+        <sc-if value="{{ comp.hasVideo }}">
+          <sc-if value="{{ comp.videoClosed }}">
+            <button onClick="{{ h.toggleVideo }}" aria-expanded="false" aria-label="Show video preview" style="all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:12px;align-items:center;min-height:56px;width:100%">
+              <span style="width:40px;height:56px;flex:none;background:{{ comp.v.thumb }}"></span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3"><span style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ comp.v.title }}</span><span style="font-size:13px;color:var(--vy-muted)">{{ comp.v.dur }} · {{ comp.v.size }}</span></span>
+              <vy-icon name="chevron-down" size="20"></vy-icon>
+            </button>
+          </sc-if>
+          <sc-if value="{{ comp.videoOpen }}">
+            <div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap">
+              <div style="width:124px;aspect-ratio:9/16;flex:none;background:{{ comp.v.thumb }};position:relative;border:1px solid var(--color-divider)">
+                <span style="position:absolute;left:6px;top:6px;font:500 10px/1 ui-monospace,monospace;color:rgb(0 0 0/.55)">preview</span>
+                <button onClick="{{ h.play }}" aria-label="Play preview" style="all:unset;cursor:pointer;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:48px;height:48px;background:rgb(0 0 0/.7);color:#fff;display:flex;align-items:center;justify-content:center"><vy-icon name="play" size="22"></vy-icon></button>
+                <span style="position:absolute;right:4px;bottom:4px;background:rgb(0 0 0/.72);color:#fff;font-size:11px;padding:1px 5px">{{ comp.v.dur }}</span>
+              </div>
+              <div style="flex:1 1 140px;min-width:0;display:flex;flex-direction:column;gap:4px">
+                <div style="font:600 20px/1.15 var(--font-heading)">{{ comp.v.title }}</div>
+                <div style="font-size:13px;color:var(--vy-muted);overflow-wrap:anywhere">{{ comp.v.file }}</div>
+                <div style="font-size:13px;color:var(--vy-muted)">{{ comp.v.dur }} · {{ comp.v.size }}</div>
+                <button class="btn btn-ghost" onClick="{{ h.toLibrary }}" style="align-self:flex-start;margin-left:-6px">Change video</button>
+                <sc-if value="{{ isM }}"><button class="btn btn-ghost" onClick="{{ h.toggleVideo }}" aria-expanded="true" style="align-self:flex-start;margin-left:-6px;color:var(--vy-muted)">Hide preview<vy-icon name="chevron-up" size="16"></vy-icon></button></sc-if>
+              </div>
+            </div>
+          </sc-if>
+        </sc-if>
+        <sc-for list="{{ comp.iss.video }}" as="is"><div role="alert" style="display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:10px 12px;background:{{ is.bg }};font-size:14px"><span style="color:{{ is.fg }};display:inline-flex"><vy-icon name="{{ is.icon }}" size="18"></vy-icon></span><span style="flex:1 1 180px;text-wrap:pretty"><strong style="color:{{ is.fg }}">{{ is.tag }}:</strong> {{ is.text }}</span><sc-if value="{{ is.hasFix }}"><button class="btn btn-secondary" onClick="{{ is.doFix }}" style="min-height:36px;font-size:14px;background:var(--color-bg)">{{ is.fixLabel }}</button></sc-if></div></sc-for>
+      </section>
+
+      <section data-field="summary" class="blueprint" style="order:{{ comp.sumOrder }};padding:16px;display:flex;flex-direction:column;gap:14px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+        <h4 style="margin:0">What will happen</h4>
+        <sc-if value="{{ comp.noSummary }}"><p style="margin:0;color:var(--vy-muted);font-size:14px">Nothing selected yet. Pick at least one account.</p></sc-if>
+        <sc-for list="{{ comp.summary }}" as="r">
+          <div style="display:flex;flex-direction:column;gap:6px;padding-bottom:12px;border-bottom:1px solid var(--color-divider)">
+            <div style="display:flex;gap:10px;align-items:center">
+              <span style="position:relative;flex:none"><span style="width:32px;height:32px;background:{{ r.avBg }};color:{{ r.avFg }};display:inline-flex;align-items:center;justify-content:center;font-weight:600;font-size:12px">{{ r.ini }}</span><span style="position:absolute;right:-5px;bottom:-5px;width:15px;height:15px;background:{{ r.pbg }};color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:{{ r.pfs }};line-height:1;box-shadow:0 0 0 2px var(--color-bg)">{{ r.pg }}</span></span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3"><span style="font-weight:500">{{ r.name }}</span><span style="font-size:12px;color:var(--vy-muted)">{{ r.pName }} · {{ r.handle }}</span></span>
+              <span style="display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;color:{{ r.statusFg }}"><vy-icon name="{{ r.statusIcon }}" size="16"></vy-icon>{{ r.statusText }}</span>
+            </div>
+            <sc-if value="{{ r.isYt }}"><div style="font-size:14px;font-weight:600">{{ r.ytTitle }}</div></sc-if>
+            <div style="font-size:13px;overflow-wrap:anywhere;text-wrap:pretty">{{ r.cap }}</div>
+            <sc-if value="{{ r.canExpand }}"><button class="btn btn-ghost" onClick="{{ r.toggleExp }}" style="align-self:flex-start;min-height:32px;font-size:13px;margin-left:-6px">{{ r.expLabel }}</button></sc-if>
+            <div style="font-size:12px;color:var(--vy-muted)">{{ r.meta }}</div>
+            <sc-if value="{{ r.restricted }}"><div style="font-size:12px;color:var(--vy-muted);display:flex;gap:5px;align-items:center"><vy-icon name="info" size="13"></vy-icon>May post as private until TikTok approves Vyral.</div></sc-if>
+          </div>
+        </sc-for>
+        <sc-if value="{{ comp.hasIssues }}">
+          <div style="border:1px solid var(--color-divider)">
+            <div style="padding:8px 12px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--vy-muted);border-bottom:1px solid var(--color-divider)">Open issues · {{ comp.issueHead }}</div>
+            <sc-for list="{{ comp.allIssues }}" as="is"><button onClick="{{ is.jump }}" style="all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:flex;gap:8px;align-items:center;padding:8px 12px;min-height:44px;font-size:13px;border-bottom:1px solid color-mix(in srgb,var(--color-text) 7%,transparent)"><span style="color:{{ is.fg }};display:inline-flex"><vy-icon name="{{ is.icon }}" size="16"></vy-icon></span><span style="flex:1;min-width:0;text-wrap:pretty">{{ is.text }}</span><vy-icon name="chevron-right" size="16"></vy-icon></button></sc-for>
+          </div>
+        </sc-if>
+        <sc-if value="{{ comp.pubError }}">
+          <div role="alert" style="background:var(--vy-err-bg);padding:12px;display:flex;flex-direction:column;gap:8px;font-size:14px">
+            <div style="display:flex;gap:8px;align-items:center;color:var(--vy-err);font-weight:600"><vy-icon name="server-crash" size="18"></vy-icon>Publishing didn't start</div>
+            <span style="text-wrap:pretty">Our server didn't respond, so nothing was posted. Everything you wrote is saved. Try again in a moment.</span>
+            <button class="btn btn-primary" onClick="{{ h.retryStart }}" style="align-self:flex-start"><vy-icon name="refresh-cw" size="16"></vy-icon>Try again</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{ isD }}">
+          <button class="btn btn-primary blueprint" onClick="{{ h.publish }}" disabled="{{ comp.pub.disabled }}" style="width:100%;min-height:52px;font-size:17px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><sc-if value="{{ comp.pub.spinning }}"><span style="display:inline-flex;animation:vy-spin 1s linear infinite"><vy-icon name="loader-circle" size="18"></vy-icon></span></sc-if><sc-if value="{{ comp.pub.done }}"><vy-icon name="check" size="18"></vy-icon></sc-if>{{ comp.pub.label }}</button>
+        </sc-if>
+        <div style="display:flex;gap:6px;align-items:flex-start;font-size:13px;color:{{ comp.pub.reasonFg }}"><span style="display:inline-flex;margin-top:1px"><vy-icon name="{{ comp.pub.reasonIcon }}" size="15"></vy-icon></span><span style="text-wrap:pretty">{{ comp.pub.reason }}</span></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-secondary" onClick="{{ h.saveDraft }}" disabled="{{ comp.ro }}">Save draft</button>
+          <button class="btn btn-secondary" disabled="{{ true }}" title="Coming soon">Schedule<span class="tag tag-neutral" style="padding:1px 6px;font-size:11px">Soon</span></button>
+          <button class="btn btn-ghost" onClick="{{ h.discard }}" disabled="{{ comp.ro }}" style="color:var(--vy-err)">Discard</button>
+        </div>
+      </section>
+    </div>
+  </div>
+  </sc-if>
+</sc-if>
+
+
+
+<sc-if value="{{ s.posts }}" hint-placeholder-val="{{ false }}">
+  <div><h1 style="font-size:{{ h1 }};margin:0">Posts</h1><p style="margin:0;color:var(--vy-muted)">Status for every account you posted to. Updates automatically.</p></div>
+  <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px">
+    <sc-for list="{{ posts.filters }}" as="f"><button onClick="{{ f.set }}" style="all:unset;box-sizing:border-box;cursor:pointer;min-height:40px;padding:0 14px;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--color-divider);background:{{ f.bg }};color:{{ f.fg }};font-size:14px;white-space:nowrap">{{ f.label }}<span style="opacity:.75;font-variant-numeric:tabular-nums">{{ f.count }}</span></button></sc-for>
+  </div>
+  <sc-if value="{{ posts.loading }}"><sc-for list="{{ skel }}" as="k"><div style="height:118px;border:1px solid var(--color-divider);background:var(--color-surface);animation:vy-pulse 1.4s ease-in-out infinite"></div></sc-for></sc-if>
+  <sc-if value="{{ posts.empty }}">
+    <div class="blueprint" style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding:48px 20px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <span style="color:var(--color-accent-700)"><vy-icon name="send" size="30"></vy-icon></span><h3 style="margin:0">No posts yet</h3>
+      <p style="margin:0;color:var(--vy-muted);max-width:300px">When you publish a video, its status on each platform shows up here.</p>
+      <button class="btn btn-primary" onClick="{{ h.toLibrary }}">Create a post</button>
+    </div>
+  </sc-if>
+  <sc-if value="{{ posts.filterEmpty }}"><p style="color:var(--vy-muted);text-align:center;padding:32px 0;margin:0">No posts in this filter.</p></sc-if>
+  <sc-if value="{{ posts.list }}">
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <sc-for list="{{ posts.items }}" as="p">
+        <div style="border:1px solid var(--color-divider)">
+          <button onClick="{{ p.open }}" style="all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:flex;gap:12px;align-items:center;padding:12px;border-bottom:1px solid var(--color-divider)">
+            <span style="width:36px;height:52px;flex:none;background:{{ p.thumb }}"></span>
+            <span style="flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3"><span style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ p.title }}</span><span style="font-size:13px;color:var(--vy-muted)">{{ p.when }} · <span style="color:{{ p.sumFg }}">{{ p.summary }}</span></span></span>
+            <vy-icon name="chevron-right" size="20"></vy-icon>
+          </button>
+          <sc-for list="{{ p.targets }}" as="t">
+            <div style="display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-bottom:1px solid color-mix(in srgb,var(--color-text) 7%,transparent)">
+              <div style="display:flex;align-items:center;gap:10px;min-height:36px">
+                <span style="width:20px;height:20px;background:{{ t.pbg }};color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:{{ t.pfs }};line-height:1;flex:none;box-shadow:inset 0 0 0 1px rgb(255 255 255/.25)">{{ t.pg }}</span>
+                <span style="flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ t.handle }}</span>
+                <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 8px;font-size:12px;font-weight:500;background:{{ t.sBg }};color:{{ t.sFg }}"><sc-if value="{{ t.spin }}"><span style="display:inline-flex;animation:vy-spin 1s linear infinite"><vy-icon name="loader-circle" size="14"></vy-icon></span></sc-if><sc-if value="{{ t.noSpin }}"><vy-icon name="{{ t.sIcon }}" size="14"></vy-icon></sc-if>{{ t.label }}</span>
+                <sc-if value="{{ t.isPub }}"><button class="btn btn-ghost" onClick="{{ t.view }}" aria-label="{{ t.viewLabel }}" style="min-height:36px;width:36px;padding:0"><vy-icon name="external-link" size="16"></vy-icon></button></sc-if>
+                <sc-if value="{{ t.canRetry }}"><button class="btn btn-secondary" onClick="{{ t.retry }}" style="min-height:36px;font-size:14px">Retry</button></sc-if>
+                <sc-if value="{{ t.needRe }}"><button class="btn btn-secondary" onClick="{{ t.reconnect }}" style="min-height:36px;font-size:14px">Reconnect</button></sc-if>
+              </div>
+              <sc-if value="{{ t.isFailed }}"><span style="font-size:13px;color:var(--vy-err);padding-left:30px">{{ t.errShort }}. Open the post for what to do.</span></sc-if>
+            </div>
+          </sc-for>
+        </div>
+      </sc-for>
+    </div>
+  </sc-if>
+</sc-if>
+
+<sc-if value="{{ s.post }}" hint-placeholder-val="{{ false }}">
+  <button class="btn btn-ghost" onClick="{{ h.toPosts }}" style="align-self:flex-start;color:var(--color-text);margin-left:-6px"><vy-icon name="arrow-left" size="18"></vy-icon>Posts</button>
+  <sc-if value="{{ noDetail }}"><p style="color:var(--vy-muted)">This post doesn't exist in this workspace.</p></sc-if>
+  <sc-if value="{{ hasDetail }}">
+    <div style="display:flex;gap:16px;align-items:center">
+      <span style="width:56px;height:80px;flex:none;background:{{ detail.thumb }};border:1px solid var(--color-divider)"></span>
+      <div style="min-width:0"><h1 style="font-size:30px;margin:0">{{ detail.title }}</h1><div style="font-size:14px;color:var(--vy-muted)">{{ detail.when }} · <span style="color:{{ detail.sumFg }};font-weight:500">{{ detail.summary }}</span></div></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px">
+      <sc-for list="{{ detail.targets }}" as="t">
+        <div class="blueprint" style="padding:16px;display:flex;flex-direction:column;gap:16px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+          <div style="display:flex;align-items:center;gap:10px">
+            <span style="width:24px;height:24px;background:{{ t.pbg }};color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:{{ t.pfs }};line-height:1;flex:none;box-shadow:inset 0 0 0 1px rgb(255 255 255/.25)">{{ t.pg }}</span>
+            <span style="flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25"><span style="font-weight:600">{{ t.pName }}</span><span style="font-size:13px;color:var(--vy-muted)">{{ t.handle }}</span></span>
+            <span style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;font-size:13px;font-weight:500;background:{{ t.sBg }};color:{{ t.sFg }}"><sc-if value="{{ t.spin }}"><span style="display:inline-flex;animation:vy-spin 1s linear infinite"><vy-icon name="loader-circle" size="15"></vy-icon></span></sc-if><sc-if value="{{ t.noSpin }}"><vy-icon name="{{ t.sIcon }}" size="15"></vy-icon></sc-if>{{ t.label }}</span>
+          </div>
+          <ol aria-label="Progress" style="list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr)">
+            <sc-for list="{{ t.steps }}" as="st">
+              <li style="display:flex;flex-direction:column;gap:6px">
+                <span style="display:flex;align-items:center"><span style="width:12px;height:12px;flex:none;background:{{ st.dotBg }}"></span><sc-if value="{{ st.notLast }}"><span style="flex:1;height:2px;background:{{ st.lineBg }}"></span></sc-if></span>
+                <span style="font-size:13px;line-height:1.25;color:{{ st.fg }}">{{ st.label }}<br><span style="color:var(--vy-muted);font-size:12px">{{ st.time }}</span></span>
+              </li>
+            </sc-for>
+          </ol>
+          <sc-if value="{{ t.isFailed }}">
+            <div role="alert" style="background:var(--vy-err-bg);padding:14px;display:flex;flex-direction:column;gap:8px">
+              <div style="display:flex;gap:8px;align-items:center;color:var(--vy-err);font-weight:600"><vy-icon name="circle-alert" size="18"></vy-icon>{{ t.errTitle }}</div>
+              <p style="margin:0;font-size:14px;text-wrap:pretty">{{ t.errMsg }}</p>
+              <p style="margin:0;font-size:14px;font-weight:500;text-wrap:pretty">{{ t.errTodo }}</p>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+                <sc-if value="{{ t.needRe }}"><button class="btn btn-primary" onClick="{{ t.reconnect }}"><vy-icon name="link" size="18"></vy-icon>Reconnect {{ t.pName }}</button><button class="btn btn-secondary" disabled="{{ true }}" style="background:var(--color-bg)">Retry</button></sc-if>
+                <sc-if value="{{ t.canRetry }}"><button class="btn btn-primary" onClick="{{ t.retry }}"><vy-icon name="refresh-cw" size="18"></vy-icon>Retry</button></sc-if>
+              </div>
+              <sc-if value="{{ t.needRe }}"><span style="font-size:12px;color:var(--vy-muted)">Retry turns on after you reconnect.</span></sc-if>
+            </div>
+          </sc-if>
+          <sc-if value="{{ t.isPub }}">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <button class="btn btn-secondary" onClick="{{ t.view }}"><vy-icon name="external-link" size="16"></vy-icon>{{ t.viewLabel }}</button>
+              <button class="btn btn-ghost" onClick="{{ t.toStats }}"><vy-icon name="chart-line" size="16"></vy-icon>{{ t.viewsText }}</button>
+            </div>
+          </sc-if>
+          <div style="font-size:13px;border-top:1px solid var(--color-divider);padding-top:12px"><div style="color:var(--vy-muted);margin-bottom:2px">{{ t.captionSrc }}</div><div style="text-wrap:pretty">{{ t.captionUsed }}</div></div>
+        </div>
+      </sc-for>
+    </div>
+  </sc-if>
+</sc-if>
+
+<sc-if value="{{ s.stats }}" hint-placeholder-val="{{ false }}">
+  <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
+    <div><h1 style="font-size:{{ h1 }};margin:0">Stats</h1><p style="margin:0;color:var(--vy-muted);font-size:14px">Last updated {{ stats.updated }}. Platforms can lag up to 48 hours.</p></div>
+    <button class="btn btn-secondary" onClick="{{ h.refreshStats }}"><vy-icon name="refresh-cw" size="16"></vy-icon>Refresh</button>
+  </div>
+  <div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px">
+    <sc-for list="{{ stats.picks }}" as="pk"><button onClick="{{ pk.pick }}" style="all:unset;box-sizing:border-box;cursor:pointer;flex:none;width:220px;display:flex;gap:10px;align-items:center;padding:8px;border:1px solid {{ pk.bd }};background:{{ pk.bg }}"><span style="width:30px;height:42px;flex:none;background:{{ pk.thumb }}"></span><span style="min-width:0;display:flex;flex-direction:column;line-height:1.3"><span style="font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ pk.title }}</span><span style="font-size:12px;color:var(--vy-muted)">{{ pk.when }}</span></span></button></sc-for>
+  </div>
+  <sc-if value="{{ stats.loading }}"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px"><sc-for list="{{ skel }}" as="k"><div style="height:112px;background:var(--color-surface);animation:vy-pulse 1.4s ease-in-out infinite"></div></sc-for></div></sc-if>
+  <sc-if value="{{ stats.empty }}">
+    <div class="blueprint" style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:44px 20px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><span style="color:var(--color-accent-700)"><vy-icon name="chart-line" size="30"></vy-icon></span><h3 style="margin:0">No stats yet</h3><p style="margin:0;color:var(--vy-muted);max-width:320px">Numbers appear about an hour after a post goes live.</p></div>
+  </sc-if>
+  <sc-if value="{{ stats.ready }}">
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--color-divider)">
+      <sc-for list="{{ stats.totals }}" as="tt"><div style="padding:12px;border-right:1px solid var(--color-divider)"><div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--vy-muted)">{{ tt.label }}</div><div style="font:600 26px/1.1 var(--font-heading);font-variant-numeric:tabular-nums">{{ tt.value }}</div></div></sc-for>
+    </div>
+    <sc-for list="{{ stats.targets }}" as="st">
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;align-items:center;gap:8px"><span style="width:20px;height:20px;background:{{ st.pbg }};color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:{{ st.pfs }};line-height:1;box-shadow:inset 0 0 0 1px rgb(255 255 255/.25)">{{ st.pg }}</span><span style="font-weight:600">{{ st.pName }}</span><span style="color:var(--vy-muted);font-size:14px;flex:1">{{ st.handle }}</span><button class="btn btn-ghost" onClick="{{ st.view }}" style="min-height:36px;font-size:14px">View post<vy-icon name="external-link" size="14"></vy-icon></button></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px">
+          <sc-for list="{{ st.cards }}" as="cd">
+            <div class="blueprint" style="padding:12px;display:flex;flex-direction:column;gap:4px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+              <div style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--vy-muted)"><vy-icon name="{{ cd.icon }}" size="15"></vy-icon>{{ cd.label }}</div>
+              <div style="font:600 30px/1.05 var(--font-heading);font-variant-numeric:tabular-nums">{{ cd.value }}</div>
+              <svg viewBox="0 0 120 36" preserveAspectRatio="none" style="width:100%;height:32px;display:block" aria-hidden="true"><polyline points="{{ cd.points }}" fill="none" stroke="var(--color-accent)" stroke-width="1.5" vector-effect="non-scaling-stroke"></polyline></svg>
+              <div style="font-size:12px;color:var(--vy-ok)">{{ cd.delta }}</div>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </sc-for>
+  </sc-if>
+</sc-if>
+
+<sc-if value="{{ s.accounts }}" hint-placeholder-val="{{ false }}">
+  <sc-if value="{{ account.onboardNeed }}"><div style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--color-accent-700)">Step 2 of 3 · Connect where you'll post</div></sc-if>
+  <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
+    <div><h1 style="font-size:{{ h1 }};margin:0">Connected accounts</h1><p style="margin:0;color:var(--vy-muted)">Accounts this workspace can post to.</p></div>
+    <sc-if value="{{ account.list }}"><button class="btn btn-secondary" onClick="{{ h.connect }}"><vy-icon name="plus" size="18"></vy-icon>Connect account</button></sc-if>
+  </div>
+  <sc-if value="{{ account.onboardNext }}">
+    <div class="blueprint" style="padding:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <span style="color:var(--vy-ok)"><vy-icon name="circle-check" size="24"></vy-icon></span>
+      <div style="flex:1 1 200px"><div style="font-weight:600">Step 2 done. Next: upload your first video.</div><div style="font-size:14px;color:var(--vy-muted)">You can connect TikTok now or later.</div></div>
+      <button class="btn btn-primary blueprint" onClick="{{ h.onboardUpload }}"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>Upload a video<vy-icon name="arrow-right" size="18"></vy-icon></button>
+    </div>
+  </sc-if>
+  <sc-if value="{{ account.empty }}">
+    <div class="blueprint" style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding:40px 20px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <span style="color:var(--color-accent-700)"><vy-icon name="link" size="30"></vy-icon></span><h3 style="margin:0">No accounts connected</h3>
+      <p style="margin:0;color:var(--vy-muted);max-width:320px">Connect a YouTube channel or TikTok account. You'll approve access on their site, and can remove it any time.</p>
+      <button class="btn btn-primary blueprint" onClick="{{ h.connect }}"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>Connect account</button>
+    </div>
+  </sc-if>
+  <sc-if value="{{ account.list }}">
+    <sc-for list="{{ account.groups }}" as="g">
+      <div style="display:flex;flex-direction:column">
+        <div style="display:flex;align-items:center;gap:8px;font:600 18px/1 var(--font-heading);padding-bottom:10px;border-bottom:1px solid var(--color-divider)"><span style="width:20px;height:20px;background:{{ g.pbg }};color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:{{ g.pfs }};line-height:1;box-shadow:inset 0 0 0 1px rgb(255 255 255/.25);font-family:var(--font-body)">{{ g.pg }}</span>{{ g.pName }}</div>
+        <sc-for list="{{ g.list }}" as="a">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid color-mix(in srgb,var(--color-text) 7%,transparent)">
+            <span style="width:40px;height:40px;flex:none;background:{{ a.avBg }};color:{{ a.avFg }};display:inline-flex;align-items:center;justify-content:center;font-weight:600">{{ a.ini }}</span>
+            <span style="flex:1 1 140px;min-width:0;display:flex;flex-direction:column;line-height:1.3"><span style="font-weight:600">{{ a.name }}</span><span style="font-size:13px;color:var(--vy-muted)">{{ a.handle }} · {{ a.meta }}</span></span>
+            <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 8px;font-size:12px;font-weight:500;background:{{ a.stBg }};color:{{ a.stFg }}"><vy-icon name="{{ a.stIcon }}" size="14"></vy-icon>{{ a.stLabel }}</span>
+            <sc-if value="{{ a.isOff }}"><button class="btn btn-primary" onClick="{{ a.reconnect }}" style="min-height:40px">Reconnect</button></sc-if>
+            <sc-if value="{{ a.isExp }}"><button class="btn btn-secondary" onClick="{{ a.reconnect }}" style="min-height:40px">Renew</button></sc-if>
+            <sc-if value="{{ a.isOk }}"><button class="btn btn-ghost" onClick="{{ a.disconnect }}" style="min-height:40px;color:var(--vy-muted)">Disconnect</button></sc-if>
+          </div>
+        </sc-for>
+      </div>
+    </sc-for>
+    <div style="display:flex;align-items:center;gap:10px;color:var(--vy-muted);font-size:14px"><span style="width:20px;height:20px;background:#C13584;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;opacity:.5">◎</span>Instagram · coming soon</div>
+  </sc-if>
+</sc-if>
+
+      </div>
+    </div>
+    <sc-if value="{{ mobileBar }}" hint-placeholder-val="{{ false }}">
+      <div style="flex:none;display:flex;align-items:center;gap:12px;padding:10px 16px;border-top:1px solid var(--color-divider);background:var(--color-bg)">
+        <div style="flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3;font-size:13px">
+          <span style="font-weight:600">{{ comp.barTitle }}</span>
+          <sc-if value="{{ comp.hasBarIssue }}"><button onClick="{{ comp.jumpFirst }}" style="all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;color:{{ comp.barIssueFg }};text-decoration:underline;text-underline-offset:3px;min-height:24px"><vy-icon name="{{ comp.barIssueIcon }}" size="14"></vy-icon>{{ comp.barIssue }}</button></sc-if>
+          <sc-if value="{{ comp.noBarIssue }}"><span style="color:var(--vy-muted)">{{ comp.barNote }}</span></sc-if>
+        </div>
+        <button class="btn btn-primary blueprint" onClick="{{ h.publish }}" disabled="{{ comp.pub.disabled }}" style="min-width:120px"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i><sc-if value="{{ comp.pub.spinning }}"><span style="display:inline-flex;animation:vy-spin 1s linear infinite"><vy-icon name="loader-circle" size="18"></vy-icon></span></sc-if><sc-if value="{{ comp.pub.done }}"><vy-icon name="check" size="18"></vy-icon></sc-if>{{ comp.pub.short }}</button>
+      </div>
+    </sc-if>
+    
+    <sc-if value="{{ showBnav }}" hint-placeholder-val="{{ false }}">
+      <nav style="flex:none;height:64px;display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--color-divider);background:var(--color-bg)">
+        <sc-for list="{{ bnav }}" as="b" hint-placeholder-count="5">
+          <button onClick="{{ b.go }}" aria-label="{{ b.label }}" style="all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;color:{{ b.fg }};font-weight:{{ b.fw }};box-shadow:{{ b.bar }}">
+            <span style="width:{{ b.boxW }};height:{{ b.boxW }};display:inline-flex;align-items:center;justify-content:center;background:{{ b.boxBg }};color:{{ b.boxFg }}"><vy-icon name="{{ b.icon }}" size="20"></vy-icon></span>{{ b.label }}
+          </button>
+        </sc-for>
+      </nav>
+    </sc-if>
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{ modalOpen }}" hint-placeholder-val="{{ false }}">
+<div onClick="{{ h.close }}" style="position:absolute;inset:0;z-index:20;background:color-mix(in srgb,#2b2b2d 55%,transparent);display:flex;align-items:{{ modalAlign }};justify-content:center;padding:{{ modalPad }}">
+  <div role="dialog" aria-modal="true" onClick="{{ h.stop }}" style="width:100%;max-width:480px;max-height:{{ modalMaxH }};overflow:auto;background:var(--color-bg);border:1px solid var(--color-divider);box-shadow:var(--shadow-lg);padding:20px;display:flex;flex-direction:column;gap:16px">
+
+    <sc-if value="{{ m.ws }}">
+      <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">Switch workspace</h3><button class="btn btn-ghost" onClick="{{ h.close }}" aria-label="Close" style="width:44px;padding:0;color:var(--color-text)"><vy-icon name="x" size="20"></vy-icon></button></div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <sc-for list="{{ wsItems }}" as="w">
+          <button onClick="{{ w.pick }}" style="all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:12px;padding:10px;min-height:56px;border:1px solid {{ w.bd }}">
+            <span style="width:36px;height:36px;flex:none;background:{{ w.avBg }};color:{{ w.avFg }};display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:13px">{{ w.ini }}</span>
+            <span style="flex:1;font-weight:500">{{ w.name }}</span>
+            <span class="tag" style="background:{{ w.rolebg }};color:{{ w.rolefg }}">{{ w.role }}</span>
+            <sc-if value="{{ w.on }}"><span style="color:var(--color-accent-700);display:inline-flex"><vy-icon name="check" size="18"></vy-icon></span></sc-if>
+          </button>
+        </sc-for>
+      </div>
+      <button class="btn btn-secondary" onClick="{{ h.toCreateWs }}" style="width:100%"><vy-icon name="plus" size="18"></vy-icon>Create workspace</button>
+    </sc-if>
+
+    <sc-if value="{{ m.connect }}">
+      <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">{{ connect.title }}</h3><button class="btn btn-ghost" onClick="{{ h.close }}" aria-label="Close" style="width:44px;padding:0;color:var(--color-text)"><vy-icon name="x" size="20"></vy-icon></button></div>
+      <sc-if value="{{ connect.step1 }}">
+        <p style="margin:0;color:var(--vy-muted)">Where do you want to post?</p>
+        <sc-for list="{{ connect.choices }}" as="ch">
+          <button onClick="{{ ch.pick }}" style="all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px;min-height:60px;border:1px solid var(--color-divider)"><span style="width:28px;height:28px;background:{{ ch.pbg }};color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:{{ ch.pfs }};flex:none;box-shadow:inset 0 0 0 1px rgb(255 255 255/.25)">{{ ch.pg }}</span><span style="flex:1;display:flex;flex-direction:column;line-height:1.3"><span style="font-weight:600">{{ ch.pName }}</span><span style="font-size:13px;color:var(--vy-muted)">{{ ch.sub }}</span></span><vy-icon name="chevron-right" size="18"></vy-icon></button>
+        </sc-for>
+        <div style="display:flex;align-items:center;gap:12px;padding:12px;border:1px dashed var(--color-divider);color:var(--vy-muted)"><span style="width:28px;height:28px;background:#C13584;color:#fff;display:inline-flex;align-items:center;justify-content:center;opacity:.5">◎</span>Instagram · coming soon</div>
+      </sc-if>
+      <sc-if value="{{ connect.step2 }}">
+        <div style="display:flex;align-items:center;gap:12px"><span style="width:40px;height:40px;background:{{ connect.pbg }};color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:16px;box-shadow:inset 0 0 0 1px rgb(255 255 255/.25)">{{ connect.pg }}</span><p style="margin:0;font-size:14px">You'll sign in on {{ connect.pName }}'s own page. Vyral never sees your password.</p></div>
+        <div><div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--vy-muted);margin-bottom:6px">Vyral will be able to</div>
+          <sc-for list="{{ connect.can }}" as="c1"><div style="display:flex;gap:8px;padding:5px 0;font-size:14px"><span style="color:var(--vy-ok);display:inline-flex"><vy-icon name="check" size="18"></vy-icon></span>{{ c1 }}</div></sc-for></div>
+        <div><div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--vy-muted);margin-bottom:6px">Vyral will never</div>
+          <sc-for list="{{ connect.never }}" as="c2"><div style="display:flex;gap:8px;padding:5px 0;font-size:14px"><span style="color:var(--vy-err);display:inline-flex"><vy-icon name="x" size="18"></vy-icon></span>{{ c2 }}</div></sc-for></div>
+        <p style="margin:0;font-size:13px;color:var(--vy-muted)">Remove access any time from this page or from your {{ connect.pName }} settings.</p>
+        <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+          <sc-if value="{{ connect.notRe }}"><button class="btn btn-secondary" onClick="{{ h.connectBack }}">Back</button></sc-if>
+          <button class="btn btn-primary blueprint" onClick="{{ h.connectContinue }}"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>Continue to {{ connect.pName }}<vy-icon name="external-link" size="16"></vy-icon></button>
+        </div>
+      </sc-if>
+      <sc-if value="{{ connect.step3 }}">
+        <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding:20px 0">
+          <span style="display:inline-flex;animation:vy-spin 1s linear infinite;color:var(--color-accent)"><vy-icon name="loader-circle" size="32"></vy-icon></span>
+          <div style="font:600 20px var(--font-heading)">Waiting for {{ connect.pName }}…</div>
+          <p style="margin:0;color:var(--vy-muted);max-width:300px">Finish signing in on the {{ connect.pName }} tab that opened. This window updates by itself.</p>
+          <button class="btn btn-ghost" onClick="{{ h.close }}">Cancel</button>
+        </div>
+      </sc-if>
+    </sc-if>
+
+    <sc-if value="{{ m.disconnect }}">
+      <h3 style="margin:0">Disconnect {{ dAcc.handle }}?</h3>
+      <p style="margin:0;font-size:14px">Vyral will stop posting to this {{ dAcc.pName }} account. Posts already published stay live. Anything queued for it will fail.</p>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn btn-secondary" onClick="{{ h.close }}">Keep connected</button><button class="btn" onClick="{{ h.confirmDisconnect }}" style="background:var(--vy-err);color:var(--color-bg);border-color:var(--vy-err)">Disconnect</button></div>
+    </sc-if>
+
+    <sc-if value="{{ m.del }}">
+      <h3 style="margin:0">Delete "{{ dVid.title }}"?</h3>
+      <p style="margin:0;font-size:14px">This removes the video from your Vyral library. Posts already on YouTube or TikTok stay live.</p>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn btn-secondary" onClick="{{ h.close }}">Cancel</button><button class="btn" onClick="{{ h.confirmDelete }}" style="background:var(--vy-err);color:var(--color-bg);border-color:var(--vy-err)">Delete video</button></div>
+    </sc-if>
+
+    <sc-if value="{{ m.discard }}">
+      <h3 style="margin:0">Discard this draft?</h3>
+      <p style="margin:0;font-size:14px">The title, caption and account choices are removed. The video stays in your library.</p>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn btn-secondary" onClick="{{ h.close }}">Keep editing</button><button class="btn" onClick="{{ h.confirmDiscard }}" style="background:var(--vy-err);color:var(--color-bg);border-color:var(--vy-err)">Discard</button></div>
+    </sc-if>
+
+    <sc-if value="{{ m.publish }}">
+      <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">{{ comp.confirmTitle }}</h3><button class="btn btn-ghost" onClick="{{ h.close }}" aria-label="Close" style="width:44px;padding:0;color:var(--color-text)"><vy-icon name="x" size="20"></vy-icon></button></div>
+      <div style="display:flex;gap:10px;align-items:center;font-size:14px"><span style="width:28px;height:40px;flex:none;background:{{ comp.v.thumb }}"></span><span><strong>{{ comp.v.title }}</strong><br><span style="color:var(--vy-muted)">{{ comp.v.meta }}</span></span></div>
+      <sc-for list="{{ comp.confirm }}" as="cf">
+        <div style="border:1px solid var(--color-divider)">
+          <div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--color-divider);font-weight:600"><span style="width:20px;height:20px;background:{{ cf.pbg }};color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:{{ cf.pfs }};line-height:1;box-shadow:inset 0 0 0 1px rgb(255 255 255/.25)">{{ cf.pg }}</span>{{ cf.pName }} · {{ cf.handle }}</div>
+          <dl style="margin:0;padding:8px 12px;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px">
+            <sc-for list="{{ cf.lines }}" as="ln"><dt style="color:var(--vy-muted)">{{ ln.k }}</dt><dd style="margin:0;overflow-wrap:anywhere">{{ ln.v }}</dd></sc-for>
+          </dl>
+        </div>
+      </sc-for>
+      <sc-if value="{{ comp.hasConfirmWarn }}"><div style="display:flex;gap:8px;font-size:13px;color:var(--vy-warn)"><vy-icon name="triangle-alert" size="16"></vy-icon>{{ comp.confirmWarn }}</div></sc-if>
+      <p style="margin:0;font-size:13px;color:var(--vy-muted)">Posting usually takes under a minute. You can leave this page; status keeps updating.</p>
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button class="btn btn-secondary" onClick="{{ h.close }}">Cancel</button><button class="btn btn-primary blueprint" onClick="{{ h.confirmPublish }}"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>Confirm and publish</button></div>
+    </sc-if>
+  </div>
+</div>
+</sc-if>
+
+<div aria-live="polite" style="position:absolute;z-index:30;left:{{ toastL }};right:{{ toastR }};top:{{ toastT }};bottom:{{ toastB }};width:{{ toastW }};display:flex;flex-direction:column;gap:8px;pointer-events:none">
+  <sc-for list="{{ toasts }}" as="t">
+    <div role="status" style="pointer-events:auto;display:flex;align-items:center;gap:10px;padding:12px 12px 12px 14px;background:#1d1f20;color:#f2f2f3;box-shadow:var(--shadow-lg);font-size:14px;border:1px solid rgb(255 255 255/.12)">
+      <span style="color:{{ t.ic }};display:inline-flex"><vy-icon name="{{ t.icon }}" size="18"></vy-icon></span>
+      <span style="flex:1;min-width:0;text-wrap:pretty">{{ t.msg }}</span>
+      <sc-if value="{{ t.hasAction }}"><button onClick="{{ t.act }}" style="all:unset;cursor:pointer;color:#b5d9fd;font-weight:600;padding:6px">{{ t.actLabel }}</button></sc-if>
+      <button onClick="{{ t.close }}" aria-label="Dismiss" style="all:unset;cursor:pointer;display:inline-flex;padding:4px;opacity:.7"><vy-icon name="x" size="16"></vy-icon></button>
+    </div>
+  </sc-for>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:375,&quot;height&quot;:780},&quot;device&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;mobile&quot;,&quot;desktop&quot;],&quot;default&quot;:&quot;mobile&quot;,&quot;tsType&quot;:&quot;'mobile'|'desktop'&quot;},&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;light&quot;,&quot;dark&quot;],&quot;default&quot;:&quot;light&quot;,&quot;tsType&quot;:&quot;'light'|'dark'&quot;},&quot;preset&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;flow&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;explore&quot;,&quot;f1&quot;,&quot;f2&quot;,&quot;f3&quot;],&quot;default&quot;:&quot;explore&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;flowKey&quot;:{&quot;editor&quot;:null,&quot;default&quot;:0,&quot;tsType&quot;:&quot;number&quot;},&quot;onState&quot;:{&quot;editor&quot;:null,&quot;tsType&quot;:&quot;(s:object)=&gt;void&quot;}}">
+class Component extends DCLogic {
+  contentRef = React.createRef();
+  authRef = React.createRef();
+  timers = [];
+  state = this.initState();
+
+  initState() {
+    const base = Object.assign({ themeOverride: null }, this.seed(this.props.flow || 'explore'));
+    return Object.assign(base, this.presetPatch(this.props.preset));
+  }
+  emptyComp() {
+    return { vid: null, sel: [], title: '', caption: '', tab: 'shared', ov: { yt: { on: false, title: '', caption: '', privacy: 'Public' }, tt: { on: false, caption: '', privacy: 'Everyone', comments: true } } };
+  }
+  demoComp() {
+    return Object.assign(this.emptyComp(), { vid: 'v5', sel: ['yt-lag', 'tt-lag'], title: 'Puff-puff 3 ways: sweet, spicy and savoury', caption: 'Three ways to make puff-puff at home. Which one are you trying first? #puffpuff #naijafood' });
+  }
+  seed(mode) {
+    const f1 = mode === 'f1', f2 = mode === 'f2', f3 = mode === 'f3';
+    const wsList = f1 ? [] : [
+      { id: 'ada', name: 'Ada Creates', role: 'Admin', hue: 150 },
+      { id: 'lagos', name: 'Lagos Eats Co.', role: 'Admin', hue: 60 },
+      { id: 'kemi', name: "Kemi's Kitchen", role: 'Editor', hue: 340 },
+      { id: 'naija', name: 'NaijaTech Clips', role: 'Viewer', hue: 250 }];
+    const A = (id, ws, p, name, handle, meta, status) => ({ id, ws, p, name, handle, meta, status });
+    const accounts = [
+      A('yt-ada', 'ada', 'yt', 'Ada Creates', '@adacreates', '12.4K subscribers', 'ok'),
+      A('tt-ada', 'ada', 'tt', 'Ada Creates', '@ada.creates', '38.9K followers', 'expiring'),
+      A('yt-lag', 'lagos', 'yt', 'Lagos Eats', '@lagoseats', '48.2K subscribers', 'ok'),
+      A('tt-lag', 'lagos', 'tt', 'Lagos Eats', '@lagoseats', '131K followers', f3 ? 'off' : 'ok'),
+      A('yt-lag2', 'lagos', 'yt', 'Lagos Eats Clips', '@lagoseatsclips', '6.8K subscribers', 'ok'),
+      A('tt-kemi', 'kemi', 'tt', "Kemi's Kitchen", '@kemiskitchen', '9.1K followers', 'ok'),
+      A('yt-naija', 'naija', 'yt', 'NaijaTech Clips', '@naijatechclips', '3.2K subscribers', 'ok')];
+    const V = (id, ws, title, dur, mb, status, date, hue) => ({ id, ws, title, dur, mb, status, date, hue });
+    const videos = [
+      V('v5', 'lagos', 'Puff-puff 3 ways', '0:21', 9.4, 'ready', 'Today', 70),
+      V('v2', 'lagos', 'Jollof taste test: 5 spots in Yaba', '0:59', 41.7, 'posted', 'Today', 35),
+      V('v1', 'lagos', 'Suya spot in Wuse: honest review', '0:48', 18.2, 'posted', 'Today', 20),
+      V('v4', 'lagos', 'Behind the grill with Mama T', '0:55', 38.0, 'processing', 'Yesterday', 50),
+      V('v3', 'lagos', 'Street corn and ube, ₦1,500 challenge', '0:32', 12.9, 'posted', 'Yesterday', 95),
+      V('v6', 'lagos', 'Is this the best amala in Ibadan?', '0:44', 27.5, 'ready', '1 Nov', 150),
+      V('v7', 'lagos', 'Full jollof ranking, uncut', '1:24', 48.9, 'ready', '30 Oct', 10),
+      V('a1', 'ada', 'Morning routine, Lekki edition', '0:38', 22.0, 'ready', 'Today', 200),
+      V('a2', 'ada', 'Ankara outfit try-on', '0:57', 44.1, 'posted', '2 Nov', 300),
+      V('k1', 'kemi', 'Pepper soup in 10 minutes', '0:49', 30.2, 'ready', '4 Nov', 25),
+      V('n1', 'naija', 'Phone under ₦150k: is it worth it?', '0:58', 47.9, 'posted', '5 Nov', 240)];
+    const T = (acc, status, reason, ov) => ({ acc, status, reason: reason || null, ov: !!ov });
+    const posts = [
+      { id: 'p3', ws: 'lagos', vid: 'v2', when: 'Today, 9:05 AM', title: 'Jollof taste test: 5 spots in Yaba', caption: "We tried jollof at 5 spots in Yaba so you don't have to. Number 3 surprised us. #jollof #lagosfood #Shorts", ttCaption: 'Which Yaba jollof wins? Number 3 surprised us. #jollof #naijatiktok', targets: [T('yt-lag', 'published'), T('tt-lag', f2 ? 'published' : 'failed', f3 ? 'token' : 'busy', true)] },
+      { id: 'p1', ws: 'lagos', vid: 'v1', when: 'Today, 8:12 AM', title: 'Suya spot in Wuse: honest review', caption: 'Is this the best suya in Wuse? Honest review, no sponsorship. #suya #abuja #Shorts', targets: [T('yt-lag', 'published'), T('tt-lag', 'published')] },
+      { id: 'p2', ws: 'lagos', vid: 'v3', when: 'Yesterday, 6:30 PM', title: 'Street corn and ube, ₦1,500 challenge', caption: 'How far can ₦1,500 go on street corn and ube? #lagos #streetfood #Shorts', targets: [T('yt-lag', 'published'), T('tt-lag', 'published')] },
+      { id: 'pa', ws: 'ada', vid: 'a2', when: '2 Nov, 4:10 PM', title: 'Ankara outfit try-on', caption: 'Five Ankara looks for December. Which one is yours? #ankara #Shorts', targets: [T('yt-ada', 'published'), T('tt-ada', 'published')] },
+      { id: 'pn', ws: 'naija', vid: 'n1', when: '5 Nov, 11:00 AM', title: 'Phone under ₦150k: is it worth it?', caption: 'We used it for a week. #naijatech #Shorts', targets: [T('yt-naija', 'published')] }];
+    return { screen: f1 ? 'signup' : f3 ? 'posts' : 'library', ws: f1 ? null : f2 ? 'ada' : 'lagos', flow: mode, wsList, accounts, videos, posts, comp: this.emptyComp(), libState: 'default', postsState: 'default', statsState: 'default', accState: 'default', upState: 'idle', upPct: 0, upFrame: 1, upVid: null, upTitle: '', modal: null, md: {}, toasts: [], publishing: false, postId: f3 ? 'p3' : 'p1', statsPostId: null, statsUpdated: '4 min ago', search: '', postsFilter: 'all', showPw: false, wsName: '', wsPurpose: 'own', onboarding: false, email: 'ada@adacreates.ng', draft: 'saved', draftAt: '2:14 PM', online: true, pubState: 'idle', pubError: false, expanded: {}, videoOpen: false, compLoading: false };
+  }
+  presetPatch(p) {
+    if (!p) return {};
+    const parts = p.split('#'); const [sc, v] = parts[0].split(':'); const modal = parts[1] || null;
+    let patch = { screen: sc };
+    if (sc === 'composer') {
+      const filled = this.demoComp();
+      const long = ' Full recipe: 3 cups flour, 1 tbsp yeast, half a cup of sugar, a pinch of salt and warm water. Mix, cover and rest for 1 hour until doubled. Scoop with your hand and fry in hot oil, turning until golden. Sweet: dust with sugar. Spicy: add pepper and nutmeg. Savoury: fold in onions and crayfish.'.repeat(9);
+      let c = Object.assign(this.emptyComp(), { vid: 'v5', title: 'Puff-puff 3 ways' });
+      const x = { screen: 'composer', publishing: false, pubState: 'idle', pubError: false, online: true, draft: 'saved', compLoading: false, accState: 'default', expanded: {}, videoOpen: false };
+      if ((v && v !== 'noaccounts' && v !== 'loading') || (modal === 'publish' && !v)) c = filled;
+      if (v === 'empty') c.sel = [];
+      if (v === 'one') c.sel = ['yt-lag'];
+      if (v === 'tt') { c.tab = 'tt'; c.ov.tt = Object.assign({}, c.ov.tt, { on: true, caption: 'Sweet, spicy or savoury? Puff-puff 3 ways. Which one wins? #puffpuff #naijatiktok #fyp' }); }
+      if (v === 'yt') { c.tab = 'yt'; c.ov.yt = Object.assign({}, c.ov.yt, { on: true, title: 'How to make puff-puff 3 ways (sweet, spicy, savoury)', caption: c.caption + ' Ingredients and timings are pinned in the comments.', privacy: 'Unlisted' }); }
+      if (v === 'overlimit') c.caption = (c.caption + long).slice(0, 2212);
+      if (v === 'error') { c.vid = 'v7'; c.title = ''; c.caption = (c.caption + ' #Shorts' + long).slice(0, 2212); }
+      if (v === 'reconnect') x.accounts = this.seed('explore').accounts.map(a => a.id === 'yt-lag2' ? Object.assign({}, a, { status: 'off' }) : a);
+      if (v === 'viewer') { x.ws = 'naija'; c = Object.assign(this.emptyComp(), { vid: 'n1', sel: ['yt-naija'], title: 'Phone under ₦150k: is it worth it?', caption: 'We used it for a week. Battery, camera and speed, tested in Lagos traffic. #naijatech' }); }
+      if (v === 'offline') { x.online = false; x.draft = 'local'; }
+      if (v === 'servererror') x.pubError = true;
+      if (v === 'publishing') { x.publishing = true; x.pubState = 'submitting'; }
+      if (v === 'success') x.pubState = 'success';
+      if (v === 'loading') x.compLoading = true;
+      if (v === 'noaccounts') x.accState = 'empty';
+      x.comp = c; patch = x;
+    }
+    if (sc === 'library' && v) patch.libState = v;
+    if (sc === 'upload' && v) Object.assign(patch, { upState: v, upPct: v === 'net' ? 64 : v === 'uploading' ? 42 : v === 'success' ? 100 : 0 });
+    if (sc === 'upload' && v === 'success') Object.assign(patch, { upVid: 'v5', upTitle: 'Puff-puff 3 ways' });
+    if (sc === 'posts' && v) patch.postsState = v;
+    if (sc === 'stats' && v) patch.statsState = v;
+    if (sc === 'accounts' && v === 'empty') patch.accState = 'empty';
+    if (sc === 'post' && v) patch.postId = v;
+    if (modal === 'publish') patch.modal = 'publish';
+    if (modal === 'ws') patch.modal = 'ws';
+    if (modal === 'connect') Object.assign(patch, { modal: 'connect', md: { step: 2, p: 'yt', accId: null } });
+    if (modal === 'connect1') Object.assign(patch, { modal: 'connect', md: { step: 1, p: null, accId: null } });
+    if (modal === 'disconnect') Object.assign(patch, { modal: 'disconnect', md: { acc: 'tt-lag' } });
+    if (modal === 'delete') Object.assign(patch, { modal: 'deleteVideo', md: { vid: 'v6' } });
+    return patch;
+  }
+
+  componentDidMount() { this.report(); }
+  componentWillUnmount() { this.clearTimers(); }
+  componentDidUpdate(pp, ps) {
+    const P = this.props;
+    if (pp.flowKey !== P.flowKey || pp.flow !== P.flow) {
+      this.clearTimers();
+      this.setState(Object.assign(this.seed(P.flow || 'explore'), this.presetPatch(P.preset)));
+      return;
+    }
+    if (pp.preset !== P.preset) this.setState(this.presetPatch(P.preset));
+    if (ps.screen !== this.state.screen) [this.contentRef, this.authRef].forEach(r => { if (r.current) r.current.scrollTop = 0; });
+    this.report();
+  }
+  report() {
+    const fn = this.props.onState; if (typeof fn !== 'function') return;
+    const S = this.state; const tt = S.accounts.find(a => a.id === 'tt-lag'); const p = S.posts.find(x => x.id === S.postId);
+    const sig = { screen: S.screen, modal: S.modal, ws: S.ws, sel: S.comp.sel.length, ttOv: S.comp.ov.tt.on, ttOff: !!tt && tt.status === 'off', failed: !!p && p.targets.some(t => t.status === 'failed'), hasYt: S.accounts.some(a => a.ws === S.ws && a.p === 'yt'), allPub: !!p && p.targets.every(t => t.status === 'published'), capShorts: /#shorts/i.test(S.comp.caption), ttWarn: S.comp.ov.tt.on && /#shorts/i.test(S.comp.ov.tt.caption), pubState: S.pubState };
+    const k = JSON.stringify(sig); if (k !== this._sig) { this._sig = k; fn(sig); }
+  }
+  later(fn, ms) { const t = setTimeout(fn, ms); this.timers.push(t); return t; }
+  clearTimers() { this.timers.forEach(clearTimeout); this.timers = []; clearInterval(this.upTimer); clearTimeout(this.dt); }
+  set(k, v) { this.setState({ [k]: v }); }
+  go(screen, extra) {
+    const S = this.state; const ws = S.wsList.find(w => w.id === S.ws);
+    if (ws && ws.role === 'Viewer' && (screen === 'upload' || screen === 'composer')) { this.toast(`You're a Viewer in ${ws.name}. Ask an Admin for Editor access to upload or post.`, 'warn'); return; }
+    this.setState(Object.assign({ screen, modal: null }, extra || {}));
+  }
+  toast(msg, kind, action) {
+    const id = Math.random();
+    this.setState(s => ({ toasts: [...s.toasts, { id, msg, kind: kind || 'ok', action }].slice(-3) }));
+    this.later(() => this.dismiss(id), 5000);
+  }
+  dismiss(id) { this.setState(s => ({ toasts: s.toasts.filter(t => t.id !== id) })); }
+  openModal(modal, md) { this.setState({ modal, md: md || {} }); }
+  openConnect(p, accId) { this.openModal('connect', { step: p ? 2 : 1, p: p || null, accId: accId || null }); }
+  connectContinue() { this.setState(s => ({ md: Object.assign({}, s.md, { step: 3 }) })); this.later(() => this.finishConnect(), 1800); }
+  finishConnect() {
+    const S = this.state; if (S.modal !== 'connect') return;
+    const { p, accId } = S.md; const pn = p === 'yt' ? 'YouTube' : 'TikTok';
+    if (accId) {
+      const a = S.accounts.find(x => x.id === accId);
+      this.setState(s => ({ modal: null, accounts: s.accounts.map(x => x.id === accId ? Object.assign({}, x, { status: 'ok' }) : x) }));
+      this.toast(`${pn} reconnected: ${a.handle}`, 'ok');
+    } else {
+      const ws = S.wsList.find(w => w.id === S.ws); const name = ws ? ws.name : 'My channel';
+      const handle = '@' + name.toLowerCase().replace(/[^a-z0-9]/g, '');
+      this.setState(s => ({ modal: null, accounts: [...s.accounts, { id: p + '-' + Date.now(), ws: s.ws, p, name, handle, meta: p === 'yt' ? '0 subscribers' : '0 followers', status: 'ok' }] }));
+      this.toast(`${pn} connected: ${handle}`, 'ok');
+    }
+  }
+  confirmDisconnect() {
+    const id = this.state.md.acc;
+    this.setState(s => ({ modal: null, accounts: s.accounts.map(x => x.id === id ? Object.assign({}, x, { status: 'off' }) : x) }));
+    this.toast('Account disconnected. You can reconnect it any time.', 'info');
+  }
+  startUpload(from) {
+    clearInterval(this.upTimer);
+    this.setState({ upState: 'uploading', upPct: from || 0 });
+    this.upTimer = setInterval(() => {
+      const p = Math.min(100, this.state.upPct + 3 + Math.round(Math.random() * 4));
+      if (p >= 100) { clearInterval(this.upTimer); this.uploadDone(); } else this.setState({ upPct: p });
+    }, 260);
+  }
+  uploadDone() {
+    const id = 'u' + Date.now();
+    this.setState(s => ({ upState: 'success', upPct: 100, upTitle: 'Jollof round 2', upVid: id, videos: [{ id, ws: s.ws, title: 'Jollof round 2', dur: '0:52', mb: 32.1, status: 'ready', date: 'Today', hue: 35 }, ...s.videos] }));
+  }
+  cancelUpload() { clearInterval(this.upTimer); this.setState({ upState: 'idle', upPct: 0 }); this.toast('Upload cancelled. Nothing was saved.', 'info'); }
+  pickVideo(id) {
+    const v = this.state.videos.find(x => x.id === id); if (!v) return;
+    this.setState(s => {
+      const same = s.comp.vid === id;
+      return { comp: Object.assign({}, s.comp, { vid: id, title: same && s.comp.title ? s.comp.title : v.title, caption: same && s.comp.caption ? s.comp.caption : v.title + '. Tell us what you think in the comments. #Shorts' }) };
+    });
+    this.go('composer');
+  }
+  setComp(patch) { this.setState(s => ({ comp: Object.assign({}, s.comp, patch) })); this.touchDraft(); }
+  setOv(p, patch) { this.setState(s => ({ comp: Object.assign({}, s.comp, { ov: Object.assign({}, s.comp.ov, { [p]: Object.assign({}, s.comp.ov[p], patch) }) }) })); this.touchDraft(); }
+  touchDraft() {
+    if (this.state.online === false) { this.setState({ draft: 'local' }); return; }
+    this.setState({ draft: 'saving' });
+    clearTimeout(this.dt);
+    this.dt = setTimeout(() => this.setState({ draft: 'saved', draftAt: 'just now' }), 900);
+  }
+  customize(p) { const c = this.state.comp; if (!c.ov[p].on) this.toggleOv(p); this.setComp({ tab: p }); this.jump(p); }
+  resetOv(p) { this.setOv(p, p === 'yt' ? { on: false, title: '', caption: '' } : { on: false, caption: '' }); this.toast(`${p === 'yt' ? 'YouTube' : 'TikTok'} is using the shared caption again.`, 'info'); }
+  jump(field) {
+    setTimeout(() => {
+      const root = this.contentRef.current; if (!root) return;
+      const el = root.querySelector(`[data-field="${field}"]`); if (!el) return;
+      const z = root.getBoundingClientRect().height / (root.offsetHeight || 1) || 1;
+      root.scrollTop += (el.getBoundingClientRect().top - root.getBoundingClientRect().top) / z - 12;
+      const f = el.querySelector('input:not([disabled]),textarea:not([disabled])'); if (f) f.focus({ preventScroll: true });
+    }, 60);
+  }
+  toggleAcc(id) {
+    const a = this.state.accounts.find(x => x.id === id);
+    if (a.status === 'off') return this.openConnect(a.p, a.id);
+    const sel = this.state.comp.sel;
+    this.setComp({ sel: sel.includes(id) ? sel.filter(x => x !== id) : [...sel, id] });
+  }
+  toggleOv(p) {
+    const c = this.state.comp; const o = c.ov[p];
+    if (o.on) return this.setOv(p, { on: false });
+    if (p === 'yt') this.setOv('yt', { on: true, title: o.title || c.title, caption: o.caption || c.caption });
+    else this.setOv('tt', { on: true, caption: o.caption || c.caption });
+  }
+  confirmPublish() {
+    const S = this.state; const c = S.comp;
+    this.setState({ modal: null, publishing: true, pubState: 'submitting', pubError: false });
+    this.later(() => {
+      this.setState({ publishing: false, pubState: 'success' });
+      this.later(() => {
+        const id = 'n' + Date.now();
+        const targets = c.sel.map(acc => { const a = S.accounts.find(x => x.id === acc); return { acc, status: 'queued', reason: null, ov: c.ov[a.p].on }; });
+        const post = { id, ws: S.ws, vid: c.vid, when: 'Just now', title: c.ov.yt.on ? c.ov.yt.title : c.title, caption: c.caption, ttCaption: c.ov.tt.on ? c.ov.tt.caption : null, targets };
+        this.setState(s => ({ pubState: 'idle', posts: [post, ...s.posts], videos: s.videos.map(x => x.id === c.vid ? Object.assign({}, x, { status: 'posted' }) : x), screen: 'post', postId: id, statsPostId: id, comp: this.emptyComp(), draft: 'saved' }));
+        this.toast('Publishing started. Each account updates here as it goes.', 'info');
+        this.advance(id, null);
+      }, 800);
+    }, 1300);
+  }
+  advance(postId, accId) {
+    const setT = (pred, st) => this.setState(s => ({ posts: s.posts.map(p => p.id !== postId ? p : Object.assign({}, p, { targets: p.targets.map((t, i) => pred(t, i) ? Object.assign({}, t, { status: st, reason: st === 'published' ? null : t.reason }) : t) })) }));
+    const m = t => !accId || t.acc === accId;
+    this.later(() => setT(t => m(t), 'posting'), 1300);
+    this.later(() => setT((t, i) => m(t) && i === 0, 'published'), 3200);
+    this.later(() => setT((t, i) => m(t) && i > 0, 'published'), 4600);
+    this.later(() => {
+      const p = this.state.posts.find(x => x.id === postId);
+      if (p && p.targets.every(t => t.status === 'published')) this.toast(accId ? 'Retry worked. The post is live.' : 'Published to every account.', 'ok', { label: 'View stats', fn: () => this.go('stats', { statsPostId: postId }) });
+    }, 4800);
+  }
+  retry(postId, accId) {
+    this.setState(s => ({ posts: s.posts.map(p => p.id !== postId ? p : Object.assign({}, p, { targets: p.targets.map(t => t.acc === accId ? Object.assign({}, t, { status: 'queued' }) : t) })) }));
+    this.advance(postId, accId);
+  }
+  switchWs(id) {
+    const w = this.state.wsList.find(x => x.id === id);
+    this.setState({ ws: id, modal: null, screen: 'library', comp: this.emptyComp(), search: '', postsFilter: 'all', statsPostId: null });
+    this.toast(`Switched to ${w.name} · ${w.role}`, 'info');
+  }
+  createWs() {
+    const name = this.state.wsName.trim() || 'My workspace';
+    this.setState(s => ({ wsList: [...s.wsList, { id: 'new', name, role: 'Admin', hue: 150 }], ws: 'new', screen: 'accounts', onboarding: true }));
+    this.toast(`${name} is ready. You're its Admin.`, 'ok');
+  }
+  plat(p) {
+    return p === 'yt' ? { pName: 'YouTube', pbg: '#FF0033', pg: '▶\uFE0E', pfs: '8px' } : p === 'tt' ? { pName: 'TikTok', pbg: '#000', pg: '♪', pfs: '12px' } : { pName: 'Instagram', pbg: '#C13584', pg: '◎', pfs: '11px' };
+  }
+  av(name, hue) {
+    const ini = name.replace(/[^A-Za-z ]/g, '').split(' ').filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+    return { ini, avBg: `oklch(0.88 0.06 ${hue})`, avFg: `oklch(0.3 0.08 ${hue})` };
+  }
+  decAcc(a) {
+    const st = { ok: ['Connected', 'var(--vy-ok-bg)', 'var(--vy-ok)', 'circle-check'], expiring: ['Expires in 3 days', 'var(--vy-warn-bg)', 'var(--vy-warn)', 'clock'], off: ['Needs reconnect', 'var(--vy-err-bg)', 'var(--vy-err)', 'unlink'] }[a.status];
+    return Object.assign({}, a, this.plat(a.p), this.av(a.name, a.p === 'yt' ? 25 : 220), { stLabel: st[0], stBg: st[1], stFg: st[2], stIcon: st[3], isOff: a.status === 'off', isExp: a.status === 'expiring', isOk: a.status === 'ok', reconnect: () => this.openConnect(a.p, a.id), disconnect: () => this.openModal('disconnect', { acc: a.id }) });
+  }
+  thumb(h) { return `repeating-linear-gradient(135deg, oklch(0.8 0.05 ${h}) 0 9px, oklch(0.76 0.06 ${h}) 9px 18px)`; }
+  fmt(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + 'K' : String(n); }
+  spark(s) { const max = s[s.length - 1] || 1; return s.map((v, i) => `${(2 + i * 16.6).toFixed(1)},${(34 - (v / max) * 30).toFixed(1)}`).join(' '); }
+  metrics(seedStr, fresh) {
+    let x = 7; for (const ch of seedStr) x = (x * 31 + ch.charCodeAt(0)) % 100000;
+    const r = () => { x = (x * 9301 + 49297) % 233280; return x / 233280; };
+    const f = fresh ? 0.004 : 1;
+    const views = Math.max(3, Math.round((3000 + r() * 60000) * f)); const likes = Math.round(views * (0.05 + r() * 0.06)); const comments = Math.round(likes * (0.04 + r() * 0.05)); const shares = Math.round(likes * (0.05 + r() * 0.08));
+    const mk = total => { const w = []; for (let i = 0; i < 8; i++) w.push(0.3 + r() * (i < 3 ? 1.6 : 0.8)); const sum = w.reduce((a, b) => a + b, 0); let acc = 0; return w.map(v => { acc += v / sum * total; return acc; }); };
+    return { views, likes, comments, shares, series: { views: mk(views), likes: mk(likes), comments: mk(comments), shares: mk(shares) }, delta: Math.round(6 + r() * 22) };
+  }
+
+  renderVals() {
+    const S = this.state, P = this.props, c = S.comp;
+    const isM = (P.device || 'mobile') !== 'desktop', isD = !isM;
+    const theme = S.themeOverride || P.theme || 'light';
+    const ws = S.wsList.find(w => w.id === S.ws) || null; const role = ws ? ws.role : 'Admin'; const canEdit = role !== 'Viewer'; const isAdmin = role === 'Admin';
+    const accs = S.accounts.filter(a => a.ws === S.ws);
+    const accBy = id => S.accounts.find(a => a.id === id); const vidBy = id => S.videos.find(v => v.id === id);
+    const n = x => x.toLocaleString('en-US');
+    const AUTH = ['signup', 'verify', 'verified'];
+    const SCREENS = AUTH.concat(['createws', 'library', 'upload', 'composer', 'posts', 'post', 'stats', 'accounts']);
+    const s = {}; SCREENS.forEach(k => { s[k] = S.screen === k; });
+    const isAuth = AUTH.includes(S.screen), isApp = !isAuth && S.screen !== 'createws';
+    const go = (sc, ex) => () => this.go(sc, ex);
+
+    const wsv = ws ? Object.assign({}, ws, this.av(ws.name, ws.hue)) : { name: 'No workspace', role: '', ini: '+', avBg: 'var(--color-surface)', avFg: 'var(--color-text)' };
+    const navItem = (sc, label, icon, match) => { const on = (match || [sc]).includes(S.screen); return { label, icon, on, go: go(sc), bg: on ? 'color-mix(in srgb,var(--color-accent) 10%,transparent)' : 'transparent', fg: on ? 'var(--color-text)' : 'var(--vy-muted)', fw: on ? '600' : '400', bar: on ? 'inset 2px 0 0 var(--color-accent)' : 'none' }; };
+    const nav = [navItem('library', 'Library', 'film'), navItem('upload', 'Upload', 'upload'), navItem('posts', 'Posts', 'send', ['posts', 'post']), navItem('stats', 'Stats', 'chart-line'), navItem('accounts', 'Accounts', 'link')];
+    const bnav = [navItem('library', 'Library', 'film'), navItem('posts', 'Posts', 'send', ['posts', 'post']), navItem('upload', 'New', 'plus', ['upload', 'composer']), navItem('stats', 'Stats', 'chart-line'), navItem('accounts', 'Accounts', 'link')].map((b, i) => Object.assign(b, { bar: b.on && i !== 2 ? 'inset 0 2px 0 var(--color-accent)' : 'none', boxW: i === 2 ? '40px' : '24px', boxBg: i === 2 ? 'var(--color-accent)' : 'transparent', boxFg: i === 2 ? 'var(--color-bg)' : 'inherit', fg: b.on ? 'var(--color-text)' : 'var(--vy-muted)' }));
+
+    const bad = accs.find(a => a.status === 'off'), exp = accs.find(a => a.status === 'expiring'); const bA = bad || exp;
+    const banner = bA && S.accState !== 'empty' ? { show: true, text: bad ? `${this.plat(bA.p).pName} ${bA.handle} is disconnected. Posts to it will fail until you reconnect.` : `${this.plat(bA.p).pName} ${bA.handle}: access expires in 3 days. Renew it to keep posting.`, bg: bad ? 'var(--vy-err-bg)' : 'var(--vy-warn-bg)', fg: bad ? 'var(--vy-err)' : 'var(--vy-warn)', icon: bad ? 'unlink' : 'clock', cta: bad ? 'Reconnect' : 'Renew', act: () => this.openConnect(bA.p, bA.id) } : { show: false };
+
+    const allV = S.videos.filter(v => v.ws === S.ws); const q = S.search.trim().toLowerCase(); const fv = allV.filter(v => !q || v.title.toLowerCase().includes(q));
+    const VST = { ready: ['Ready', 'var(--color-accent-100)', 'var(--color-accent-800)'], processing: ['Processing', 'var(--vy-warn-bg)', 'var(--vy-warn)'], posted: ['Posted', 'var(--vy-ok-bg)', 'var(--vy-ok)'] };
+    const decV = v => Object.assign({}, v, { thumb: this.thumb(v.hue), stLabel: VST[v.status][0], stBg: VST[v.status][1], stFg: VST[v.status][2], meta: `${v.dur} · ${v.mb.toFixed(1)} MB · ${v.date}`, open: () => this.pickVideo(v.id), del: () => this.openModal('deleteVideo', { vid: v.id }), canDel: canEdit });
+    const libEmpty = S.libState === 'empty' || (S.libState === 'default' && allV.length === 0);
+    const lib = { loading: S.libState === 'loading', empty: libEmpty, noResults: !libEmpty && S.libState === 'default' && fv.length === 0, list: S.libState === 'default' && fv.length > 0, videos: fv.map(decV), countText: S.libState === 'loading' ? 'Loading videos…' : libEmpty ? 'Nothing here yet' : `${allV.length} videos · tap one to post it` };
+
+    const ERR = { type: ['ban', "This file type isn't supported", '"jollof-final.avi" is an AVI file. Vyral accepts MP4 or MOV. Export it as MP4 from your editing app, then try again.'], size: ['hard-drive', 'This video is too large', '"mama-t-full.mp4" is 86 MB. The limit is 50 MB. Export it at 1080p or lower, or trim it, then try again.'], long: ['timer', 'This video is longer than 60 seconds', '"amala-review.mov" is 1:24 long. Trim it to 60 seconds or less, then upload it again.'], net: ['wifi-off', 'Connection lost', "Your upload paused at 64% because the internet connection dropped. Your progress is saved. Tap Retry when you're back online."] };
+    const e = ERR[S.upState]; const pct = S.upPct;
+    const up = { idle: S.upState === 'idle', uploading: S.upState === 'uploading', success: S.upState === 'success', error: !!e, isNet: S.upState === 'net', notNet: !!e && S.upState !== 'net', errIcon: e ? e[0] : '', errTitle: e ? e[1] : '', errMsg: e ? e[2] : '', pctText: pct + '%', mbText: `${(32.1 * pct / 100).toFixed(1)} of 32.1 MB`, leftText: `about ${Math.max(1, Math.ceil((100 - pct) / 5 * 0.26))} sec left`, dropTitle: isM ? 'Tap to choose a video' : 'Drag a video here', dropSub: isM ? 'From your gallery or files' : 'or click to browse your files', frames: [0, 1, 2, 3].map(i => ({ bg: this.thumb(30 + i * 30), bd: S.upFrame === i ? 'var(--color-accent)' : 'transparent', pick: () => this.set('upFrame', i), label: `Use frame ${i + 1} as cover` })), coverBg: this.thumb(30 + S.upFrame * 30), coverAt: ['0:00', '0:13', '0:26', '0:39'][S.upFrame] };
+
+    // composer
+    const cv = c.vid ? vidBy(c.vid) : null;
+    const cAccs = S.accState === 'empty' ? [] : accs;
+    const selAccs = c.sel.map(accBy).filter(Boolean);
+    const hasYt = selAccs.some(a => a.p === 'yt'), hasTt = selAccs.some(a => a.p === 'tt');
+    const ytTitle = c.ov.yt.on ? c.ov.yt.title : c.title, ytDesc = c.ov.yt.on ? c.ov.yt.caption : c.caption, ttCap = c.ov.tt.on ? c.ov.tt.caption : c.caption;
+    const durSec = cv ? cv.dur.split(':').reduce((a2, b2) => a2 * 60 + (+b2), 0) : 0;
+    const online = S.online !== false;
+    const issues = [];
+    const add = (lvl, field, p, text, fix) => issues.push({ lvl, field, p, text, fix: fix || null });
+    if (!cv) add('err', 'video', null, 'No video selected. Choose one from your library.', { label: 'Choose video', fn: go('library') });
+    if (cv && durSec > 60) add('err', 'video', null, `Video is longer than 60 seconds (${cv.dur}). Trim it to 60 seconds or less, or choose another video.`, { label: 'Change video', fn: go('library') });
+    if (!selAccs.length) add('err', 'accounts', null, 'No account selected. Pick at least one account to post to.');
+    selAccs.filter(a => a.status === 'expiring').forEach(a => add('warn', 'accounts', null, `${a.handle} access expires in 3 days. This post will go through, but renew soon.`, { label: 'Renew', fn: () => this.openConnect(a.p, a.id) }));
+    if (hasYt && !ytTitle.trim()) add('err', c.ov.yt.on ? 'yt' : 'title', 'yt', 'YouTube needs a title. Add a short one that says what the video is about.', !c.ov.yt.on && cv ? { label: 'Use video name', fn: () => this.setComp({ title: cv.title }) } : null);
+    if (hasYt && ytTitle.length > 100) add('err', c.ov.yt.on ? 'yt' : 'title', 'yt', `The title is ${ytTitle.length - 100} characters over YouTube's limit of 100. Shorten it.`);
+    if (hasYt && ytDesc.length > 5000) add('err', c.ov.yt.on ? 'yt' : 'caption', 'yt', `This caption is ${n(ytDesc.length - 5000)} characters over YouTube's limit of 5,000. Shorten it.`);
+    if (hasTt && ttCap.length > 2200) add('err', c.ov.tt.on ? 'tt' : 'caption', 'tt', `This caption is ${n(ttCap.length - 2200)} characters over TikTok's limit of 2,200. ${c.ov.tt.on ? 'Shorten it.' : 'Shorten it, or write a shorter one just for TikTok.'}`, c.ov.tt.on ? null : { label: 'Customize for TikTok', fn: () => this.customize('tt') });
+    const tags = (ytDesc.match(/#\w+/g) || []).length;
+    if (hasYt && tags > 15) add('warn', c.ov.yt.on ? 'yt' : 'caption', 'yt', `YouTube ignores every hashtag when there are more than 15. You have ${tags}.`);
+    if (hasTt && /#shorts\b/i.test(ttCap)) add('warn', c.ov.tt.on ? 'tt' : 'caption', 'tt', '#Shorts only works on YouTube. On TikTok it does nothing.', c.ov.tt.on ? { label: 'Remove #Shorts', fn: () => this.setOv('tt', { caption: c.ov.tt.caption.replace(/\s*#shorts\b/ig, '') }) } : { label: 'Customize for TikTok', fn: () => this.customize('tt') });
+    if (hasTt && !ttCap.trim()) add('warn', c.ov.tt.on ? 'tt' : 'caption', 'tt', "TikTok caption is empty. That's allowed, but a caption helps people find the video.");
+    const errs = issues.filter(i => i.lvl === 'err'), warns = issues.filter(i => i.lvl === 'warn');
+    const ready = !errs.length && canEdit && online && !S.publishing && S.pubState !== 'success';
+    const decIssue = i => Object.assign({}, i, { icon: i.lvl === 'err' ? 'circle-alert' : 'triangle-alert', fg: i.lvl === 'err' ? 'var(--vy-err)' : 'var(--vy-warn)', bg: i.lvl === 'err' ? 'var(--vy-err-bg)' : 'var(--vy-warn-bg)', tag: i.lvl === 'err' ? 'Must fix' : 'Heads up', hasFix: !!i.fix && canEdit, fixLabel: i.fix ? i.fix.label : '', doFix: () => i.fix && i.fix.fn(), jump: () => { if (i.p && i.field === i.p) this.setComp({ tab: i.p }); this.jump(i.field); } });
+    const at = f => issues.filter(i => i.field === f).map(decIssue);
+    const cnt = (len, max) => { const over = len > max, near = !over && len > max * 0.9; return { text: `${n(len)} / ${n(max)}`, extra: over ? `${n(len - max)} over` : near ? `${n(max - len)} left` : '', fg: over ? 'var(--vy-err)' : near ? 'var(--vy-warn)' : 'var(--vy-muted)', fw: over ? '600' : '400', icon: over ? 'circle-alert' : near ? 'triangle-alert' : '', hasIcon: over || near }; };
+    const strict = hasTt ? { name: 'TikTok', max: 2200 } : hasYt ? { name: 'YouTube', max: 5000 } : null;
+    const reconnecting = id => S.modal === 'connect' && S.md && S.md.step === 3 && S.md.accId === id;
+    const groups = ['yt', 'tt'].map(p => {
+      const list = cAccs.filter(a => a.p === p);
+      return Object.assign({}, this.plat(p), { has: list.length > 0, accounts: list.map(a => { const d = this.decAcc(a); const on = c.sel.includes(a.id); const busy = reconnecting(a.id); const dis = d.isOff || !canEdit; return Object.assign(d, { on, busy, dis, showRe: d.isOff && !busy && canEdit, bd: on ? 'var(--color-accent)' : 'var(--color-divider)', bstyle: d.isOff ? 'dashed' : 'solid', bg: on ? 'color-mix(in srgb,var(--color-accent) 9%,transparent)' : 'transparent', ckBd: on ? 'var(--color-accent)' : 'var(--vy-muted)', ckBg: on ? 'var(--color-accent)' : 'transparent', ckOp: on ? '1' : '0', op: d.isOff ? '0.65' : '1', cursor: dis ? 'default' : 'pointer', toggle: () => { if (!dis) this.toggleAcc(a.id); }, sub: busy ? 'Reconnecting…' : d.isOff ? 'Needs reconnect' : d.isExp ? 'Expires in 3 days' : 'Connected', subIcon: busy ? 'loader-circle' : d.stIcon, subFg: busy ? 'var(--color-accent-700)' : d.isOff ? 'var(--vy-err)' : d.isExp ? 'var(--vy-warn)' : 'var(--vy-muted)', spin: busy ? 'vy-spin 1s linear infinite' : 'none' }); }) });
+    }).filter(gr => gr.has);
+    const tabKeys = (hasYt ? ['yt'] : []).concat(hasTt ? ['tt'] : []); const tab = tabKeys.includes(c.tab) ? c.tab : tabKeys[0];
+    const tabs = tabKeys.map(k => { const on = k === tab; const pe = issues.filter(i => i.p === k && i.lvl === 'err').length; return Object.assign({}, this.plat(k), { on, fg: on ? 'var(--color-text)' : 'var(--vy-muted)', bd: on ? 'var(--color-accent)' : 'transparent', fw: on ? '600' : '400', state: c.ov[k].on ? 'Custom' : 'Shared', hasErr: pe > 0, errLabel: `${pe} to fix`, set: () => this.setComp({ tab: k }) }); });
+    const sw = on => ({ swBg: on ? 'var(--color-accent)' : 'var(--color-divider)', swX: on ? '20px' : '0px', swOn: on });
+    const seg = (opts, cur, fn) => opts.map(o => { const on = o === cur; return { label: o, on, bg: on ? 'var(--color-accent)' : 'transparent', fg: on ? 'var(--color-bg)' : 'var(--color-text)', set: () => { if (canEdit) fn(o); } }; });
+    const trunc = (t, m2) => t.length > m2 ? t.slice(0, m2).trim() + '…' : t;
+    const ex = S.expanded || {};
+    const summary = selAccs.map(a => { const d = this.decAcc(a); const pi = issues.filter(i => i.p === a.p); const er = pi.some(i => i.lvl === 'err'); const capFull = a.p === 'yt' ? ytDesc : ttCap; const open = !!ex[a.id];
+      return Object.assign(d, { isYt: a.p === 'yt', ytTitle: ytTitle || '(no title)', cap: open ? capFull : trunc(capFull || '(no caption)', 120), canExpand: capFull.length > 120, expLabel: open ? 'Show less' : 'Show all', toggleExp: () => this.setState(st => ({ expanded: Object.assign({}, st.expanded, { [a.id]: !open }) })), meta: a.p === 'yt' ? `${c.ov.yt.on ? 'Custom' : 'Shared'} title and caption · ${c.ov.yt.privacy}` : `${c.ov.tt.on ? 'Custom' : 'Shared'} caption · ${c.ov.tt.privacy}`, restricted: a.p === 'tt', statusIcon: er ? 'circle-alert' : pi.length ? 'triangle-alert' : 'circle-check', statusFg: er ? 'var(--vy-err)' : pi.length ? 'var(--vy-warn)' : 'var(--vy-ok)', statusText: er ? 'Must fix' : pi.length ? 'Heads up' : 'Ready' }); });
+    const confirm = selAccs.map(a => Object.assign(this.decAcc(a), { lines: a.p === 'yt' ? [{ k: 'Title', v: trunc(ytTitle, 90) }, { k: 'Caption', v: trunc(ytDesc || '(empty)', 110) }, { k: 'Visibility', v: c.ov.yt.privacy }] : [{ k: c.ov.tt.on ? 'Caption (custom)' : 'Caption', v: trunc(ttCap || '(empty)', 110) }, { k: 'Who can view', v: c.ov.tt.privacy }, { k: 'Comments', v: c.ov.tt.comments ? 'Allowed' : 'Off' }] }));
+    const nSel = selAccs.length;
+    const reason = !canEdit ? "Viewers can't publish. Ask an Admin for Editor access." : !online ? "You're offline. Publishing comes back when you reconnect." : errs.length ? `Fix ${errs.length} issue${errs.length > 1 ? 's' : ''} to publish.` : warns.length ? `${warns.length} warning${warns.length > 1 ? 's' : ''}, but you can still publish.` : 'Each account posts separately. If one fails, the others still go out.';
+    const ps = S.publishing ? 'submitting' : S.pubState === 'success' ? 'success' : S.modal === 'publish' ? 'confirming' : 'idle';
+    const vfile = cv ? cv.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.mp4' : '';
+    const capLen = c.caption.length; const capC = strict ? cnt(capLen, strict.max) : { text: `${n(capLen)} characters`, extra: '', fg: 'var(--vy-muted)', fw: '400', icon: '', hasIcon: false };
+    const recent = ['#puffpuff', '#naijafood', '#lagosfood', '#Shorts'].map(tg => { const used = c.caption.toLowerCase().split(/\s+/).includes(tg.toLowerCase()); return { tg, used, bd: used ? 'var(--color-accent)' : 'var(--color-divider)', fg: used ? 'var(--color-accent-700)' : 'var(--color-text)', add: () => { if (!used && canEdit) this.setComp({ caption: (c.caption.trim() + ' ' + tg).trim() }); } }; });
+    const draft = !online ? { icon: 'cloud-off', text: 'Saved on this device', spin: 'none' } : S.draft === 'saving' ? { icon: 'loader-circle', text: 'Saving…', spin: 'vy-spin 1s linear infinite' } : { icon: 'cloud', text: `Draft saved · ${S.draftAt || 'just now'}`, spin: 'none' };
+    const comp = {
+      loading: !!S.compLoading, loaded: !S.compLoading, ro: !canEdit, offline: !online, pubError: !!S.pubError && ps === 'idle', draft, wsName: ws ? ws.name : '',
+      hasVideo: !!cv, noVideo: !cv, v: cv ? Object.assign(decV(cv), { file: vfile, size: cv.mb.toFixed(1) + ' MB' }) : {}, videoOpen: isD || !!S.videoOpen, videoClosed: isM && !S.videoOpen,
+      groups, noAccounts: cAccs.length === 0, selText: `${nSel} account${nSel === 1 ? '' : 's'} selected`,
+      title: c.title, caption: c.caption, titleCnt: cnt(c.title.length, 100), showTitleCnt: hasYt, capC, strictText: strict ? `Strictest limit: ${strict.name}, ${n(strict.max)}` : 'Select accounts to see limits', recent,
+      tabs, hasTabs: tabKeys.length > 0, noTabs: tabKeys.length === 0, tabYt: tab === 'yt', tabTt: tab === 'tt',
+      yt: Object.assign({ on: c.ov.yt.on, off: !c.ov.yt.on, title: c.ov.yt.title, caption: c.ov.yt.caption, titleCnt: cnt(ytTitle.length, 100), descCnt: cnt(ytDesc.length, 5000), sharedTitle: c.title || '(no title yet)', sharedCap: trunc(c.caption || '(no caption yet)', 180), priv: seg(['Public', 'Unlisted', 'Private'], c.ov.yt.privacy, o => this.setOv('yt', { privacy: o })), status: c.ov.yt.on ? 'Customized for YouTube' : 'Using shared title and caption', statusIcon: c.ov.yt.on ? 'pencil' : 'link-2' }, sw(c.ov.yt.on)),
+      tt: Object.assign({ on: c.ov.tt.on, off: !c.ov.tt.on, caption: c.ov.tt.caption, capCnt: cnt(ttCap.length, 2200), sharedCap: trunc(c.caption || '(no caption yet)', 180), priv: seg(['Everyone', 'Friends', 'Only me'], c.ov.tt.privacy, o => this.setOv('tt', { privacy: o })), comments: sw(c.ov.tt.comments), status: c.ov.tt.on ? 'Customized for TikTok' : 'Using shared caption', statusIcon: c.ov.tt.on ? 'pencil' : 'link-2' }, sw(c.ov.tt.on)),
+      iss: { video: at('video'), accounts: at('accounts'), title: at('title'), caption: at('caption'), yt: at('yt'), tt: at('tt') },
+      allIssues: issues.map(decIssue), hasIssues: issues.length > 0, issueHead: [errs.length ? `${errs.length} to fix` : '', warns.length ? `${warns.length} warning${warns.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · '),
+      summary, hasSummary: nSel > 0, noSummary: nSel === 0, confirm, confirmTitle: `Publish to ${nSel} account${nSel === 1 ? '' : 's'}?`, confirmWarn: warns.length ? `${warns.length} warning${warns.length > 1 ? 's' : ''} won't stop publishing.` : '', hasConfirmWarn: warns.length > 0,
+      pub: { disabled: !ready && ps !== 'success', ready, label: ps === 'submitting' ? 'Starting…' : ps === 'success' ? 'Publishing started' : ps === 'confirming' ? 'Confirming…' : nSel ? `Publish to ${nSel} account${nSel > 1 ? 's' : ''}` : 'Publish', short: ps === 'submitting' ? 'Starting…' : ps === 'success' ? 'Started' : 'Publish', spinning: ps === 'submitting', done: ps === 'success', reason, reasonFg: errs.length || !online || !canEdit ? 'var(--vy-err)' : warns.length ? 'var(--vy-warn)' : 'var(--vy-muted)', reasonIcon: errs.length || !canEdit ? 'circle-alert' : !online ? 'wifi-off' : warns.length ? 'triangle-alert' : 'info' },
+      barTitle: nSel ? `${nSel} account${nSel > 1 ? 's' : ''} selected` : 'No accounts selected', barIssue: errs.length ? `${errs.length} to fix` : warns.length ? `${warns.length} warning${warns.length > 1 ? 's' : ''}` : '', hasBarIssue: issues.length > 0, noBarIssue: issues.length === 0, barNote: !canEdit ? 'View only' : !online ? "You're offline" : 'Ready to publish', barIssueFg: errs.length ? 'var(--vy-err)' : 'var(--vy-warn)', barIssueIcon: errs.length ? 'circle-alert' : 'triangle-alert', jumpFirst: () => { const f = issues[0]; if (f) decIssue(f).jump(); },
+      layout: isM ? 'flex' : 'grid', sideDisplay: isM ? 'contents' : 'flex', vOrder: isM ? '1' : '0', formOrder: isM ? '2' : '0', sumOrder: isM ? '3' : '0'
+    };
+
+    // posts
+    const PST = { queued: ['Queued', 'clock', 'var(--color-surface)', 'var(--vy-muted)'], posting: ['Posting', 'loader-circle', 'var(--color-accent-100)', 'var(--color-accent-800)'], published: ['Published', 'circle-check', 'var(--vy-ok-bg)', 'var(--vy-ok)'], failed: ['Failed', 'circle-alert', 'var(--vy-err-bg)', 'var(--vy-err)'] };
+    const REASON = { token: { short: 'TikTok access expired', title: "Couldn't post: TikTok access expired", msg: h => `Vyral's access to ${h} ran out, so TikTok refused the upload. This happens when access isn't renewed or the account password changes.`, todo: 'Reconnect the account, then tap Retry. Your video and caption are saved.' }, busy: { short: "TikTok didn't respond", title: "Couldn't post: TikTok didn't respond", msg: () => "We tried 3 times over 5 minutes, but TikTok didn't accept the upload. This is usually temporary on TikTok's side.", todo: 'Tap Retry. If it fails again, wait 10 minutes and retry.' } };
+    const decT = (p, t) => {
+      const a = accBy(t.acc); const d = this.decAcc(a); const st = PST[t.status]; const r = t.reason && REASON[t.reason]; const failed = t.status === 'failed'; const needRe = failed && a.status === 'off';
+      const reached = t.status === 'queued' ? 0 : t.status === 'posting' ? 1 : 2; const tm = p.when.includes(', ') ? p.when.split(', ')[1] : p.when;
+      const steps = ['Queued', 'Posting', failed ? 'Failed' : 'Published'].map((lb, k) => ({ label: lb, dotBg: k <= reached ? (k === 2 ? (failed ? 'var(--vy-err)' : 'var(--vy-ok)') : 'var(--color-accent)') : 'var(--color-divider)', fg: k <= reached ? 'var(--color-text)' : 'var(--vy-muted)', time: k <= reached ? tm : 'Waiting', lineBg: k < reached ? 'var(--color-accent)' : 'var(--color-divider)', notLast: k < 2 }));
+      const m = this.metrics(p.id + t.acc, p.when === 'Just now');
+      return Object.assign(d, { label: st[0], sIcon: st[1], sBg: st[2], sFg: st[3], spin: t.status === 'posting', noSpin: t.status !== 'posting', isPub: t.status === 'published', isFailed: failed, errShort: r ? r.short : '', errTitle: r ? r.title : '', errMsg: r ? r.msg(a.handle) : '', errTodo: r ? r.todo : '', needRe, canRetry: failed && !needRe, retry: () => this.retry(p.id, t.acc), viewLabel: a.p === 'yt' ? 'View on YouTube' : 'View on TikTok', view: () => this.toast(`Opens the live post on ${d.pName} in a new tab.`, 'info'), viewsText: this.fmt(m.views) + ' views', captionUsed: a.p === 'tt' && p.ttCaption ? p.ttCaption : p.caption, captionSrc: t.ov ? 'Custom caption' : 'Shared caption', steps, toStats: () => this.go('stats', { statsPostId: p.id }) });
+    };
+    const wsPosts = S.posts.filter(p => p.ws === S.ws);
+    const cat = p => p.targets.some(t => t.status === 'failed') ? 'failed' : p.targets.some(t => t.status === 'queued' || t.status === 'posting') ? 'progress' : 'published';
+    const decP = p => { const v = vidBy(p.vid) || { hue: 40, dur: '0:30' }; const ts = p.targets.map(t => decT(p, t)); const pubN = p.targets.filter(t => t.status === 'published').length; const k = cat(p); return { id: p.id, title: p.title, when: p.when, thumb: this.thumb(v.hue), dur: v.dur, targets: ts, summary: k === 'failed' ? `Failed on ${p.targets.filter(t => t.status === 'failed').length} of ${p.targets.length}` : k === 'progress' ? 'Posting now…' : `Published to ${pubN} of ${p.targets.length}`, sumFg: k === 'failed' ? 'var(--vy-err)' : k === 'progress' ? 'var(--color-accent-700)' : 'var(--vy-ok)', open: go('post', { postId: p.id }) }; };
+    const filters = [['all', 'All'], ['progress', 'In progress'], ['failed', 'Failed'], ['published', 'Published']].map(([k, l]) => { const on = S.postsFilter === k; return { label: l, count: k === 'all' ? wsPosts.length : wsPosts.filter(p => cat(p) === k).length, on, bg: on ? 'var(--color-accent)' : 'transparent', fg: on ? 'var(--color-bg)' : 'var(--color-text)', set: () => this.set('postsFilter', k) }; });
+    const plist = wsPosts.filter(p => S.postsFilter === 'all' || cat(p) === S.postsFilter).map(decP);
+    const pEmpty = S.postsState === 'empty' || (S.postsState === 'default' && wsPosts.length === 0);
+    const posts = { loading: S.postsState === 'loading', empty: pEmpty, filterEmpty: !pEmpty && S.postsState === 'default' && plist.length === 0, list: S.postsState === 'default' && plist.length > 0, items: plist, filters };
+    const dp = S.posts.find(p => p.id === S.postId && p.ws === S.ws) || wsPosts[0];
+    const detail = dp ? decP(dp) : null;
+
+    // stats
+    const pubPosts = wsPosts.filter(p => p.targets.some(t => t.status === 'published'));
+    const sp = pubPosts.find(p => p.id === S.statsPostId) || pubPosts[0];
+    const KEYS = [['views', 'Views', 'eye'], ['likes', 'Likes', 'heart'], ['comments', 'Comments', 'message-circle'], ['shares', 'Shares', 'share-2']];
+    let stTargets = [], totals = [];
+    if (sp) {
+      const ms = sp.targets.filter(t => t.status === 'published').map(t => ({ t, a: accBy(t.acc), m: this.metrics(sp.id + t.acc, sp.when === 'Just now') }));
+      stTargets = ms.map(({ a, m }) => Object.assign(this.decAcc(a), { cards: KEYS.map(([k, l, ic]) => ({ label: l, icon: ic, value: this.fmt(m[k]), points: this.spark(m.series[k]), delta: `+${this.fmt(Math.max(0, Math.round(m[k] * m.delta / (100 + m.delta))))} today` })), view: () => this.toast(`Opens the live post on ${this.plat(a.p).pName}.`, 'info') }));
+      totals = KEYS.map(([k, l]) => ({ label: l, value: this.fmt(ms.reduce((s2, x) => s2 + x.m[k], 0)) }));
+    }
+    const stLoading = S.statsState === 'loading'; const stEmpty = !stLoading && (S.statsState === 'empty' || !sp);
+    const stats = { loading: stLoading, empty: stEmpty, ready: !stLoading && !stEmpty, targets: stTargets, totals, updated: S.statsUpdated, title: sp ? sp.title : '', when: sp ? sp.when : '', thumb: sp ? this.thumb((vidBy(sp.vid) || { hue: 40 }).hue) : '', picks: pubPosts.map(p => { const on = sp && p.id === sp.id; return { title: p.title, when: p.when, thumb: this.thumb((vidBy(p.vid) || { hue: 40 }).hue), bd: on ? 'var(--color-accent)' : 'var(--color-divider)', bg: on ? 'color-mix(in srgb,var(--color-accent) 9%,transparent)' : 'transparent', pick: () => this.set('statsPostId', p.id) }; }) };
+
+    // accounts
+    const accEmpty = S.accState === 'empty' || accs.length === 0;
+    const accGroups = ['yt', 'tt'].map(p => Object.assign({}, this.plat(p), { list: accs.filter(a => a.p === p).map(a => Object.assign(this.decAcc(a), { canManage: isAdmin })) })).filter(g => g.list.length);
+    const account = { empty: accEmpty, list: !accEmpty, groups: accGroups, onboardNeed: S.onboarding && accs.length === 0, onboardNext: S.onboarding && accs.length > 0, canManage: isAdmin };
+
+    // modals
+    const md = S.md || {};
+    const PERM = { yt: { can: ['Upload videos to your channel', 'See your channel name and picture', 'Read views, likes and comments on videos posted with Vyral'] }, tt: { can: ['Post videos to your TikTok account', 'See your username and profile picture', 'Read views, likes, comments and shares on videos posted with Vyral'] } };
+    const cp = md.p ? this.plat(md.p) : { pName: '' }; const reAcc = md.accId ? accBy(md.accId) : null;
+    const connect = Object.assign({}, cp, { step1: md.step === 1, step2: md.step === 2, step3: md.step === 3, title: reAcc ? `Reconnect ${reAcc.handle}` : `Connect ${cp.pName}`, can: md.p ? PERM[md.p].can : [], never: ['Delete or edit your existing videos', `See your ${md.p === 'yt' ? 'Google' : 'TikTok'} password`, 'Post anything unless you tap Publish'], isRe: !!reAcc, notRe: !reAcc, choices: [Object.assign({ pick: () => this.setState({ md: { step: 2, p: 'yt', accId: null } }), sub: 'Channels and Shorts', on: true }, this.plat('yt')), Object.assign({ pick: () => this.setState({ md: { step: 2, p: 'tt', accId: null } }), sub: 'Personal or business accounts', on: true }, this.plat('tt'))] });
+    const dAcc = md.acc ? accBy(md.acc) : null; const dVid = md.vid ? vidBy(md.vid) : null;
+    const m = { ws: S.modal === 'ws', connect: S.modal === 'connect', disconnect: S.modal === 'disconnect', publish: S.modal === 'publish', del: S.modal === 'deleteVideo', discard: S.modal === 'discard' };
+    const wsItems = S.wsList.map(w => Object.assign({}, w, this.av(w.name, w.hue), { on: w.id === S.ws, bd: w.id === S.ws ? 'var(--color-accent)' : 'var(--color-divider)', pick: () => this.switchWs(w.id), rolebg: w.role === 'Viewer' ? 'var(--color-surface)' : 'var(--color-accent-100)', rolefg: w.role === 'Viewer' ? 'var(--vy-muted)' : 'var(--color-accent-800)' }));
+
+    const TK = { ok: ['circle-check', '#86d3ad'], info: ['info', '#b5d9fd'], err: ['circle-alert', '#f39a91'], warn: ['triangle-alert', '#ecc46a'] };
+    const toasts = S.toasts.map(t => ({ msg: t.msg, icon: TK[t.kind][0], ic: TK[t.kind][1], hasAction: !!t.action, actLabel: t.action ? t.action.label : '', act: () => { t.action && t.action.fn(); this.dismiss(t.id); }, close: () => this.dismiss(t.id) }));
+
+    const purposes = [['own', 'My own content', 'You post as yourself'], ['client', 'A client', 'You manage accounts for someone else'], ['team', 'A team or agency', 'Several people work on the same accounts']].map(([k, l, sub]) => { const on = S.wsPurpose === k; return { label: l, sub, on, bd: on ? 'var(--color-accent)' : 'var(--color-divider)', bg: on ? 'color-mix(in srgb,var(--color-accent) 8%,transparent)' : 'transparent', dot: on ? 'var(--color-accent)' : 'transparent', set: () => this.set('wsPurpose', k) }; });
+
+    const h = {
+      signup: go('verify'), toSignup: go('signup'), toVerified: go('verified'), toCreateWs: go('createws'), toUpload: go('upload'), toPosts: go('posts'), toStats: go('stats'), toAccounts: go('accounts'), toLibrary: go('library'),
+      login: e => { e && e.preventDefault && e.preventDefault(); this.go(S.wsList.length ? 'library' : 'createws'); },
+      google: () => { this.toast('Signed in with Google.', 'ok'); this.go(S.wsList.length ? 'library' : 'createws'); },
+      togglePw: () => this.setState(st => ({ showPw: !st.showPw })),
+      onWsName: ev => this.setState({ wsName: ev.target.value }), createWs: () => this.createWs(),
+      openWs: () => this.openModal('ws'), close: () => this.setState({ modal: null }), stop: ev => ev.stopPropagation(),
+      bell: () => this.toast('Notifications feed comes in the next design pass.', 'info'),
+      toggleTheme: () => this.setState({ themeOverride: theme === 'dark' ? 'light' : 'dark' }),
+      newPost: () => this.go(c.vid ? 'composer' : 'library'),
+      onSearch: ev => this.setState({ search: ev.target.value }), clearSearch: () => this.setState({ search: '' }),
+      startUpload: () => this.startUpload(0), retryUpload: () => this.startUpload(64), cancelUpload: () => this.cancelUpload(), resetUpload: () => this.setState({ upState: 'idle', upPct: 0 }),
+      onUpTitle: ev => { const t = ev.target.value; this.setState(st => ({ upTitle: t, videos: st.videos.map(v => v.id === st.upVid ? Object.assign({}, v, { title: t }) : v) })); },
+      createFromUpload: () => this.pickVideo(S.upVid),
+      onTitle: ev => this.setComp({ title: ev.target.value }), onCaption: ev => this.setComp({ caption: ev.target.value }),
+      onYtTitle: ev => this.setOv('yt', { title: ev.target.value }), onYtDesc: ev => this.setOv('yt', { caption: ev.target.value }), onTtCap: ev => this.setOv('tt', { caption: ev.target.value }),
+      toggleYt: () => this.toggleOv('yt'), toggleTt: () => this.toggleOv('tt'), toggleComments: () => this.setOv('tt', { comments: !c.ov.tt.comments }),
+      publish: () => { if (comp.pub.ready) this.openModal('publish'); }, confirmPublish: () => this.confirmPublish(),
+      toggleVideo: () => this.setState(st => ({ videoOpen: !st.videoOpen })), resetYt: () => this.resetOv('yt'), resetTt: () => this.resetOv('tt'),
+      saveDraft: () => this.toast(online ? 'Draft saved. Find it in Library under Drafts.' : 'Saved on this device. It syncs when you reconnect.', 'ok'),
+      discard: () => this.openModal('discard'), confirmDiscard: () => { const prev = S.comp; this.setState({ modal: null, comp: this.emptyComp(), screen: 'library' }); this.toast('Draft discarded.', 'info', { label: 'Undo', fn: () => this.setState({ comp: prev, screen: 'composer' }) }); },
+      retryStart: () => { this.setState({ pubError: false }); this.openModal('publish'); },
+      play: () => this.toast('Plays a low-resolution preview so it loads quickly on mobile data.', 'info'),
+      connect: () => this.openConnect(), connectContinue: () => this.connectContinue(), connectBack: () => this.setState(st => ({ md: Object.assign({}, st.md, { step: 1 }) })),
+      confirmDisconnect: () => this.confirmDisconnect(),
+      confirmDelete: () => { const v = dVid; this.setState(st => ({ modal: null, videos: st.videos.filter(x => x.id !== v.id) })); this.toast(`"${v.title}" deleted.`, 'info', { label: 'Undo', fn: () => this.setState(st => ({ videos: [v, ...st.videos] })) }); },
+      refreshStats: () => { this.setState({ statsState: 'loading' }); this.later(() => this.setState({ statsState: 'default', statsUpdated: 'just now' }), 1200); },
+      onboardUpload: () => this.go('upload')
+    };
+
+    return {
+      theme, isM, isD, s, isAuth, isApp, email: S.email, pwType: S.showPw ? 'text' : 'password', pwIcon: S.showPw ? 'eye-off' : 'eye',
+      wsName: S.wsName, wsNameEmpty: !S.wsName.trim(), purposes,
+      wsv, nav, bnav, showBnav: isM && isApp && S.screen !== 'composer', mobileBar: isM && S.screen === 'composer',
+      themeIcon: theme === 'dark' ? 'sun' : 'moon', themeLabel: theme === 'dark' ? 'Light mode' : 'Dark mode',
+      headerH: isM ? '60px' : '68px', padX: isM ? '16px' : '32px', padY: isM ? '20px' : '28px', h1: isM ? '32px' : '42px', dropH: isM ? '220px' : '300px',
+      banner, search: S.search, lib, skel: [1, 2, 3, 4, 5, 6], skel3: [1, 2, 3], up, upPct: S.upPct, upTitle: S.upTitle, onboardUpload: S.onboarding && S.ws === 'new',
+      comp, posts, detail, hasDetail: !!detail, noDetail: !detail, stats, account,
+      m, modalOpen: !!S.modal, md, connect, dAcc: dAcc ? this.decAcc(dAcc) : {}, dVid: dVid || {}, wsItems,
+      modalAlign: isM ? 'flex-end' : 'center', modalPad: isM ? '0' : '24px', modalMaxH: isM ? '88%' : '86%',
+      toasts, toastL: isM ? '12px' : 'auto', toastR: isM ? '12px' : '24px', toastT: isM ? '12px' : 'auto', toastB: isM ? 'auto' : '24px', toastW: isM ? 'auto' : '380px',
+      h
+    };
+  }
+}
+</script>
+</body>
+</html>
