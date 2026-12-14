@@ -9,6 +9,9 @@ import {
   VIDEO_LIMITS,
   UPLOAD,
   completeMultipartSchema,
+  planParts,
+  videoPartsSignSchema,
+  videoUploadCompleteSchema,
   signPartSchema,
 } from "../index";
 
@@ -127,6 +130,60 @@ describe("resumable upload", () => {
     expect(
       completeMultipartSchema.safeParse({ ...base, parts: [{ partNumber: 1, etag: "abc" }] }).success,
     ).toBe(true);
+  });
+});
+
+describe("planParts", () => {
+  const MB = 1024 * 1024;
+  it("splits the largest video into 25 parts of 8 MB, the last holding the remainder", () => {
+    const plan = planParts(VIDEO_LIMITS.maxSizeBytes);
+    expect(plan.count).toBe(25);
+    expect(plan.count).toBe(UPLOAD.maxPartsPerVideo);
+    expect(plan.sizeOf(1)).toBe(8 * MB);
+    expect(plan.sizeOf(25)).toBe(200 * MB - 24 * 8 * MB);
+    expect(plan.range(25)).toEqual({ start: 24 * 8 * MB, end: 200 * MB });
+  });
+  it("handles an exact multiple and a tiny file", () => {
+    const exact = planParts(16 * MB);
+    expect(exact.count).toBe(2);
+    expect(exact.sizeOf(2)).toBe(8 * MB);
+    const tiny = planParts(1);
+    expect(tiny.count).toBe(1);
+    expect(tiny.range(1)).toEqual({ start: 0, end: 1 });
+  });
+  it("sizes add up to the file and ranges never overlap", () => {
+    const size = 30 * MB + 12345;
+    const plan = planParts(size);
+    let total = 0;
+    for (let n = 1; n <= plan.count; n++) {
+      total += plan.sizeOf(n);
+      if (n > 1) expect(plan.range(n).start).toBe(plan.range(n - 1).end);
+    }
+    expect(total).toBe(size);
+  });
+  it("rejects parts outside the plan and bad sizes", () => {
+    expect(() => planParts(10).range(2)).toThrow(RangeError);
+    expect(() => planParts(10).sizeOf(0)).toThrow(RangeError);
+    expect(() => planParts(0)).toThrow(RangeError);
+    expect(() => planParts(1.5)).toThrow(RangeError);
+  });
+});
+
+describe("videoPartsSignSchema", () => {
+  it("accepts a small batch of distinct part numbers", () => {
+    expect(videoPartsSignSchema.safeParse({ partNumbers: [1, 2, 3] }).success).toBe(true);
+  });
+  it("rejects empty, oversized, duplicate and out-of-range batches", () => {
+    expect(videoPartsSignSchema.safeParse({ partNumbers: [] }).success).toBe(false);
+    expect(videoPartsSignSchema.safeParse({ partNumbers: [1, 2, 3, 4, 5, 6, 7] }).success).toBe(false);
+    expect(videoPartsSignSchema.safeParse({ partNumbers: [2, 2] }).success).toBe(false);
+    expect(videoPartsSignSchema.safeParse({ partNumbers: [0] }).success).toBe(false);
+    expect(videoPartsSignSchema.safeParse({ partNumbers: [26] }).success).toBe(false);
+    expect(videoPartsSignSchema.safeParse({ partNumbers: [1.5] }).success).toBe(false);
+  });
+  it("complete takes no input from the client", () => {
+    expect(videoUploadCompleteSchema.safeParse({}).success).toBe(true);
+    expect(videoUploadCompleteSchema.safeParse({ uploadId: "u", parts: [] }).success).toBe(false);
   });
 });
 

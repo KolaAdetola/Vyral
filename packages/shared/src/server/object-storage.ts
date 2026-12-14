@@ -18,6 +18,11 @@ export interface CompletedPart {
   etag: string;
 }
 
+export interface StoredPart {
+  partNumber: number;
+  sizeBytes: number;
+}
+
 export interface StoredObjectInfo {
   sizeBytes: number;
   contentType?: string;
@@ -28,6 +33,12 @@ export interface ObjectStorage {
   createMultipart(key: string, mimeType: string): Promise<{ uploadId: string }>;
   /** A URL the browser PUTs one part to. The response carries the part's ETag. */
   signPart(key: string, uploadId: string, partNumber: number): Promise<string>;
+  /**
+   * The parts stored so far for an open upload, in part order, with their ETags so the server can
+   * complete without trusting the client. Throws StorageError NOT_FOUND if the upload is gone
+   * (completed, aborted, or expired by the bucket).
+   */
+  listParts(key: string, uploadId: string): Promise<(StoredPart & CompletedPart)[]>;
   completeMultipart(key: string, uploadId: string, parts: CompletedPart[]): Promise<void>;
   abortMultipart(key: string, uploadId: string): Promise<void>;
   /** Short-lived read URL. */

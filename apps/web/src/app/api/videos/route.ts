@@ -3,7 +3,7 @@ import { getApiContext, hasRole, forbidden, unauthorized } from "@/lib/context";
 import { badRequest, json } from "@/lib/http";
 import { startVideoUpload } from "@/lib/videos";
 
-/** POST /api/videos: validate the file's metadata, create the upload and sign it. */
+/** POST /api/videos: validate the file's metadata and open a multipart upload for it. */
 export async function POST(request: Request) {
   const ctx = await getApiContext();
   if (!ctx) return unauthorized();
