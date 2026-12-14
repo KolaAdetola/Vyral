@@ -21,6 +21,7 @@ describe.skipIf(!url)("workspaceDb isolation (real database)", () => {
     videoB: `${suffix}_video_b`,
     postB: `${suffix}_post_b`,
     targetB: `${suffix}_target_b`,
+    stateB: `${suffix}_state_b`,
   };
 
   beforeAll(async () => {
@@ -62,6 +63,20 @@ describe.skipIf(!url)("workspaceDb isolation (real database)", () => {
         workspaceId: ids.wsB,
         postId: ids.postB,
         socialAccountId: ids.accountB,
+      },
+    });
+  });
+
+  beforeAll(async () => {
+    await db.prisma.oAuthState.create({
+      data: {
+        id: ids.stateB,
+        workspaceId: ids.wsB,
+        userId: ids.user,
+        platform: "TIKTOK",
+        stateHash: `${suffix}_hash_b`,
+        encryptedCodeVerifier: "x",
+        expiresAt: new Date(Date.now() + 600_000),
       },
     });
   });
@@ -110,6 +125,16 @@ describe.skipIf(!url)("workspaceDb isolation (real database)", () => {
       },
     });
     expect(v.workspaceId).toBe(ids.wsA);
+  });
+
+  it("A cannot find or consume B's OAuth state", async () => {
+    const a = db.workspaceDb(ids.wsA);
+    expect(await a.oAuthState.findFirst({ where: { stateHash: `${suffix}_hash_b` } })).toBeNull();
+    const consumed = await a.oAuthState.updateMany({
+      where: { stateHash: `${suffix}_hash_b`, consumedAt: null },
+      data: { consumedAt: new Date() },
+    });
+    expect(consumed.count).toBe(0);
   });
 
   it("B can still see its own rows", async () => {

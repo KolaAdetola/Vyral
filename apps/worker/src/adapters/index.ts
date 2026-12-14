@@ -1,30 +1,41 @@
 /** Builds the adapter registry from PLATFORM_DRIVER (docs/NO_COST_MODE.md). */
 import type { AdapterRegistry } from "@vywal/shared";
-import { assertDriversAllowed, platformDriver } from "@vywal/shared/server";
+import { assertDriversAllowed, getTikTokApi, platformDriver, tikTokConfigured } from "@vywal/shared/server";
 import { createMockAdapter, type MockAdapterOptions } from "./mock";
+import { TikTokAdapter } from "./tiktok";
+import { createTikTokMockAdapter } from "./tiktok.mock";
 import { YouTubeAdapter } from "./youtube";
 
 type Env = Record<string, string | undefined>;
 
-function requireEnv(env: Env, name: string): string {
-  const value = env[name];
-  if (!value) throw new Error(`${name} is not set (needed for PLATFORM_DRIVER=real)`);
-  return value;
-}
-
-export function createAdapters(env: Env = process.env, mockOptions?: MockAdapterOptions): AdapterRegistry {
+export function createAdapters(
+  env: Env = process.env,
+  mockOptions?: MockAdapterOptions & { stageMs?: number },
+  log: (msg: string) => void = () => {},
+): AdapterRegistry {
   assertDriversAllowed(env);
   if (platformDriver(env) === "mock") {
     return {
       YOUTUBE: createMockAdapter("YOUTUBE", mockOptions),
-      TIKTOK: createMockAdapter("TIKTOK", mockOptions),
+      TIKTOK: createTikTokMockAdapter(mockOptions),
     };
   }
-  // TikTok's real adapter arrives in PHASES.md step 5.
-  return {
-    YOUTUBE: new YouTubeAdapter({
-      clientId: requireEnv(env, "YOUTUBE_CLIENT_ID"),
-      clientSecret: requireEnv(env, "YOUTUBE_CLIENT_SECRET"),
-    }),
-  };
+  // Real: register every platform whose credentials are set.
+  const registry: AdapterRegistry = {};
+  if (env.YOUTUBE_CLIENT_ID && env.YOUTUBE_CLIENT_SECRET) {
+    registry.YOUTUBE = new YouTubeAdapter({ clientId: env.YOUTUBE_CLIENT_ID, clientSecret: env.YOUTUBE_CLIENT_SECRET });
+  } else {
+    log("YouTube not configured (YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET): YouTube jobs will fail");
+  }
+  if (tikTokConfigured(env)) {
+    registry.TIKTOK = new TikTokAdapter({ api: getTikTokApi(env) });
+  } else {
+    log("TikTok not configured (TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET, TIKTOK_REDIRECT_URI): TikTok jobs will fail");
+  }
+  if (Object.keys(registry).length === 0) {
+    throw new Error(
+      "No platform is configured: set YOUTUBE_CLIENT_ID/YOUTUBE_CLIENT_SECRET or the TIKTOK_* variables, or PLATFORM_DRIVER=mock",
+    );
+  }
+  return registry;
 }

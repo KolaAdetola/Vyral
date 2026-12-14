@@ -1,0 +1,126 @@
+import { describe, expect, it, vi } from "vitest";
+import { PlatformError, type CreatorInfo } from "@vywal/shared";
+import { createPost, type PostDeps, type PostStore } from "../posts";
+
+vi.mock("../queue", () => ({ getQueue: () => ({ enqueue: vi.fn() }) }));
+vi.mock("../tiktok-session", () => ({ freshTikTokCredentials: vi.fn() }));
+
+const CREATOR: CreatorInfo = {
+  nickname: "mock_creator",
+  privacyLevelOptions: ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"],
+  commentDisabled: false,
+  duetDisabled: false,
+  stitchDisabled: true,
+  maxVideoDurationSec: 600,
+  canPostNow: true,
+};
+
+/** Two workspaces' rows; each store only sees its own, like workspaceDb. */
+const DATA = {
+  ws_a: { videos: [{ id: "vid_a", durationSec: 30 }], accounts: [{ id: "acc_a", platform: "TIKTOK", status: "ACTIVE" }, { id: "acc_a_exp", platform: "TIKTOK", status: "EXPIRED" }] },
+  ws_b: { videos: [{ id: "vid_b", durationSec: 30 }], accounts: [{ id: "acc_b", platform: "TIKTOK", status: "ACTIVE" }] },
+};
+
+function deps(workspaceId: "ws_a" | "ws_b", creator: Partial<CreatorInfo> | Error = {}) {
+  const posts: { id: string; requestId: string; targets: { id: string; idempotencyKey: string; status: string }[]; data: unknown }[] = [];
+  const store: PostStore = {
+    findPostByRequestId: async (r) => posts.find((p) => p.requestId === r) ?? null,
+    findReadyVideo: async (id) => DATA[workspaceId].videos.find((v) => v.id === id) ?? null,
+    findAccount: async (id) => DATA[workspaceId].accounts.find((a) => a.id === id) ?? null,
+    createPost: async (data) => {
+      const p = {
+        id: `post_${posts.length + 1}`,
+        requestId: data.clientRequestId,
+        data,
+        targets: data.targets.map((_, i) => ({ id: `t_${posts.length + 1}_${i}`, idempotencyKey: `idem_${posts.length + 1}_${i}`, status: "QUEUED" })),
+      };
+      posts.push(p);
+      return p;
+    },
+  };
+  const d: PostDeps & { enqueue: ReturnType<typeof vi.fn>; creatorInfo: ReturnType<typeof vi.fn> } = {
+    store,
+    creatorInfo: vi.fn(async () => {
+      if (creator instanceof Error) throw creator;
+      return { ...CREATOR, ...creator };
+    }),
+    enqueue: vi.fn(async () => {}),
+  };
+  return { d, posts };
+}
+
+const ctxA = { userId: "user_a", workspaceId: "ws_a", role: "EDITOR" as const };
+const OPTIONS = { privacyLevel: "SELF_ONLY", userConsented: true };
+const body = (over: object = {}, target: object = {}) => ({
+  requestId: "6f1c2b8e-3a4d-4e5f-9a0b-1c2d3e4f5a6b",
+  videoId: "vid_a",
+  sharedCaption: "hello",
+  targets: [{ socialAccountId: "acc_a", platform: "TIKTOK", platformOptions: OPTIONS, ...target }],
+  ...over,
+});
+
+describe("createPost", () => {
+  it("creates one post with one target and enqueues exactly one job for it", async () => {
+    const { d, posts } = deps("ws_a");
+    const r = await createPost(ctxA, body(), d);
+    expect(r).toMatchObject({ ok: true, created: true, postId: "post_1" });
+    expect(posts).toHaveLength(1);
+    expect(d.enqueue).toHaveBeenCalledOnce();
+    expect(d.enqueue).toHaveBeenCalledWith({ id: "t_1_0", idempotencyKey: "idem_1_0", status: "QUEUED" });
+  });
+
+  it("the same Publish click twice returns the same post (no second post)", async () => {
+    const { d, posts } = deps("ws_a");
+    await createPost(ctxA, body(), d);
+    const again = await createPost(ctxA, body(), d);
+    expect(again).toMatchObject({ ok: true, created: false, postId: "post_1" });
+    expect(posts).toHaveLength(1);
+  });
+
+  it("rejects another workspace's video or account as not found, and enqueues nothing", async () => {
+    const { d, posts } = deps("ws_a");
+    expect(await createPost(ctxA, body({ videoId: "vid_b" }), d)).toMatchObject({ ok: false, status: 404 });
+    expect(await createPost(ctxA, body({}, { socialAccountId: "acc_b" }), d)).toMatchObject({ ok: false, status: 404 });
+    expect(posts).toHaveLength(0);
+    expect(d.enqueue).not.toHaveBeenCalled();
+  });
+
+  it("ignores a workspaceId in the body", async () => {
+    const { d } = deps("ws_a");
+    const r = await createPost(ctxA, body({ workspaceId: "ws_b", videoId: "vid_b" }), d);
+    expect(r).toMatchObject({ ok: false, status: 404 });
+  });
+
+  it("viewers can't publish", async () => {
+    const { d } = deps("ws_a");
+    expect(await createPost({ ...ctxA, role: "VIEWER" }, body(), d)).toMatchObject({ ok: false, status: 403 });
+  });
+
+  it("runs the shared schema: no privacy, no consent, branded+private are all refused", async () => {
+    const { d } = deps("ws_a");
+    for (const platformOptions of [{ userConsented: true }, { privacyLevel: "SELF_ONLY" }, { ...OPTIONS, commercialContent: true, brandedContent: true }]) {
+      expect(await createPost(ctxA, body({}, { platformOptions }), d)).toMatchObject({ ok: false, status: 400 });
+    }
+    expect(d.creatorInfo).not.toHaveBeenCalled();
+  });
+
+  it("re-checks creator_info on the server: privacy offered, duration, can post now", async () => {
+    expect(await createPost(ctxA, body(), deps("ws_a", { privacyLevelOptions: ["PUBLIC_TO_EVERYONE"] }).d)).toMatchObject({ ok: false, status: 400 });
+    expect(await createPost(ctxA, body(), deps("ws_a", { maxVideoDurationSec: 10 }).d)).toMatchObject({ ok: false, status: 400 });
+    expect(await createPost(ctxA, body(), deps("ws_a", { canPostNow: false }).d)).toMatchObject({ ok: false, status: 409 });
+    const expired = await createPost(ctxA, body(), deps("ws_a", new PlatformError("AUTH_EXPIRED", "Reconnect")).d);
+    expect(expired).toMatchObject({ ok: false, errorType: "AUTH_EXPIRED" });
+  });
+
+  it("an expired account must be reconnected first", async () => {
+    const { d } = deps("ws_a");
+    expect(await createPost(ctxA, body({}, { socialAccountId: "acc_a_exp" }), d)).toMatchObject({ ok: false, status: 409, errorType: "AUTH_EXPIRED" });
+  });
+
+  it("stores interactions the creator disabled as off, even if ticked", async () => {
+    const { d, posts } = deps("ws_a");
+    await createPost(ctxA, body({}, { platformOptions: { ...OPTIONS, allowComment: true, allowStitch: true } }), d);
+    const stored = (posts[0]!.data as { targets: { platformOptions: Record<string, unknown> }[] }).targets[0]!.platformOptions;
+    expect(stored).toMatchObject({ allowComment: true, allowStitch: false, privacyLevel: "SELF_ONLY" });
+  });
+});

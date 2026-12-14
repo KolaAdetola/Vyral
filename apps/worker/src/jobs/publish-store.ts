@@ -4,6 +4,7 @@
  * to the job's workspace (CLAUDE.md rule 1).
  */
 import { workspaceDb, type PlatformErrorType, type PostTargetStatus } from "@vywal/db";
+import type { PublishStage } from "@vywal/shared";
 
 export interface PublishTargetRecord {
   id: string;
@@ -30,6 +31,8 @@ export interface PublishStore {
   /** Null when the target doesn't exist in this workspace. */
   loadTarget(postTargetId: string): Promise<PublishTargetRecord | null>;
   markPosting(postTargetId: string): Promise<void>;
+  /** Detail while POSTING. `externalPostId` is saved as soon as the platform has the whole upload. */
+  setProgress(postTargetId: string, stage: PublishStage, externalPostId?: string): Promise<void>;
   markPublished(postTargetId: string, externalPostId: string, externalPostUrl?: string): Promise<void>;
   markError(
     postTargetId: string,
@@ -90,17 +93,23 @@ export function prismaPublishStore(workspaceId: string): PublishStore {
     async markPosting(postTargetId) {
       await db.postTarget.update({
         where: { id: postTargetId },
-        data: { status: "POSTING", attempts: { increment: 1 }, errorType: null, errorMessage: null },
+        data: { status: "POSTING", platformStatus: null, attempts: { increment: 1 }, errorType: null, errorMessage: null },
+      });
+    },
+    async setProgress(postTargetId, stage, externalPostId) {
+      await db.postTarget.update({
+        where: { id: postTargetId },
+        data: { platformStatus: stage, ...(externalPostId ? { externalPostId } : {}) },
       });
     },
     async markPublished(postTargetId, externalPostId, externalPostUrl) {
       await db.postTarget.update({
         where: { id: postTargetId },
-        data: { status: "PUBLISHED", externalPostId, externalPostUrl, publishedAt: new Date() },
+        data: { status: "PUBLISHED", platformStatus: null, externalPostId, externalPostUrl, publishedAt: new Date() },
       });
     },
     async markError(postTargetId, status, errorType, errorMessage) {
-      await db.postTarget.update({ where: { id: postTargetId }, data: { status, errorType, errorMessage } });
+      await db.postTarget.update({ where: { id: postTargetId }, data: { status, platformStatus: null, errorType, errorMessage } });
     },
     async saveTokens(accountId, tokens) {
       await db.socialAccount.update({ where: { id: accountId }, data: { ...tokens, status: "ACTIVE" } });

@@ -1,0 +1,209 @@
+/**
+ * Create a post from the composer: validate (shared Zod schemas), re-check the TikTok creator's
+ * current settings on the server, create Post + one PostTarget per account, enqueue one job per
+ * target (CLAUDE.md rule 5). Nothing reaches TikTok or the queue before this runs, i.e. before
+ * the user clicks Publish.
+ *
+ * Everything is scoped to ctx.workspaceId: a video or account from another workspace is simply
+ * "not found". Dependencies are injected so the isolation rules are unit-tested.
+ */
+import { workspaceDb, type Prisma } from "@vywal/db";
+import {
+  PUBLISH_JOB_OPTIONS,
+  QUEUES,
+  createPostSchema,
+  isPlatformError,
+  tiktokOptionsSchema,
+  type CreatorInfo,
+  type PublishJobData,
+} from "@vywal/shared";
+import { getTikTokApi } from "@vywal/shared/server";
+import { hasRole, type WorkspaceContext } from "./permissions";
+import { getQueue } from "./queue";
+import { freshTikTokCredentials } from "./tiktok-session";
+
+interface StoredTarget {
+  id: string;
+  idempotencyKey: string;
+  status: string;
+}
+
+export interface PostStore {
+  findPostByRequestId(requestId: string): Promise<{ id: string; targets: StoredTarget[] } | null>;
+  findReadyVideo(videoId: string): Promise<{ id: string; durationSec: number | null } | null>;
+  findAccount(accountId: string): Promise<{ id: string; platform: string; status: string } | null>;
+  createPost(data: {
+    videoId: string;
+    createdBy: string;
+    clientRequestId: string;
+    sharedTitle?: string;
+    sharedCaption: string;
+    targets: { socialAccountId: string; captionOverride?: string; platformOptions: Record<string, unknown> }[];
+  }): Promise<{ id: string; targets: StoredTarget[] }>;
+}
+
+export interface PostDeps {
+  store: PostStore;
+  /** Fresh creator_info for a TikTok account (never cached). */
+  creatorInfo(accountId: string): Promise<CreatorInfo>;
+  enqueue(target: StoredTarget): Promise<void>;
+}
+
+export type CreatePostResult =
+  | { ok: true; created: boolean; postId: string; targets: StoredTarget[] }
+  | { ok: false; status: number; error: string; errorType?: string };
+
+const fail = (status: number, error: string, errorType?: string): CreatePostResult => ({ ok: false, status, error, errorType });
+
+export async function createPost(ctx: WorkspaceContext, body: unknown, deps: PostDeps): Promise<CreatePostResult> {
+  if (!hasRole(ctx, "EDITOR")) return fail(403, "You don't have permission to publish in this workspace.");
+  const parsed = createPostSchema.safeParse(body);
+  if (!parsed.success) return fail(400, parsed.error.issues[0]?.message ?? "Invalid request");
+  const input = parsed.data;
+
+  // Same Publish click again (double tap, retried request): return the same post.
+  const existing = await deps.store.findPostByRequestId(input.requestId);
+  if (existing) {
+    for (const t of existing.targets) if (t.status === "QUEUED") await deps.enqueue(t);
+    return { ok: true, created: false, postId: existing.id, targets: existing.targets };
+  }
+
+  const video = await deps.store.findReadyVideo(input.videoId);
+  if (!video) return fail(404, "That video isn't available. Upload it again.");
+
+  const targets: { socialAccountId: string; captionOverride?: string; platformOptions: Record<string, unknown> }[] = [];
+  for (const t of input.targets) {
+    if (t.platform !== "TIKTOK") return fail(400, "Only TikTok can be published from the composer for now.");
+    const account = await deps.store.findAccount(t.socialAccountId);
+    if (!account || account.platform !== t.platform) return fail(404, "That account isn't connected to this workspace.");
+    if (account.status !== "ACTIVE") return fail(409, "Reconnect this TikTok account first.", "AUTH_EXPIRED");
+
+    const options = tiktokOptionsSchema.parse(t.platformOptions ?? {});
+    // TikTok's rules: the creator's settings can change at any time, so check them again now.
+    let creator: CreatorInfo;
+    try {
+      creator = await deps.creatorInfo(account.id);
+    } catch (e) {
+      if (isPlatformError(e)) return fail(e.type === "AUTH_EXPIRED" ? 409 : 502, e.message, e.type);
+      throw e;
+    }
+    if (!creator.canPostNow) return fail(409, "This TikTok account can't post right now. Try again later.", "RATE_LIMITED");
+    if (!creator.privacyLevelOptions.includes(options.privacyLevel)) {
+      return fail(400, "That privacy option isn't available for this TikTok account. Choose another.");
+    }
+    if (creator.maxVideoDurationSec > 0 && (video.durationSec ?? 0) > creator.maxVideoDurationSec) {
+      return fail(400, `This TikTok account can post videos up to ${creator.maxVideoDurationSec} seconds.`);
+    }
+    // Store only the validated, normalized options; ticked-but-disabled interactions stay off.
+    targets.push({
+      socialAccountId: account.id,
+      captionOverride: t.captionOverride,
+      platformOptions: {
+        ...options,
+        allowComment: options.allowComment && !creator.commentDisabled,
+        allowDuet: options.allowDuet && !creator.duetDisabled,
+        allowStitch: options.allowStitch && !creator.stitchDisabled,
+      },
+    });
+  }
+
+  let post: { id: string; targets: StoredTarget[] };
+  let created = true;
+  try {
+    post = await deps.store.createPost({
+      videoId: video.id,
+      createdBy: ctx.userId,
+      clientRequestId: input.requestId,
+      sharedTitle: input.sharedTitle,
+      sharedCaption: input.sharedCaption ?? "",
+      targets,
+    });
+  } catch (e) {
+    // Two identical requests raced: the other one created it.
+    // P2002: unique constraint (workspaceId, clientRequestId). Checked by code, not instanceof, so the
+    // Prisma runtime isn't pulled through @vywal/db's `export *`.
+    if ((e as { code?: unknown } | null)?.code === "P2002") {
+      const again = await deps.store.findPostByRequestId(input.requestId);
+      if (!again) throw e;
+      post = again;
+      created = false;
+    } else {
+      throw e;
+    }
+  }
+  // One job per target; the singletonKey makes a duplicate enqueue a no-op.
+  for (const t of post.targets) if (t.status === "QUEUED") await deps.enqueue(t);
+  return { ok: true, created, postId: post.id, targets: post.targets };
+}
+
+const TARGET_FIELDS = { id: true, idempotencyKey: true, status: true } as const;
+
+export function prismaPostStore(ctx: WorkspaceContext): PostStore {
+  const db = workspaceDb(ctx.workspaceId);
+  return {
+    findPostByRequestId: (requestId) =>
+      db.post.findFirst({ where: { clientRequestId: requestId }, select: { id: true, targets: { select: TARGET_FIELDS } } }),
+    findReadyVideo: (videoId) => db.video.findFirst({ where: { id: videoId, status: "READY" }, select: { id: true, durationSec: true } }),
+    findAccount: (accountId) => db.socialAccount.findFirst({ where: { id: accountId }, select: { id: true, platform: true, status: true } }),
+    createPost: (data) =>
+      db.post.create({
+        data: {
+          workspaceId: ctx.workspaceId,
+          videoId: data.videoId,
+          createdBy: data.createdBy,
+          clientRequestId: data.clientRequestId,
+          sharedTitle: data.sharedTitle,
+          sharedCaption: data.sharedCaption,
+          targets: {
+            create: data.targets.map((t) => ({
+              workspaceId: ctx.workspaceId,
+              socialAccountId: t.socialAccountId,
+              captionOverride: t.captionOverride,
+              platformOptions: t.platformOptions as Prisma.InputJsonValue,
+            })),
+          },
+        },
+        select: { id: true, targets: { select: TARGET_FIELDS } },
+      }),
+  };
+}
+
+export function defaultPostDeps(ctx: WorkspaceContext): PostDeps {
+  return {
+    store: prismaPostStore(ctx),
+    async creatorInfo(accountId) {
+      const creds = await freshTikTokCredentials(ctx, accountId);
+      if (!creds) throw new Error("account vanished");
+      return getTikTokApi().creatorInfo(creds.accessToken);
+    },
+    async enqueue(target) {
+      await getQueue().enqueue<PublishJobData>(
+        QUEUES.publish,
+        { postTargetId: target.id, workspaceId: ctx.workspaceId },
+        { ...PUBLISH_JOB_OPTIONS, singletonKey: target.idempotencyKey },
+      );
+    },
+  };
+}
+
+/** Status for the composer's polling. Workspace-scoped; no tokens, no platform bodies. */
+export async function getPostStatus(ctx: WorkspaceContext, postId: string) {
+  return workspaceDb(ctx.workspaceId).post.findFirst({
+    where: { id: postId },
+    select: {
+      id: true,
+      targets: {
+        select: {
+          id: true,
+          status: true,
+          platformStatus: true,
+          errorType: true,
+          errorMessage: true,
+          externalPostUrl: true,
+          attempts: true,
+          socialAccount: { select: { id: true, platform: true, displayName: true } },
+        },
+      },
+    },
+  });
+}

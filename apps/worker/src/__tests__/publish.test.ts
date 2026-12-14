@@ -39,6 +39,7 @@ function fakeStores(targets: Record<string, PublishTargetRecord[]>) {
     stores[workspaceId] ??= {
       loadTarget: vi.fn(async (id: string) => targets[workspaceId]?.find((t) => t.id === id) ?? null),
       markPosting: vi.fn(async () => {}),
+      setProgress: vi.fn(async () => {}),
       markPublished: vi.fn(async () => {}),
       markError: vi.fn(async () => {}),
       saveTokens: vi.fn(async () => {}),
@@ -177,5 +178,46 @@ describe("handlePublish", () => {
     await run(job("A")).catch(() => {});
     const out = JSON.stringify(logs);
     for (const secret of [ACCESS, REFRESH, NEW_ACCESS]) expect(out).not.toContain(secret);
+  });
+});
+
+describe("publish idempotency and progress (resume, never re-upload)", () => {
+  it("a target that already has a platform id is RESUMED with it, not uploaded again", async () => {
+    const { run, adapter, stores } = setup({ A: [record({ status: "QUEUED", externalPostId: "v_pub_1" })] });
+    await run(job("A"));
+    expect(adapter.publish).toHaveBeenCalledOnce();
+    expect(adapter.publish.mock.calls[0]![0].resumeExternalId).toBe("v_pub_1");
+    expect(stores.A!.markPublished).toHaveBeenCalledWith("target_a", "vid1", "https://youtu.be/vid1");
+  });
+
+  it("saves each stage and the platform id as soon as the adapter reports them", async () => {
+    const adapter = fakeAdapter(async ({ onProgress }) => {
+      await onProgress?.("UPLOADING");
+      await onProgress?.("PROCESSING", { externalPostId: "v_pub_2" });
+      return { externalPostId: "post_2" };
+    });
+    const { run, stores } = setup({ A: [record()] }, adapter);
+    await run(job("A"));
+    expect(vi.mocked(stores.A!.setProgress).mock.calls).toEqual([
+      ["target_a", "UPLOADING", undefined],
+      ["target_a", "PROCESSING", "v_pub_2"],
+    ]);
+  });
+
+  it("after a mid-processing AUTH_EXPIRED + refresh, the retry resumes the id from this attempt", async () => {
+    let calls = 0;
+    const adapter = fakeAdapter(async ({ onProgress, resumeExternalId }) => {
+      calls += 1;
+      if (calls === 1) {
+        await onProgress?.("PROCESSING", { externalPostId: "v_pub_3" });
+        throw new PlatformError("AUTH_EXPIRED", "expired");
+      }
+      expect(resumeExternalId).toBe("v_pub_3");
+      return { externalPostId: "post_3" };
+    });
+    const { run, stores } = setup({ A: [record()] }, adapter);
+    await run(job("A"));
+    expect(calls).toBe(2);
+    expect(stores.A!.markPublished).toHaveBeenCalledWith("target_a", "post_3", undefined);
   });
 });

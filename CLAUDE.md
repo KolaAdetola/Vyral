@@ -55,6 +55,7 @@ Unaudited TikTok apps can only post `SELF_ONLY` (private), max 5 users per 24h. 
 - While building solo, self-review every PR diff before merging. Once Femi rejoins, every PR needs one review from the other dev. Keep PRs small.
 - CI runs install, lint, typecheck, test on every PR. Merge to `main` auto-deploys staging. Production is a manual promote or tag.
 - Prisma migrations are committed and run on deploy. Never edit the production database by hand. Never edit a migration that has been merged; add a new one.
+- A migration that creates a table in `public` must also run `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` on it, with no policies. Supabase's Data API exposes `public` to anyone with the publishable key; Prisma connects as the owner, so the app is unaffected (see `20261214200000_enable_rls`).
 - Commit messages: imperative, short, scoped (`feat(worker): add publish job handler`).
 
 ## Working with Claude Code in this repo

@@ -74,9 +74,40 @@ describe("TikTok publish options (Content Sharing Guidelines)", () => {
 });
 
 describe("createPostSchema", () => {
-  it("needs at least one target", () => {
-    const r = createPostSchema.safeParse({ workspaceId: "w", videoId: "v", targets: [] });
+  const requestId = "6f1c2b8e-3a4d-4e5f-9a0b-1c2d3e4f5a6b";
+  const tiktok = (platformOptions: object, captionOverride?: string) => ({
+    requestId,
+    videoId: "v",
+    sharedCaption: "hello",
+    targets: [{ socialAccountId: "a", platform: "TIKTOK", platformOptions, captionOverride }],
+  });
+
+  it("needs at least one target and a request id", () => {
+    expect(createPostSchema.safeParse({ requestId, videoId: "v", targets: [] }).success).toBe(false);
+    expect(createPostSchema.safeParse({ ...tiktok({ privacyLevel: "SELF_ONLY", userConsented: true }), requestId: "x" }).success).toBe(false);
+  });
+
+  it("runs TikTok targets through tiktokOptionsSchema", () => {
+    expect(createPostSchema.safeParse(tiktok({ privacyLevel: "SELF_ONLY", userConsented: true })).success).toBe(true);
+    // No privacy chosen
+    expect(createPostSchema.safeParse(tiktok({ userConsented: true })).success).toBe(false);
+    // No consent
+    expect(createPostSchema.safeParse(tiktok({ privacyLevel: "SELF_ONLY" })).success).toBe(false);
+    // Branded content can't be private
+    const r = createPostSchema.safeParse(tiktok({ privacyLevel: "SELF_ONLY", userConsented: true, commercialContent: true, brandedContent: true }));
     expect(r.success).toBe(false);
+    expect(r.error?.issues[0]?.path).toEqual(["targets", 0, "platformOptions", "privacyLevel"]);
+  });
+
+  it("holds TikTok captions to 2200 characters", () => {
+    const ok = { privacyLevel: "SELF_ONLY", userConsented: true };
+    expect(createPostSchema.safeParse(tiktok(ok, "x".repeat(2200))).success).toBe(true);
+    expect(createPostSchema.safeParse(tiktok(ok, "x".repeat(2201))).success).toBe(false);
+  });
+
+  it("ignores a workspaceId in the body (the workspace comes from the session)", () => {
+    const r = createPostSchema.safeParse({ ...tiktok({ privacyLevel: "SELF_ONLY", userConsented: true }), workspaceId: "ws_b" });
+    expect(r.success && "workspaceId" in r.data).toBe(false);
   });
 });
 

@@ -8,8 +8,8 @@
   "scripts": {
     "generate": "prisma generate",
     "validate": "prisma validate",
-    "migrate:dev": "prisma migrate dev",
-    "migrate:deploy": "prisma migrate deploy",
+    "migrate:dev": "node --env-file-if-exists=../../.env node_modules/prisma/build/index.js migrate dev",
+    "migrate:deploy": "node --env-file-if-exists=../../.env node_modules/prisma/build/index.js migrate deploy",
     "seed": "tsx --env-file-if-exists=../../.env prisma/seed.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

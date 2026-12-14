@@ -2,6 +2,9 @@
  * Publish job: one job per PostTarget (CLAUDE.md rule 5).
  *
  * QUEUED -> POSTING -> PUBLISHED, or back to QUEUED (retryable, pg-boss backs off) or FAILED.
+ * While POSTING, platformStatus carries the detail (UPLOADING, PROCESSING) for the UI.
+ * Idempotency: a PUBLISHED target is skipped; a target that already has an external id from an
+ * earlier attempt (the platform has the whole upload) is resumed, never uploaded again.
  * Tokens are decrypted here, just before the platform call, and never logged (rule 2).
  */
 import {
@@ -11,6 +14,7 @@ import {
   toPlatformError,
   type AccountCredentials,
   type AdapterRegistry,
+  type PublishInput,
   type PublishJobData,
 } from "@vywal/shared";
 import type { PublishStore, PublishTargetRecord } from "./publish-store";
@@ -49,7 +53,7 @@ export function handlePublish(deps: PublishDeps) {
       deps.log.warn("publish: target not found in workspace", ctx);
       return;
     }
-    if (target.status === "PUBLISHED" || target.externalPostId) {
+    if (target.status === "PUBLISHED") {
       deps.log.info("publish: already published, skipping", ctx);
       return;
     }
@@ -85,7 +89,14 @@ export function handlePublish(deps: PublishDeps) {
       const expiresAt = target.account.tokenExpiresAt?.getTime();
       if (expiresAt !== undefined && expiresAt - now().getTime() < REFRESH_SKEW_MS) await refresh();
 
+      // Updated by onProgress, so a second publish call (after a refresh) resumes too.
+      let resumeExternalId = target.externalPostId ?? undefined;
+      const onProgress: PublishInput["onProgress"] = async (stage, info) => {
+        if (info?.externalPostId) resumeExternalId = info.externalPostId;
+        await store.setProgress(postTargetId, stage, info?.externalPostId);
+      };
       const input = {
+        onProgress,
         target: {
           postTargetId,
           idempotencyKey: target.idempotencyKey,
@@ -98,13 +109,13 @@ export function handlePublish(deps: PublishDeps) {
 
       let result;
       try {
-        result = await adapter.publish({ ...input, account: credentials });
+        result = await adapter.publish({ ...input, resumeExternalId, account: credentials });
       } catch (e) {
         const err = toPlatformError(e);
         // An access token can be revoked before its expiry: refresh once, then retry once.
         if (err.type !== "AUTH_EXPIRED" || refreshed || !credentials.refreshToken) throw err;
         await refresh();
-        result = await adapter.publish({ ...input, account: credentials });
+        result = await adapter.publish({ ...input, resumeExternalId, account: credentials });
       }
 
       await store.markPublished(postTargetId, result.externalPostId, result.externalPostUrl);
