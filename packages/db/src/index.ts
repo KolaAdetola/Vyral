@@ -11,6 +11,7 @@ if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
 
 /** Models that carry workspaceId. Every query against these MUST be workspace-scoped. */
 export const TENANT_MODELS = new Set([
+  "OAuthState",
   "SocialAccount",
   "Video",
   "Post",
