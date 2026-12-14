@@ -17,8 +17,22 @@ const CREATOR: CreatorInfo = {
 
 /** Two workspaces' rows; each store only sees its own, like workspaceDb. */
 const DATA = {
-  ws_a: { videos: [{ id: "vid_a", durationSec: 30 }], accounts: [{ id: "acc_a", platform: "TIKTOK", status: "ACTIVE" }, { id: "acc_a_exp", platform: "TIKTOK", status: "EXPIRED" }] },
-  ws_b: { videos: [{ id: "vid_b", durationSec: 30 }], accounts: [{ id: "acc_b", platform: "TIKTOK", status: "ACTIVE" }] },
+  ws_a: {
+    videos: [{ id: "vid_a", durationSec: 30 }],
+    accounts: [
+      { id: "acc_a", platform: "TIKTOK", status: "ACTIVE" },
+      { id: "acc_a_exp", platform: "TIKTOK", status: "EXPIRED" },
+      { id: "yt_a", platform: "YOUTUBE", status: "ACTIVE" },
+      { id: "yt_a_exp", platform: "YOUTUBE", status: "EXPIRED" },
+    ],
+  },
+  ws_b: {
+    videos: [{ id: "vid_b", durationSec: 30 }],
+    accounts: [
+      { id: "acc_b", platform: "TIKTOK", status: "ACTIVE" },
+      { id: "yt_b", platform: "YOUTUBE", status: "ACTIVE" },
+    ],
+  },
 };
 
 function deps(workspaceId: "ws_a" | "ws_b", creator: Partial<CreatorInfo> | Error = {}) {
@@ -122,5 +136,69 @@ describe("createPost", () => {
     await createPost(ctxA, body({}, { platformOptions: { ...OPTIONS, allowComment: true, allowStitch: true } }), d);
     const stored = (posts[0]!.data as { targets: { platformOptions: Record<string, unknown> }[] }).targets[0]!.platformOptions;
     expect(stored).toMatchObject({ allowComment: true, allowStitch: false, privacyLevel: "SELF_ONLY" });
+  });
+});
+
+describe("createPost with YouTube", () => {
+  const YT = { socialAccountId: "yt_a", platform: "YOUTUBE", platformOptions: { privacyStatus: "unlisted" } };
+  const TT = { socialAccountId: "acc_a", platform: "TIKTOK", platformOptions: OPTIONS };
+  const ytBody = (over: object = {}, targets: object[] = [YT]) =>
+    ({ ...body(), sharedTitle: "My clip", targets, ...over });
+
+  it("publishes to YouTube and TikTok in one post: one target and one job each", async () => {
+    const { d, posts } = deps("ws_a");
+    const r = await createPost(ctxA, ytBody({}, [YT, { ...TT, captionOverride: "short one for TikTok" }]), d);
+    expect(r).toMatchObject({ ok: true, created: true });
+    expect(d.enqueue).toHaveBeenCalledTimes(2);
+    const data = posts[0]!.data as { sharedTitle: string; targets: Record<string, unknown>[] };
+    expect(data.sharedTitle).toBe("My clip");
+    expect(data.targets[0]).toEqual({
+      socialAccountId: "yt_a",
+      captionOverride: undefined,
+      titleOverride: undefined,
+      platformOptions: { privacyStatus: "unlisted", madeForKids: false },
+    });
+    expect(data.targets[1]).toMatchObject({ socialAccountId: "acc_a", captionOverride: "short one for TikTok" });
+    // creator_info is a TikTok rule only.
+    expect(d.creatorInfo).toHaveBeenCalledOnce();
+  });
+
+  it("YouTube needs a title, shared or its own", async () => {
+    const { d } = deps("ws_a");
+    expect(await createPost(ctxA, ytBody({ sharedTitle: "  " }), d)).toMatchObject({ ok: false, status: 400, error: "YouTube needs a title" });
+    const own = await createPost(ctxA, ytBody({ sharedTitle: undefined }, [{ ...YT, titleOverride: "Own title" }]), d);
+    expect(own.ok).toBe(true);
+  });
+
+  it("refuses titles over 100 characters and < or > in YouTube text", async () => {
+    const { d } = deps("ws_a");
+    expect((await createPost(ctxA, ytBody({ sharedTitle: "x".repeat(101) }), d)).ok).toBe(false);
+    expect(await createPost(ctxA, ytBody({ sharedCaption: "a <b> c" }), d)).toMatchObject({ ok: false, status: 400 });
+    expect(d.enqueue).not.toHaveBeenCalled();
+  });
+
+  it("refuses an unknown visibility and the same account twice", async () => {
+    const { d } = deps("ws_a");
+    expect((await createPost(ctxA, ytBody({}, [{ ...YT, platformOptions: { privacyStatus: "everyone" } }]), d)).ok).toBe(false);
+    expect(await createPost(ctxA, ytBody({}, [YT, YT]), d)).toMatchObject({ ok: false, error: "Each account can only be picked once" });
+  });
+
+  it("an expired channel must be reconnected first", async () => {
+    const { d } = deps("ws_a");
+    const r = await createPost(ctxA, ytBody({}, [{ ...YT, socialAccountId: "yt_a_exp" }]), d);
+    expect(r).toMatchObject({ ok: false, status: 409, errorType: "AUTH_EXPIRED", error: "Reconnect this YouTube account first." });
+  });
+
+  it("workspace isolation: another workspace's channel is not found, and nothing is created", async () => {
+    const { d, posts } = deps("ws_a");
+    const r = await createPost(ctxA, ytBody({}, [YT, { ...YT, socialAccountId: "yt_b" }]), d);
+    expect(r).toMatchObject({ ok: false, status: 404 });
+    expect(posts).toHaveLength(0);
+    expect(d.enqueue).not.toHaveBeenCalled();
+  });
+
+  it("a TikTok account id sent as YouTube is refused", async () => {
+    const { d } = deps("ws_a");
+    expect(await createPost(ctxA, ytBody({}, [{ ...YT, socialAccountId: "acc_a" }]), d)).toMatchObject({ ok: false, status: 404 });
   });
 });
