@@ -52,5 +52,9 @@ With `PLATFORM_DRIVER=mock`, Continue goes to `/mock/youtube/authorize`, a stand
 YouTube and TikTok accounts can go in the same post. Each gets its own queue job, so one failing doesn't block the other.
 - **Title:** the shared title is YouTube's. It is required, up to 100 characters, and can't contain `<` or `>`. TikTok has no title.
 - **Customize for YouTube:** gives YouTube its own title and caption. **Customize for TikTok** gives TikTok its own caption.
+- **Made for kids:** "Is this video made for kids?" is required and has no default. It is the creator's own legal declaration to YouTube (COPPA), so Vywal never answers it for them:
+  - the composer and the `/spike` page block Publish until it is answered;
+  - the server refuses a YouTube target without it;
+  - the worker fails the post rather than upload without it.
 - **Server checks:** the server re-checks everything with `createPostSchema`.
 - **Composer rules:** they live in `apps/web/src/lib/composer-form.ts`.
