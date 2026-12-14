@@ -1,11 +1,9 @@
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
 import type { NextConfig } from "next";
 
-// The monorepo keeps one .env at the repo root (see .env.example), but Next only reads
-// apps/web/.env. Load the root file too; values already set (by the host or apps/web/.env) win.
-const rootEnv = resolve(process.cwd(), "../../.env");
-if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
+// The monorepo keeps one .env at the repo root (see .env.example). The dev/build/start scripts load
+// it in scripts/next.mjs BEFORE Next starts. Loading it from here doesn't
+// work: Next's dev server snapshots process.env first and resets to that snapshot, dropping
+// anything added during config load. Values already set (host secrets, apps/web/.env) still win.
 
 const nextConfig: NextConfig = {
   /* config options here */
