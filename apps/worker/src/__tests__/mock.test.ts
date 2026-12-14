@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { PlatformErrorType, PublishInput } from "@vywal/shared";
 import { createAdapters } from "../adapters";
 import { SLOW_TAG_MS, createMockAdapter, parseFailTag } from "../adapters/mock";
+import { createTikTokMockAdapter } from "../adapters/tiktok.mock";
 import { handlePublish } from "../jobs/publish";
 import type { PublishStore, PublishTargetRecord } from "../jobs/publish-store";
 
@@ -84,7 +85,7 @@ describe("mock adapter data", () => {
   });
 
   it("TikTok creator info offers the privacy levels, and validation enforces the sharing rules", async () => {
-    const tiktok = createMockAdapter("TIKTOK");
+    const tiktok = createTikTokMockAdapter(noSleep);
     const info = await tiktok.getCreatorInfo!(input("").account);
     expect(info.privacyLevelOptions).toContain("SELF_ONLY");
     expect(info.canPostNow).toBe(true);
@@ -122,11 +123,16 @@ describe("createAdapters", () => {
     expect(() => createAdapters({ PLATFORM_DRIVER: "mock", NODE_ENV: "production" })).toThrow(/production/);
   });
 
-  it("needs YouTube credentials for the real driver", () => {
-    expect(() => createAdapters({})).toThrow(/YOUTUBE_CLIENT_ID/);
+  it("real driver registers each platform whose credentials are set", () => {
+    expect(() => createAdapters({})).toThrow(/No platform is configured/);
     expect(
       Object.keys(createAdapters({ YOUTUBE_CLIENT_ID: "id", YOUTUBE_CLIENT_SECRET: "s" })),
     ).toEqual(["YOUTUBE"]);
+    const tiktokEnv = { TIKTOK_CLIENT_KEY: "k", TIKTOK_CLIENT_SECRET: "s", TIKTOK_REDIRECT_URI: "https://x/cb" };
+    expect(Object.keys(createAdapters(tiktokEnv))).toEqual(["TIKTOK"]);
+    const logged: string[] = [];
+    createAdapters(tiktokEnv, undefined, (m) => logged.push(m));
+    expect(logged.join()).toMatch(/YouTube not configured/);
   });
 });
 
@@ -138,6 +144,9 @@ describe("mock adapter through handlePublish", () => {
       markPosting: async () => {
         record.status = "POSTING";
         record.attempts += 1;
+      },
+      setProgress: async (_id, _stage, externalPostId) => {
+        if (externalPostId) record.externalPostId = externalPostId;
       },
       markPublished: async (_id, externalPostId) => {
         record.status = "PUBLISHED";
