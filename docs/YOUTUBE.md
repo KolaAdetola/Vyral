@@ -44,4 +44,13 @@ With `PLATFORM_DRIVER=mock`, Continue goes to `/mock/youtube/authorize`, a stand
 
    Then remove `PLATFORM_DRIVER=mock`.
 5. While the consent screen is in **Testing**, only the test users you add can connect, and Google expires their refresh tokens after **7 days**. Expect **Reconnect** weekly until the app is published.
-6. Publishing the app with these scopes needs Google's verification. Uploads also stay private until the YouTube API audit passes; the adapter forces `private`. Both take weeks, so start early.
+6. Publishing the app with these scopes needs Google's verification. Uploads also stay private until the YouTube API audit passes. Both take weeks, so start early.
+7. When the audit passes, set `YOUTUBE_AUDIT_PASSED=true` on Vercel and Render. Until then the worker uploads every video as private, and the composer says so under Visibility. Afterwards the worker uses the visibility chosen in the composer.
+
+## Posting from the composer
+
+YouTube and TikTok accounts can go in the same post. Each gets its own queue job, so one failing doesn't block the other.
+- **Title:** the shared title is YouTube's. It is required, up to 100 characters, and can't contain `<` or `>`. TikTok has no title.
+- **Customize for YouTube:** gives YouTube its own title and caption. **Customize for TikTok** gives TikTok its own caption.
+- **Server checks:** the server re-checks everything with `createPostSchema`.
+- **Composer rules:** they live in `apps/web/src/lib/composer-form.ts`.
