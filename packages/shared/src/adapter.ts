@@ -38,10 +38,20 @@ export interface PublishTarget {
   platformOptions?: Record<string, unknown>;
 }
 
+/** Detail shown while a target is POSTING (PostTarget.platformStatus). */
+export type PublishStage = "UPLOADING" | "PROCESSING";
+
 export interface PublishInput {
   target: PublishTarget;
   video: PublishVideo;
   account: AccountCredentials;
+  /**
+   * Optional progress callback. Pass `externalPostId` as soon as the platform has accepted the
+   * whole upload, so a retry after a crash can resume (resumeExternalId) instead of re-posting.
+   */
+  onProgress?: (stage: PublishStage, info?: { externalPostId?: string }) => Promise<void> | void;
+  /** Set on a retry when an earlier attempt already got an external id: resume, never re-upload. */
+  resumeExternalId?: string;
 }
 
 export interface PublishResult {
@@ -59,6 +69,7 @@ export interface Metrics {
 /** TikTok requires fetching creator info on every post page render. Other platforms omit this. */
 export interface CreatorInfo {
   nickname: string;
+  avatarUrl?: string;
   /** TikTok: only these privacy levels may be offered in the UI. */
   privacyLevelOptions: string[];
   commentDisabled: boolean;
