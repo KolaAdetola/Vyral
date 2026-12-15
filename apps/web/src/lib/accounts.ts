@@ -2,9 +2,9 @@
  * Disconnecting a connected account, for every platform. Every query goes through
  * workspaceDb(ctx.workspaceId), so another workspace's account id finds nothing.
  */
-import { decryptToken, workspaceDb } from "@vywal/db";
+import { workspaceDb } from "@vywal/db";
 import { isPlatformError } from "@vywal/shared";
-import { getTikTokApi, getYouTubeApi } from "@vywal/shared/server";
+import { revokeAtPlatform } from "./account-deletion";
 import type { WorkspaceContext } from "./permissions";
 
 /** Revoke at the platform (best effort; a no-op in mock), mark DISCONNECTED and delete the stored tokens. */
@@ -13,14 +13,7 @@ export async function disconnectAccount(ctx: WorkspaceContext, accountId: string
   const account = await db.socialAccount.findUnique({ where: { id: accountId } });
   if (!account) return false;
   try {
-    if (account.platform === "TIKTOK" && account.encryptedAccessToken) {
-      await getTikTokApi().revoke(decryptToken(account.encryptedAccessToken));
-    }
-    if (account.platform === "YOUTUBE") {
-      // Revoking the refresh token ends the whole grant, so prefer it.
-      const stored = account.encryptedRefreshToken || account.encryptedAccessToken;
-      if (stored) await getYouTubeApi().revoke(decryptToken(stored));
-    }
+    await revokeAtPlatform(account);
   } catch (e) {
     // Still disconnect locally; the tokens are deleted either way.
     console.warn("revoke failed", {
