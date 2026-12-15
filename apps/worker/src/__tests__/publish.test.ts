@@ -74,8 +74,9 @@ function setup(targets: Record<string, PublishTargetRecord[]>, adapter = fakeAda
       warn: (msg, f) => logs.push({ msg, ...f }),
     },
     now: () => NOW,
+    reportError: vi.fn(),
   };
-  return { run: handlePublish(deps), stores, adapter, logs };
+  return { run: handlePublish(deps), stores, adapter, logs, reportError: deps.reportError as ReturnType<typeof vi.fn> };
 }
 
 const job = (workspaceId: string, postTargetId = "target_a") => ({ id: "job1", data: { workspaceId, postTargetId } });
@@ -219,5 +220,30 @@ describe("publish idempotency and progress (resume, never re-upload)", () => {
     await run(job("A"));
     expect(calls).toBe(2);
     expect(stores.A!.markPublished).toHaveBeenCalledWith("target_a", "post_3", undefined);
+  });
+});
+
+describe("handlePublish: error reporting", () => {
+  const last = { attempts: MAX_PUBLISH_ATTEMPTS - 1 };
+
+  it("an unexpected error on the last attempt is reported with ids only", async () => {
+    const adapter = fakeAdapter(async () => {
+      throw new Error(`socket hang up while sending ${ACCESS}`);
+    });
+    const { run, reportError } = setup({ A: [record(last)] }, adapter);
+    await run(job("A"));
+    expect(reportError).toHaveBeenCalledOnce();
+    const [, context] = reportError.mock.calls[0]!;
+    expect(context).toMatchObject({ job: "publish", errorType: "UNKNOWN", postTargetId: "target_a", workspaceId: "A", platform: "YOUTUBE" });
+    expect(JSON.stringify(context)).not.toContain(ACCESS);
+  });
+
+  it("known platform errors aren't reported: they're expected and shown to the user", async () => {
+    const adapter = fakeAdapter(async () => {
+      throw new PlatformError("INVALID_MEDIA", "Video too long");
+    });
+    const { run, reportError } = setup({ A: [record(last)] }, adapter);
+    await run(job("A"));
+    expect(reportError).not.toHaveBeenCalled();
   });
 });

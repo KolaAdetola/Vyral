@@ -40,6 +40,8 @@ export interface PublishDeps {
   decrypt(stored: string): string;
   log: Logger;
   now?: () => Date;
+  /** Unexpected failures (UNKNOWN, after the last attempt) go to Sentry. Ids only. */
+  reportError?(error: unknown, context: { job: string; errorType?: string; [id: string]: unknown }): void;
   /** Queues the first metrics snapshot once a target is published. */
   enqueueMetrics?(data: MetricsJobData, opts: JobOptions): Promise<unknown>;
 }
@@ -121,6 +123,9 @@ export function handlePublish(deps: PublishDeps) {
         platformCode: err.platformCode,
         willRetry,
       });
+      if (err.type === "UNKNOWN" && !willRetry) {
+        deps.reportError?.(e, { job: "publish", errorType: err.type, ...ctx, attempt, platform: target.account.platform });
+      }
       // Rethrow a fresh error (no `cause`) so pg-boss retries without storing anything sensitive.
       if (willRetry) throw new Error(`${err.type}: ${err.message}`);
     }
