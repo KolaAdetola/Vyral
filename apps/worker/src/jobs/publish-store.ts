@@ -17,6 +17,8 @@ export interface PublishTargetRecord {
   caption: string;
   platformOptions: Record<string, unknown> | undefined;
   video: { r2Key: string; mimeType: string; sizeBytes: number; durationSec: number };
+  /** The video was deleted from the library: its file is gone, so there's nothing to post. */
+  videoDeleted?: boolean;
   account: {
     id: string;
     platform: "YOUTUBE" | "TIKTOK" | "INSTAGRAM";
@@ -75,6 +77,7 @@ export function prismaPublishStore(workspaceId: string): PublishStore {
           sizeBytes: Number(t.post.video.sizeBytes ?? 0),
           durationSec: t.post.video.durationSec ?? 0,
         },
+        videoDeleted: t.post.video.status === "DELETED",
         account: {
           id: t.socialAccount.id,
           platform: t.socialAccount.platform,

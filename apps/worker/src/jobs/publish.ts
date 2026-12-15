@@ -60,6 +60,12 @@ export function handlePublish(deps: PublishDeps) {
       deps.log.warn("publish: target not found in workspace", ctx);
       return;
     }
+    if (target.videoDeleted && target.status !== "PUBLISHED") {
+      // A retry after the video was deleted from the library: fail clearly, no platform call.
+      await store.markError(postTargetId, "FAILED", "INVALID_MEDIA", "This video was deleted from your library. Upload it again to post it.");
+      deps.log.warn("publish: video deleted", ctx);
+      return;
+    }
     if (target.status === "PUBLISHED") {
       deps.log.info("publish: already published, skipping", ctx);
       return;

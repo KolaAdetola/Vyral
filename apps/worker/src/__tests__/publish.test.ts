@@ -247,3 +247,13 @@ describe("handlePublish: error reporting", () => {
     expect(reportError).not.toHaveBeenCalled();
   });
 });
+
+describe("handlePublish: deleted video", () => {
+  it("a retry after the video was deleted fails clearly and never calls the platform", async () => {
+    const { run, stores, adapter } = setup({ A: [record({ status: "FAILED", videoDeleted: true })] });
+    await run(job("A"));
+    expect(adapter.publish).not.toHaveBeenCalled();
+    expect(stores.A!.markPosting).not.toHaveBeenCalled();
+    expect(stores.A!.markError).toHaveBeenCalledWith("target_a", "FAILED", "INVALID_MEDIA", expect.stringContaining("deleted from your library"));
+  });
+});
