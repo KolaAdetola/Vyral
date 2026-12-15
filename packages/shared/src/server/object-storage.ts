@@ -47,6 +47,8 @@ export interface ObjectStorage {
   /** What actually landed, so the server can re-validate after an upload. Null if missing. */
   head(key: string): Promise<StoredObjectInfo | null>;
   delete(key: string): Promise<void>;
+  /** Small server-side writes only (thumbnails). Video bytes never go through here (rule 6). */
+  putObject(key: string, body: Uint8Array, contentType: string): Promise<void>;
 }
 
 /** Errors the storage drivers throw, so routes can map them to HTTP statuses. */
@@ -61,6 +63,11 @@ export class StorageError extends Error {
 }
 
 type VideoMime = (typeof VIDEO_LIMITS.mimeTypes)[number];
+
+/** Object key for a video's thumbnail, next to the video under the workspace prefix. */
+export function thumbnailKey(workspaceId: string, videoId: string): string {
+  return `ws/${workspaceId}/thumbs/${videoId}.jpg`;
+}
 
 /** Object key for a video. Prefixed by workspace so a key can't collide across tenants. */
 export function videoKey(workspaceId: string, videoId: string, mimeType: VideoMime): string {
