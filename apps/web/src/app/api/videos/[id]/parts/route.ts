@@ -1,6 +1,6 @@
 import { videoPartsSignSchema } from "@vywal/shared";
 import { getApiContext, hasRole, forbidden, unauthorized } from "@/lib/context";
-import { badRequest, json } from "@/lib/http";
+import { badRequest, json, readJson, tooLarge } from "@/lib/http";
 import { listVideoParts, signVideoParts, uploadResponse } from "@/lib/videos";
 
 type Params = { params: Promise<{ id: string }> };
@@ -20,7 +20,9 @@ export async function POST(request: Request, { params }: Params) {
   const ctx = await getApiContext();
   if (!ctx) return unauthorized();
   if (!hasRole(ctx, "EDITOR")) return forbidden();
-  const parsed = videoPartsSignSchema.safeParse(await request.json().catch(() => null));
+  const input = await readJson(request);
+  if (input.tooLarge) return tooLarge();
+  const parsed = videoPartsSignSchema.safeParse(input.value);
   if (!parsed.success) return badRequest(parsed.error);
   const { id } = await params;
   const { body, status } = uploadResponse(await signVideoParts(ctx, id, parsed.data));

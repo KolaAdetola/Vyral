@@ -6,12 +6,15 @@
 import { workspaceDb } from "@vywal/db";
 import { spikeUploadSchema } from "@vywal/shared";
 import { getStorage, videoKey } from "@vywal/shared/server";
+import { readJson } from "@/lib/http";
 import { badRequest, notFound, spikeActingUserId, spikeEnabled } from "@/lib/spike";
 
 export async function POST(request: Request) {
   if (!spikeEnabled()) return notFound();
 
-  const parsed = spikeUploadSchema.safeParse(await request.json().catch(() => null));
+  const body = await readJson(request);
+  if (body.tooLarge) return new Response(null, { status: 413 });
+  const parsed = spikeUploadSchema.safeParse(body.value);
   if (!parsed.success) return badRequest(parsed.error);
   const { workspaceId, mimeType, sizeBytes, durationSec } = parsed.data;
 
