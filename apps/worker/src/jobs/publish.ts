@@ -12,6 +12,8 @@ import {
   METRICS_SCHEDULE_MS,
   PUBLISH_JOB_OPTIONS,
   PlatformError,
+  billingEnabled,
+  canPublish,
   getAdapter,
   metricsJobKey,
   toPlatformError,
@@ -42,6 +44,8 @@ export interface PublishDeps {
   now?: () => Date;
   /** Unexpected failures (UNKNOWN, after the last attempt) go to Sentry. Ids only. */
   reportError?(error: unknown, context: { job: string; errorType?: string; [id: string]: unknown }): void;
+  /** Plan limits on (BILLING_ENABLED). Defaults to the env. */
+  billingEnabled?: boolean;
   /** Queues the first metrics snapshot once a target is published. */
   enqueueMetrics?(data: MetricsJobData, opts: JobOptions): Promise<unknown>;
 }
@@ -69,6 +73,23 @@ export function handlePublish(deps: PublishDeps) {
     if (target.status === "PUBLISHED") {
       deps.log.info("publish: already published, skipping", ctx);
       return;
+    }
+
+    // Plan limits (packages/shared/src/plans.ts), judged as of when the post was made, so a retry is
+    // never charged again. Credits are spent only when the post is created, never here.
+    if (deps.billingEnabled ?? billingEnabled()) {
+      const check = await store.planCheck(postTargetId);
+      if (check && !check.paidWithCredit) {
+        const decision = canPublish(
+          { plan: check.plan, creditBalance: 0, postsUsedThisMonth: check.postsUsedBefore },
+          { billingEnabled: true },
+        );
+        if (!decision.ok) {
+          await store.markError(postTargetId, "FAILED", "UNKNOWN", decision.reason);
+          deps.log.warn("publish: over the plan limit", ctx);
+          return;
+        }
+      }
     }
 
     await store.markPosting(postTargetId);
