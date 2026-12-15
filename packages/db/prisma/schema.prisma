@@ -214,6 +214,8 @@ model Video {
   /// The open multipart upload in storage, set while UPLOADING and cleared on complete or abort.
   uploadId     String?     @map("upload_id")
   thumbnailKey String?     @map("thumbnail_key")
+  // The name of the file as picked on the device, for the library ("jollof-round-2.mp4").
+  fileName     String?     @map("file_name")
   mimeType     String      @map("mime_type")
   durationSec  Int?        @map("duration_sec")
   sizeBytes    BigInt?     @map("size_bytes")
