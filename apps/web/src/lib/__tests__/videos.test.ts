@@ -3,6 +3,7 @@ import { UPLOAD } from "@vywal/shared";
 import { StorageError, type ObjectStorage } from "@vywal/shared/server";
 import {
   abortVideoUpload,
+  saveVideoThumbnail,
   completeVideoUpload,
   listVideoParts,
   signVideoParts,
@@ -63,6 +64,9 @@ function fakeStorage() {
     },
     async delete(key) {
       objects.delete(key);
+    },
+    async putObject(key, body, contentType) {
+      objects.set(key, { sizeBytes: body.length, contentType });
     },
   };
   return storage;
@@ -241,5 +245,42 @@ describe("workspace isolation", () => {
 
     expect(row).toEqual(before);
     expect(storage.uploads.size).toBe(uploadsBefore);
+  });
+});
+
+describe("saveVideoThumbnail", () => {
+  const jpeg = (n = 100) => {
+    const b = new Uint8Array(n);
+    b.set([0xff, 0xd8, 0xff, 0xe0]);
+    return b;
+  };
+
+  it("stores a JPEG under the workspace and records its key, while the video uploads", async () => {
+    const { row } = await startA();
+    expect(await saveVideoThumbnail(ctxA, row.id, jpeg(), depsA())).toEqual({ ok: true });
+    expect(storage.objects.get(`ws/ws_a/thumbs/${row.id}.jpg`)).toEqual({ sizeBytes: 100, contentType: "image/jpeg" });
+    expect(row.thumbnailKey).toBe(`ws/ws_a/thumbs/${row.id}.jpg`);
+  });
+
+  it("refuses anything that isn't a JPEG, or is too big, before touching storage", async () => {
+    const { row } = await startA();
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0]);
+    expect(await saveVideoThumbnail(ctxA, row.id, png, depsA())).toMatchObject({ ok: false, status: 400 });
+    expect(await saveVideoThumbnail(ctxA, row.id, jpeg(200 * 1024 + 1), depsA())).toMatchObject({ ok: false, status: 413 });
+    expect(await saveVideoThumbnail(ctxA, row.id, new Uint8Array(), depsA())).toMatchObject({ ok: false, status: 413 });
+    expect([...storage.objects.keys()].some((k) => k.includes("/thumbs/"))).toBe(false);
+  });
+
+  it("workspace isolation: B can't set a thumbnail on A's video", async () => {
+    const { row } = await startA();
+    expect(await saveVideoThumbnail(ctxB, row.id, jpeg(), depsB())).toMatchObject({ ok: false, status: 404 });
+    expect(row.thumbnailKey).toBeUndefined();
+    expect(storage.objects.size).toBe(0);
+  });
+
+  it("not for a failed or cancelled upload", async () => {
+    const { row } = await startA();
+    await abortVideoUpload(ctxA, row.id, depsA());
+    expect(await saveVideoThumbnail(ctxA, row.id, jpeg(), depsA())).toMatchObject({ ok: false, status: 409 });
   });
 });

@@ -7,11 +7,12 @@
  * workspaceDb, so another workspace's video id is simply "not found".
  */
 import { workspaceDb, type VideoStatus } from "@vywal/db";
-import { planParts, UPLOAD, type VideoPartsSign, type VideoUploadStart } from "@vywal/shared";
+import { isJpeg, planParts, THUMBNAIL, UPLOAD, type VideoPartsSign, type VideoUploadStart } from "@vywal/shared";
 import {
   getStorage,
   SIGNED_GET_TTL_SEC,
   StorageError,
+  thumbnailKey,
   videoKey,
   type ObjectStorage,
 } from "@vywal/shared/server";
@@ -25,13 +26,14 @@ export interface UploadVideoRow {
   durationSec: number | null;
   status: VideoStatus;
   uploadId: string | null;
+  thumbnailKey?: string | null;
 }
 
 /** The few Video queries uploads need, scoped to one workspace. Injected in tests. */
 export interface VideoStore {
   create(data: { uploadedBy: string; mimeType: string; sizeBytes: number; durationSec: number }): Promise<{ id: string }>;
   find(id: string): Promise<UploadVideoRow | null>;
-  update(id: string, data: { r2Key?: string; uploadId?: string | null; status?: VideoStatus }): Promise<void>;
+  update(id: string, data: { r2Key?: string; uploadId?: string | null; status?: VideoStatus; thumbnailKey?: string }): Promise<void>;
 }
 
 export function prismaVideoStore(workspaceId: string): VideoStore {
@@ -53,7 +55,16 @@ export function prismaVideoStore(workspaceId: string): VideoStore {
     find: (id) =>
       db.video.findUnique({
         where: { id },
-        select: { id: true, r2Key: true, mimeType: true, sizeBytes: true, durationSec: true, status: true, uploadId: true },
+        select: {
+          id: true,
+          r2Key: true,
+          mimeType: true,
+          sizeBytes: true,
+          durationSec: true,
+          status: true,
+          uploadId: true,
+          thumbnailKey: true,
+        },
       }),
     update: async (id, data) => {
       await db.video.update({ where: { id }, data });
@@ -259,6 +270,34 @@ export async function videoPreviewUrl(ctx: WorkspaceContext, videoId: string): P
   const video = await workspaceDb(ctx.workspaceId).video.findUnique({ where: { id: videoId } });
   if (!video || video.status !== "READY") return null;
   return getStorage().signGet(video.r2Key, SIGNED_GET_TTL_SEC);
+}
+
+/**
+ * Store the thumbnail the browser captured. The bytes are checked here: a JPEG, no bigger than
+ * THUMBNAIL.maxBytes. Allowed while the video uploads or once it's ready; a second one replaces the first.
+ */
+export async function saveVideoThumbnail(
+  ctx: WorkspaceContext,
+  videoId: string,
+  bytes: Uint8Array,
+  deps: UploadDeps = defaultDeps(ctx),
+): Promise<Result<object>> {
+  if (bytes.length === 0 || bytes.length > THUMBNAIL.maxBytes) return fail(413, "The thumbnail is too large.");
+  if (!isJpeg(bytes)) return fail(400, "The thumbnail must be a JPEG image.");
+  const video = await deps.store.find(videoId);
+  if (!video) return NOT_FOUND;
+  if (video.status === "FAILED") return NOT_OPEN;
+  const key = thumbnailKey(ctx.workspaceId, video.id);
+  await deps.storage.putObject(key, bytes, THUMBNAIL.mimeType);
+  if (video.thumbnailKey !== key) await deps.store.update(video.id, { thumbnailKey: key });
+  return { ok: true };
+}
+
+/** A short-lived signed URL for a video's thumbnail, or null when it has none. */
+export async function videoThumbnailUrl(ctx: WorkspaceContext, videoId: string): Promise<string | null> {
+  const video = await workspaceDb(ctx.workspaceId).video.findUnique({ where: { id: videoId }, select: { thumbnailKey: true } });
+  if (!video?.thumbnailKey) return null;
+  return getStorage().signGet(video.thumbnailKey, SIGNED_GET_TTL_SEC);
 }
 
 /** Turn a result into the route's JSON response body and status. */
