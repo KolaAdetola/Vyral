@@ -73,8 +73,8 @@ describe("mock adapter data", () => {
     const first = await adapter.fetchMetrics(account, "mock_x");
     t += 60_000;
     const second = await adapter.fetchMetrics(account, "mock_x");
-    expect(second.views).toBeGreaterThan(first.views);
-    expect(second.likes).toBeGreaterThanOrEqual(first.likes);
+    expect(second!.views).toBeGreaterThan(first!.views);
+    expect(second!.likes).toBeGreaterThanOrEqual(first!.likes);
   });
 
   it("refreshToken returns a fake token valid for an hour", async () => {

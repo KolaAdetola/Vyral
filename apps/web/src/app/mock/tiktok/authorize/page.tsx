@@ -14,6 +14,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const SCOPE_TEXT: Record<string, string> = {
   "user.info.basic": "Read your profile info (avatar, display name)",
   "video.publish": "Post content to TikTok on your behalf",
+  "video.list": "Read your public videos on TikTok",
 };
 
 /**

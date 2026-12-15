@@ -2,11 +2,11 @@
 
 /**
  * App navigation from design/source/app.dc.html: a sidebar list on desktop and a bottom bar on
- * phones. Only screens that exist are listed; Posts and Stats join when they are built.
+ * phones: Library, Posts, Stats and Accounts, with New in the middle of the phone bar.
  */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Film, Link as LinkIcon, Plus, type LucideIcon } from "lucide-react";
+import { ChartLine, Film, Link as LinkIcon, Plus, Send, type LucideIcon } from "lucide-react";
 import { cx } from "@/components/ui";
 
 interface NavItem {
@@ -17,7 +17,14 @@ interface NavItem {
 }
 
 const LIBRARY: NavItem = { href: "/app", label: "Library", icon: Film, match: (p) => p === "/app" };
-const NEW: NavItem = { href: "/app/posts/new", label: "New", icon: Plus, match: (p) => p.startsWith("/app/posts") };
+const NEW: NavItem = { href: "/app/posts/new", label: "New", icon: Plus, match: (p) => p === "/app/posts/new" };
+const POSTS: NavItem = {
+  href: "/app/posts",
+  label: "Posts",
+  icon: Send,
+  match: (p) => p.startsWith("/app/posts") && p !== "/app/posts/new",
+};
+const STATS: NavItem = { href: "/app/stats", label: "Stats", icon: ChartLine, match: (p) => p.startsWith("/app/stats") };
 const ACCOUNTS: NavItem = {
   href: "/app/accounts",
   label: "Accounts",
@@ -25,11 +32,19 @@ const ACCOUNTS: NavItem = {
   match: (p) => p.startsWith("/app/accounts"),
 };
 
+/**
+ * The nav reads the URL, which isn't known while Next prerenders a page with a dynamic segment
+ * (/app/posts/[id]). The layout wraps it in <Suspense> and shows the *Links version, with nothing
+ * highlighted, as the fallback.
+ */
 export function SideNav() {
-  const path = usePathname();
+  return <SideNavLinks path={usePathname()} />;
+}
+
+export function SideNavLinks({ path = "" }: { path?: string }) {
   return (
     <nav aria-label="Main" className="flex flex-col gap-1">
-      {[LIBRARY, ACCOUNTS].map((item) => {
+      {[LIBRARY, POSTS, STATS, ACCOUNTS].map((item) => {
         const on = item.match(path);
         const Icon = item.icon;
         return (
@@ -54,13 +69,16 @@ export function SideNav() {
 }
 
 export function BottomNav() {
-  const path = usePathname();
+  return <BottomNavLinks path={usePathname()} />;
+}
+
+export function BottomNavLinks({ path = "" }: { path?: string }) {
   return (
     <nav
       aria-label="Main"
-      className="sticky bottom-0 z-30 grid h-16 grid-cols-3 border-t border-divider bg-background md:hidden"
+      className="sticky bottom-0 z-30 grid h-16 grid-cols-5 border-t border-divider bg-background md:hidden"
     >
-      {[LIBRARY, NEW, ACCOUNTS].map((item) => {
+      {[LIBRARY, POSTS, NEW, STATS, ACCOUNTS].map((item) => {
         const on = item.match(path);
         const isNew = item === NEW;
         const Icon = item.icon;

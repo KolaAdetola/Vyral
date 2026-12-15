@@ -17,7 +17,32 @@ export interface PublishJobData {
 export interface MetricsJobData {
   postTargetId: string;
   workspaceId: string;
+  /** Index into METRICS_SCHEDULE_MS. Absent for a one-off refresh, which schedules nothing. */
+  step?: number;
 }
+
+/**
+ * When metrics snapshots are taken, measured from the moment the post went live. Each job queues
+ * the next one before it fetches, so one failed fetch loses one snapshot, never the rest.
+ */
+export const METRICS_SCHEDULE_MS = [1, 6, 24, 72, 168, 336, 720].map((h) => h * 3_600_000);
+
+/** A manual Refresh is allowed once per this window per post target. */
+export const METRICS_REFRESH_WINDOW_MS = 15 * 60_000;
+
+/** One key per target and snapshot: enqueueing the same snapshot twice is a no-op. */
+export function metricsJobKey(postTargetId: string, step: number | "refresh", now = Date.now()): string {
+  return step === "refresh"
+    ? `metrics:${postTargetId}:refresh:${Math.floor(now / METRICS_REFRESH_WINDOW_MS)}`
+    : `metrics:${postTargetId}:${step}`;
+}
+
+/** A failed fetch retries twice, 5 then 10 minutes later; after that the snapshot is skipped. */
+export const METRICS_JOB_OPTIONS: JobOptions = {
+  retryLimit: 2,
+  retryDelaySec: 300,
+  retryBackoff: true,
+};
 
 export interface JobOptions {
   /** Same key = same job, so a duplicate enqueue is a no-op. Use the target's idempotency key. */

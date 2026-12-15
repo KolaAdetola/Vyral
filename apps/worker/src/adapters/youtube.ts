@@ -148,7 +148,8 @@ export class YouTubeAdapter implements PlatformAdapter {
     }
   }
 
-  async fetchMetrics(account: AccountCredentials, externalPostId: string): Promise<Metrics> {
+  /** Null when YouTube no longer has the video (deleted on YouTube). */
+  async fetchMetrics(account: AccountCredentials, externalPostId: string): Promise<Metrics | null> {
     try {
       const url = `${VIDEOS_URL}?part=statistics&id=${encodeURIComponent(externalPostId)}`;
       const res = await this.fetch(url, { headers: { Authorization: `Bearer ${account.accessToken}` } });
@@ -156,7 +157,8 @@ export class YouTubeAdapter implements PlatformAdapter {
       const body = (await res.json()) as {
         items?: { statistics?: { viewCount?: string; likeCount?: string; commentCount?: string } }[];
       };
-      const s = body.items?.[0]?.statistics ?? {};
+      if (!body.items?.length) return null;
+      const s = body.items[0]!.statistics ?? {};
       // YouTube has no share count in the Data API.
       return {
         views: Number(s.viewCount ?? 0),
@@ -165,6 +167,9 @@ export class YouTubeAdapter implements PlatformAdapter {
         shares: 0,
       };
     } catch (e) {
+      if (e instanceof TypeError) {
+        throw new PlatformError("PLATFORM_DOWN", MESSAGES.PLATFORM_DOWN, { cause: e });
+      }
       throw toPlatformError(e);
     }
   }

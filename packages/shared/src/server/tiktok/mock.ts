@@ -51,6 +51,7 @@ export function createMockTikTokApi(opts: { now?: () => Date; creatorInfo?: Part
   const now = opts.now ?? (() => new Date());
   const uploads = new Map<string, { total: number; received: number; done: boolean }>();
   let posts = 0;
+  const seen = new Map<string, number>();
 
   return {
     driver: "mock",
@@ -101,6 +102,18 @@ export function createMockTikTokApi(opts: { now?: () => Date; creatorInfo?: Part
       u.received = chunk.end + 1;
       u.done = u.received === u.total;
       return u.done ? "complete" : "partial";
+    },
+
+    async queryVideos(_token, videoIds) {
+      // Only the mock's public posts have stats, like TikTok; numbers grow with time.
+      const out = new Map<string, { views: number; likes: number; comments: number; shares: number }>();
+      for (const id of videoIds) {
+        if (!id.startsWith("mock_post_")) continue;
+        const first = (seen.get(id) ?? seen.set(id, now().getTime()).get(id))!;
+        const views = 40 + Math.floor((now().getTime() - first) / 60_000) * 3;
+        out.set(id, { views, likes: Math.floor(views * 0.1), comments: Math.floor(views * 0.02), shares: Math.floor(views * 0.01) });
+      }
+      return out;
     },
 
     async fetchStatus(_token, publishId) {

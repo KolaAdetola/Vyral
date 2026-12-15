@@ -4,7 +4,7 @@ import { LogOut, Plus, Unlink } from "lucide-react";
 import { prisma, workspaceDb } from "@vywal/db";
 import { signOut } from "@/lib/auth";
 import { getCurrentContext } from "@/lib/context";
-import { BottomNav, SideNav } from "@/components/app-nav";
+import { BottomNav, BottomNavLinks, SideNav, SideNavLinks } from "@/components/app-nav";
 import { Wordmark } from "@/components/brand";
 import { Avatar, buttonClass, Corners, PLATFORM, Skeleton, type PlatformKey } from "@/components/ui";
 
@@ -112,7 +112,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <Plus size={18} aria-hidden />
           New post
         </Link>
-        <SideNav />
+        <Suspense fallback={<SideNavLinks />}>
+          <SideNav />
+        </Suspense>
         <div className="flex-1" />
         <SignOutButton withLabel />
         <Suspense fallback={<Skeleton className="h-[53px]" />}>
@@ -136,7 +138,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         <main className="mx-auto flex w-full max-w-[1120px] flex-1 flex-col gap-5 px-4 pt-5 pb-10 md:px-8 md:pt-7">
           {children}
         </main>
-        <BottomNav />
+        <Suspense fallback={<BottomNavLinks />}>
+          <BottomNav />
+        </Suspense>
       </div>
     </div>
   );

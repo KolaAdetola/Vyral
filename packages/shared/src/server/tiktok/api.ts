@@ -9,7 +9,8 @@
 import type { CreatorInfo } from "../../adapter";
 import type { ChunkPlan } from "./chunks";
 
-export const TIKTOK_SCOPES = ["user.info.basic", "video.publish"] as const;
+/** video.list reads view, like, comment and share counts of the creator's public videos. */
+export const TIKTOK_SCOPES = ["user.info.basic", "video.publish", "video.list"] as const;
 
 export interface TikTokTokens {
   accessToken: string;
@@ -91,4 +92,13 @@ export interface TikTokApi {
   /** "partial" for 206, "complete" for 201 (the last chunk). */
   putChunk(uploadUrl: string, chunk: TikTokChunk): Promise<"partial" | "complete">;
   fetchStatus(accessToken: string, publishId: string): Promise<TikTokPublishStatus>;
+  /** Counts for the creator's PUBLIC videos, keyed by post id. Ids TikTok doesn't return are absent. */
+  queryVideos(accessToken: string, videoIds: string[]): Promise<Map<string, TikTokVideoStats>>;
+}
+
+export interface TikTokVideoStats {
+  views: number;
+  likes: number;
+  comments: number;
+  shares: number;
 }

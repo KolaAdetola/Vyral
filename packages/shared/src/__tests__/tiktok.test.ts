@@ -172,12 +172,29 @@ describe("real TikTok client (faked fetch, no network)", () => {
     return { f, calls };
   }
 
+  it("queries public video counts with video.list", async () => {
+    const { f, calls } = fakeFetch([
+      {
+        body: {
+          data: { videos: [{ id: "7300000000000000001", view_count: 1200, like_count: 80, comment_count: 4, share_count: 3 }] },
+          error: { code: "ok" },
+        },
+      },
+    ]);
+    const stats = await createRealTikTokApi({ ...cfg, usePkce: false, fetch: f }).queryVideos("tok", ["7300000000000000001"]);
+    expect(stats.get("7300000000000000001")).toEqual({ views: 1200, likes: 80, comments: 4, shares: 3 });
+    expect(calls[0]!.url).toBe(
+      "https://open.tiktokapis.com/v2/video/query/?fields=id,view_count,like_count,comment_count,share_count",
+    );
+    expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ filters: { video_ids: ["7300000000000000001"] } });
+  });
+
   it("builds the authorize URL; PKCE only with TIKTOK_USE_PKCE", () => {
     const off = new URL(createRealTikTokApi({ ...cfg, usePkce: false }).authorizeUrl({ state: "s", codeChallenge: "c" }));
     expect(off.origin + off.pathname).toBe("https://www.tiktok.com/v2/auth/authorize/");
     expect(Object.fromEntries(off.searchParams)).toEqual({
       client_key: "ck",
-      scope: "user.info.basic,video.publish",
+      scope: "user.info.basic,video.publish,video.list",
       response_type: "code",
       redirect_uri: cfg.redirectUri,
       state: "s",
