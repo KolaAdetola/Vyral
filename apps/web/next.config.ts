@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs/config";
+import { SECURITY_HEADERS } from "./src/lib/security-headers";
 
 // The monorepo keeps one .env at the repo root (see .env.example). The dev/build/start scripts load
 // it in scripts/next.mjs BEFORE Next starts. Loading it from here doesn't
@@ -7,7 +8,10 @@ import { withSentryConfig } from "@sentry/nextjs/config";
 // anything added during config load. Values already set (host secrets, apps/web/.env) still win.
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
+  },
   cacheComponents: true,
   // pg-boss uses Node's pg driver; load it with Node's require instead of bundling it.
   serverExternalPackages: ["pg-boss"],

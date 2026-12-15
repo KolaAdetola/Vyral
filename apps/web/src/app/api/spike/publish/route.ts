@@ -11,12 +11,15 @@ import {
   type PublishJobData,
 } from "@vywal/shared";
 import { getStorage } from "@vywal/shared/server";
+import { readJson } from "@/lib/http";
 import { badRequest, getQueue, notFound, spikeActingUserId, spikeEnabled } from "@/lib/spike";
 
 export async function POST(request: Request) {
   if (!spikeEnabled()) return notFound();
 
-  const parsed = spikePublishSchema.safeParse(await request.json().catch(() => null));
+  const body = await readJson(request);
+  if (body.tooLarge) return new Response(null, { status: 413 });
+  const parsed = spikePublishSchema.safeParse(body.value);
   if (!parsed.success) return badRequest(parsed.error);
   const { workspaceId, videoId, socialAccountId, uploadId, etag, title, caption, madeForKids } = parsed.data;
 

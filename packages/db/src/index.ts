@@ -32,9 +32,37 @@ const FILTERED_OPS = new Set([
   "groupBy",
   "update",
   "updateMany",
+  "updateManyAndReturn",
   "delete",
   "deleteMany",
 ]);
+const CREATE_MANY_OPS = new Set(["createMany", "createManyAndReturn"]);
+
+/**
+ * The workspace rule for one query: returns the args with `workspaceId` forced in. Any operation
+ * it doesn't know how to scope throws instead of running unscoped, so a new Prisma operation can't
+ * quietly reach other workspaces' rows. Pure, so it is unit-tested without a database.
+ */
+export function scopeToWorkspace(model: string, operation: string, args: unknown, workspaceId: string): unknown {
+  if (!TENANT_MODELS.has(model)) return args;
+  if (!workspaceId) throw new Error("workspaceDb needs a workspaceId");
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const a = { ...((args ?? {}) as any) };
+  if (FILTERED_OPS.has(operation)) {
+    a.where = { ...(a.where ?? {}), workspaceId };
+  } else if (operation === "create") {
+    a.data = { ...a.data, workspaceId };
+  } else if (CREATE_MANY_OPS.has(operation)) {
+    const rows = Array.isArray(a.data) ? a.data : [a.data];
+    a.data = rows.map((r: object) => ({ ...r, workspaceId }));
+  } else if (operation === "upsert") {
+    a.where = { ...(a.where ?? {}), workspaceId };
+    a.create = { ...a.create, workspaceId };
+  } else {
+    throw new Error(`workspaceDb can't scope ${model}.${operation}; add it to scopeToWorkspace first`);
+  }
+  return a;
+}
 
 /**
  * A Prisma client locked to one workspace. Use this in API routes and the worker instead of the
@@ -50,21 +78,7 @@ export function workspaceDb(workspaceId: string) {
     query: {
       $allModels: {
         async $allOperations({ model, operation, args, query }) {
-          if (!TENANT_MODELS.has(model)) return query(args);
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const a = args as any;
-          if (FILTERED_OPS.has(operation)) {
-            a.where = { ...(a.where ?? {}), workspaceId };
-          } else if (operation === "create") {
-            a.data = { ...a.data, workspaceId };
-          } else if (operation === "createMany") {
-            const rows = Array.isArray(a.data) ? a.data : [a.data];
-            a.data = rows.map((r: object) => ({ ...r, workspaceId }));
-          } else if (operation === "upsert") {
-            a.where = { ...(a.where ?? {}), workspaceId };
-            a.create = { ...a.create, workspaceId };
-          }
-          return query(a);
+          return query(scopeToWorkspace(model, operation, args, workspaceId) as typeof args);
         },
       },
     },

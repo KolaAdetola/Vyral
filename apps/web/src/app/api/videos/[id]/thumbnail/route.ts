@@ -1,34 +1,7 @@
 import { THUMBNAIL } from "@vywal/shared";
 import { forbidden, getApiContext, hasRole, unauthorized } from "@/lib/context";
-import { json, notFoundJson } from "@/lib/http";
+import { json, notFoundJson, readLimited } from "@/lib/http";
 import { saveVideoThumbnail, uploadResponse, videoThumbnailUrl } from "@/lib/videos";
-
-/** Reads at most `max` bytes; null if the body is bigger, so a huge upload is cut off early. */
-async function readLimited(request: Request, max: number): Promise<Uint8Array | null> {
-  const declared = Number(request.headers.get("content-length") ?? 0);
-  if (declared > max) return null;
-  const reader = request.body?.getReader();
-  if (!reader) return new Uint8Array();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.length;
-    if (total > max) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const c of chunks) {
-    out.set(c, offset);
-    offset += c.length;
-  }
-  return out;
-}
 
 /** POST /api/videos/:id/thumbnail: the JPEG frame the browser captured while uploading. */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {

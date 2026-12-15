@@ -59,7 +59,7 @@ Phase 0 and the publish spike come first because they are the riskiest path.
 ### 6. Launch readiness
 - [ ] Privacy policy and terms on the live site, visible without opening a menu (pages written to match what Vywal stores, with the Google, YouTube and TikTok disclosures, and linked in every page's footer; still needs the domain, `CONTACT_EMAIL` and a legal check)
 - [x] Account and data deletion flow (Settings > Delete account: revokes YouTube and TikTok access, deletes the workspace, its videos, posts and stats, and the video files; in a shared workspace the user only leaves)
-- [ ] Sentry, security review (token encryption, isolation tests, permissions). Sentry is wired into the web app (browser and server) and the worker, with every event scrubbed; it needs a Sentry project and the DSNs set. The security review is still to do
+- [ ] Sentry, security review (token encryption, isolation tests, permissions). Sentry is wired into the web app (browser and server) and the worker, with every event scrubbed; it needs a Sentry project and the DSNs set. First security review done (docs/SECURITY.md): headers, request size caps, GCM tag length and default-deny workspace scoping fixed; follow-ups listed there
 - [ ] Mobile responsive and accessibility pass
 - [ ] Record the TikTok sandbox demo video, then submit for review (and the YouTube audit)
 - [ ] End-to-end test: upload, publish to both, see stats
