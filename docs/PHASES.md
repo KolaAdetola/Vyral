@@ -64,6 +64,21 @@ Phase 0 and the publish spike come first because they are the riskiest path.
 - [ ] Record the TikTok sandbox demo video, then submit for review (and the YouTube audit)
 - [ ] End-to-end test: upload, publish to both, see stats
 
+## Billing
+
+Plans, prices and limits live in one place, `packages/shared/src/plans.ts` (Free ₦0, Creator ₦5,000, Manager ₦14,000 a month; a ₦1,500 credit pack of 10 posts that never expire). The web app and the worker both read limits from it.
+
+- A **post** is one video published to any number of accounts: we count Posts, not PostTargets.
+- **Usage** is counted live from the `posts` table per calendar month in Lagos time (UTC+1); there is no usage table to keep in sync. `posts.paid_with_credit` marks posts a credit paid for; they don't count towards the month's allowance.
+- **Order:** the monthly allowance first, then credits. A credit is spent when the post is created, in the same transaction, with the workspace row locked so two quick publishes can't both take the last post.
+- **Checked on the server only:** create-post (`apps/web/src/lib/posts.ts`) and the publish job (`apps/worker/src/jobs/publish.ts`, judged as of when the post was made, so a retry is never charged again). Over the limit, create-post returns 402 `PLAN_LIMIT` and the composer shows "Upgrade or buy credits".
+- Only the monthly post limit is enforced. Connected accounts, workspaces, seats and stats history are set in `plans.ts` but not checked yet.
+
+Steps:
+- [x] **Closed beta:** free for everyone, `BILLING_ENABLED=false`. Plans and usage show (sidebar meter, `/app/billing`); nothing is blocked and no credit is spent. Buy buttons say "Coming soon".
+- [ ] **Paystack and limits:** Paystack checkout for plans and credit packs (NGN, then USD), webhook sets `Workspace.plan` and adds credits, then `BILLING_ENABLED=true` on web and worker.
+- [ ] **Annual plans and teams:** yearly prices, team invites and seats, the account and workspace limits enforced.
+
 ## Later (Phase 2 and 3)
 
 Phase 2: Instagram, scheduling, FFmpeg trim/crop, notifications, Paystack billing, analytics dashboard, Meta app review, email/password auth, workspace switcher and invites. Phase 3: more adapters, client reports, captions and text overlays, reliability pass against the 95% publish success target. Details in `docs/TECH_DOC.md` section 2.
