@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { prisma } from "@vywal/db";
 import { Wordmark } from "@/components/brand";
 import { Kicker, Skeleton } from "@/components/ui";
 import { WorkspaceForm } from "@/components/workspace-form";
@@ -16,6 +17,8 @@ async function Gate() {
   const userId = session?.user?.id;
   if (!userId) redirect("/login?next=/welcome");
   if (await resolveContext(userId, prismaMemberships)) redirect("/app");
+  // A session from before the account was deleted (say, on another device): sign in again.
+  if (!(await prisma.user.findUnique({ where: { id: userId }, select: { id: true } }))) redirect("/login");
   return <WorkspaceForm />;
 }
 
