@@ -53,6 +53,9 @@ async function SignInOptions({ searchParams }: { searchParams: Promise<Record<st
 
   return (
     <>
+      {params.deleted === "1" ? (
+        <Alert tone="success">Your Vywal account and its data were deleted.</Alert>
+      ) : null}
       {error ? <Alert tone="danger">{error}</Alert> : null}
 
       {google ? (

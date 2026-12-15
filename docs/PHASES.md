@@ -57,8 +57,8 @@ Phase 0 and the publish spike come first because they are the riskiest path.
 - [x] Metrics job for both platforms. Snapshots are taken at 1 h, 6 h, 1, 3, 7, 14 and 30 days after a post goes live, plus Refresh at most every 15 min. Posts list, post detail and Stats screens. TikTok has counts for public posts only (`video.list`), so it shows none until the audit.
 
 ### 6. Launch readiness
-- [ ] Privacy policy and terms on the live site, visible without opening a menu
-- [ ] Account and data deletion flow
+- [ ] Privacy policy and terms on the live site, visible without opening a menu (pages written to match what Vywal stores, with the Google, YouTube and TikTok disclosures, and linked in every page's footer; still needs the domain, `CONTACT_EMAIL` and a legal check)
+- [x] Account and data deletion flow (Settings > Delete account: revokes YouTube and TikTok access, deletes the workspace, its videos, posts and stats, and the video files; in a shared workspace the user only leaves)
 - [ ] Sentry, security review (token encryption, isolation tests, permissions)
 - [ ] Mobile responsive and accessibility pass
 - [ ] Record the TikTok sandbox demo video, then submit for review (and the YouTube audit)
