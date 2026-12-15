@@ -24,6 +24,13 @@ enum Role {
 }
 
 // "Who is it for?" on the first-run workspace screen. Nothing reads it yet (plan defaults, analytics later).
+// Pricing plan. Keep in sync with PLAN_KEYS in packages/shared/src/plans.ts.
+enum Plan {
+  FREE
+  CREATOR
+  MANAGER
+}
+
 enum WorkspacePurpose {
   OWN
   CLIENT
@@ -126,7 +133,10 @@ model VerificationToken {
 model Workspace {
   id                 String   @id @default(cuid())
   name               String
-  plan               String   @default("free") // tiers undecided (Phase 2)
+  // Limits for each plan live in packages/shared/src/plans.ts.
+  plan               Plan     @default(FREE)
+  // Prepaid posts from credit packs. Never expire; used only after the monthly allowance.
+  creditBalance      Int      @default(0) @map("credit_balance")
   purpose            WorkspacePurpose?
   paystackCustomerId String?  @map("paystack_customer_id")
   createdAt          DateTime @default(now()) @map("created_at")
@@ -240,6 +250,9 @@ model Post {
   // Set by the composer once per Publish click, so a double click or a retried request
   // returns the same post instead of creating a second one.
   clientRequestId String?   @map("client_request_id")
+  // Usage is counted per calendar month from this table (plans.ts). True when a credit paid for
+  // this post because the monthly allowance was used up; such posts don't count towards it.
+  paidWithCredit  Boolean   @default(false) @map("paid_with_credit")
   createdAt       DateTime  @default(now()) @map("created_at")
 
   workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -249,6 +262,7 @@ model Post {
 
   @@unique([workspaceId, clientRequestId])
   @@index([workspaceId])
+  @@index([workspaceId, createdAt])
   @@index([videoId])
   @@map("posts")
 }
