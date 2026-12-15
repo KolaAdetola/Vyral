@@ -2,32 +2,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Film, Upload } from "lucide-react";
-import { workspaceDb, type VideoStatus } from "@vywal/db";
-import { getCurrentContext } from "@/lib/context";
-import { fmtDate, fmtDuration, fmtSize } from "@/lib/format";
-import { Badge, buttonClass, Corners, EmptyState, PageHeader, Skeleton, type Tone } from "@/components/ui";
+import { getCurrentContext, hasRole } from "@/lib/context";
+import { listLibrary } from "@/lib/library";
+import { LIBRARY_GRID } from "@/lib/library-view";
+import { LibraryGrid } from "@/components/library-grid";
+import { buttonClass, Corners, EmptyState, PageHeader, Skeleton } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Library · Vywal" };
 
-const STATUS: Partial<Record<VideoStatus, { label: string; tone: Tone }>> = {
-  READY: { label: "Ready", tone: "accent" },
-  UPLOADING: { label: "Uploading", tone: "warn" },
-  FAILED: { label: "Upload failed", tone: "err" },
-};
-
-const GRID = "grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4";
-
 /** design/source/app.dc.html "Library": the workspace's videos, newest first. */
-async function VideoGrid() {
+async function Library() {
   const ctx = await getCurrentContext();
-  const videos = await workspaceDb(ctx.workspaceId).video.findMany({
-    where: { status: { not: "DELETED" } },
-    orderBy: { createdAt: "desc" },
-    take: 60,
-    select: { id: true, status: true, durationSec: true, sizeBytes: true, createdAt: true },
-  });
+  const items = await listLibrary(ctx);
 
-  if (videos.length === 0) {
+  if (items.length === 0) {
     return (
       <EmptyState
         icon={Film}
@@ -47,50 +35,16 @@ async function VideoGrid() {
   return (
     <>
       <p className="-mt-4 text-sm text-muted">
-        {videos.length} video{videos.length === 1 ? "" : "s"}
+        {items.length} video{items.length === 1 ? "" : "s"} · tap one to post it
       </p>
-      <ul className={GRID}>
-        {videos.map((v) => {
-          const st = STATUS[v.status] ?? STATUS.READY!;
-          const ready = v.status === "READY";
-          const thumb = (
-            <span className="relative block aspect-3/4 bg-[repeating-linear-gradient(135deg,var(--color-surface)_0_6px,var(--color-hairline)_6px_12px)]">
-              {v.durationSec ? (
-                <span className="absolute right-1.5 bottom-1.5 bg-black/72 px-1.5 py-0.5 text-xs text-white">
-                  {fmtDuration(v.durationSec)}
-                </span>
-              ) : null}
-            </span>
-          );
-          return (
-            <li key={v.id} className="flex flex-col border border-divider">
-              {ready ? (
-                <Link href={`/app/posts/new?video=${v.id}`} aria-label={`Post the video from ${fmtDate(v.createdAt)}`}>
-                  {thumb}
-                </Link>
-              ) : (
-                thumb
-              )}
-              <div className="flex flex-1 flex-col gap-1.5 p-2.5">
-                <div className="text-sm leading-snug font-medium">Video from {fmtDate(v.createdAt)}</div>
-                <div className="mt-auto flex flex-wrap items-center gap-1.5">
-                  <Badge tone={st.tone} className="px-1.5 py-0.5">
-                    {st.label}
-                  </Badge>
-                  {v.sizeBytes ? <span className="text-xs text-muted">{fmtSize(Number(v.sizeBytes))}</span> : null}
-                </div>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+      <LibraryGrid items={items} canEdit={hasRole(ctx, "EDITOR")} />
     </>
   );
 }
 
 function GridSkeleton() {
   return (
-    <div className={GRID} aria-busy="true" aria-label="Loading videos">
+    <div className={LIBRARY_GRID} aria-busy="true" aria-label="Loading videos">
       {Array.from({ length: 6 }, (_, i) => (
         <div key={i} className="border border-divider">
           <Skeleton className="aspect-3/4" />
@@ -117,7 +71,7 @@ export default function LibraryPage() {
         }
       />
       <Suspense fallback={<GridSkeleton />}>
-        <VideoGrid />
+        <Library />
       </Suspense>
     </>
   );

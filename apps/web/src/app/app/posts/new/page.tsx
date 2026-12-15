@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { prisma, workspaceDb } from "@vywal/db";
 import { getCurrentContext } from "@/lib/context";
 import { fmtDate, fmtSize } from "@/lib/format";
+import { stripExtension } from "@/lib/library-view";
 import { Composer } from "@/components/composer";
 import { Skeleton } from "@/components/ui";
 
@@ -19,7 +20,7 @@ async function ComposerLoader({ searchParams }: { searchParams: SearchParams }) 
       where: { status: "READY" },
       orderBy: { createdAt: "desc" },
       take: 20,
-      select: { id: true, durationSec: true, sizeBytes: true, createdAt: true },
+      select: { id: true, fileName: true, durationSec: true, sizeBytes: true, createdAt: true },
     }),
     db.socialAccount.findMany({
       where: { platform: { in: ["YOUTUBE", "TIKTOK"] }, status: { not: "DISCONNECTED" } },
@@ -38,7 +39,7 @@ async function ComposerLoader({ searchParams }: { searchParams: SearchParams }) 
       videos={videos.map((v) => ({
         id: v.id,
         durationSec: v.durationSec ?? 0,
-        label: `Video from ${fmtDate(v.createdAt)}`,
+        label: v.fileName ? stripExtension(v.fileName) : `Video from ${fmtDate(v.createdAt)}`,
         sizeText: v.sizeBytes ? fmtSize(Number(v.sizeBytes)) : undefined,
       }))}
       accounts={accounts.map((a) => ({ ...a, platform: a.platform as "YOUTUBE" | "TIKTOK" }))}
