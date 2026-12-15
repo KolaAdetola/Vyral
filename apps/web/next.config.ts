@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 // The monorepo keeps one .env at the repo root (see .env.example). The dev/build/start scripts load
 // it in scripts/next.mjs BEFORE Next starts. Loading it from here doesn't
@@ -21,4 +22,18 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+/**
+ * Sentry's build step only uploads source maps (so stack traces show real file names), and only
+ * when SENTRY_AUTH_TOKEN, SENTRY_ORG and SENTRY_PROJECT are set on the build host. Without them the
+ * build is unchanged and Sentry still reports errors, with minified stack traces.
+ */
+const uploadSourceMaps = Boolean(process.env.SENTRY_AUTH_TOKEN && process.env.SENTRY_ORG && process.env.SENTRY_PROJECT);
+
+export default withSentryConfig(nextConfig, {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  silent: !process.env.CI,
+  telemetry: false,
+  sourcemaps: { disable: !uploadSourceMaps, deleteSourcemapsAfterUpload: true },
+});

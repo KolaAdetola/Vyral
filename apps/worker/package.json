@@ -12,6 +12,7 @@
     "connect:youtube": "tsx --env-file-if-exists=../../.env scripts/connect-youtube.ts"
   },
   "dependencies": {
+    "@sentry/node": "11.27.0",
     "@vywal/db": "workspace:*",
     "@vywal/shared": "workspace:*"
   },
