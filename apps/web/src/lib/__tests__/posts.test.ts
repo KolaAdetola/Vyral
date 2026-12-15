@@ -35,17 +35,30 @@ const DATA = {
   },
 };
 
-function deps(workspaceId: "ws_a" | "ws_b", creator: Partial<CreatorInfo> | Error = {}) {
-  const posts: { id: string; requestId: string; targets: { id: string; idempotencyKey: string; status: string }[]; data: unknown }[] = [];
+function deps(
+  workspaceId: "ws_a" | "ws_b",
+  creator: Partial<CreatorInfo> | Error = {},
+  billing: { enabled?: boolean; plan?: string; credits?: number; usedThisMonth?: number } = {},
+) {
+  const posts: { id: string; requestId: string; targets: { id: string; idempotencyKey: string; status: string }[]; data: unknown; paidWithCredit: boolean }[] = [];
+  const ws = { plan: billing.plan ?? "FREE", creditBalance: billing.credits ?? 0, earlierPosts: billing.usedThisMonth ?? 0 };
   const store: PostStore = {
     findPostByRequestId: async (r) => posts.find((p) => p.requestId === r) ?? null,
     findReadyVideo: async (id) => DATA[workspaceId].videos.find((v) => v.id === id) ?? null,
     findAccount: async (id) => DATA[workspaceId].accounts.find((a) => a.id === id) ?? null,
-    createPost: async (data) => {
+    createPost: async (data, decide) => {
+      const decision = decide({
+        plan: ws.plan,
+        creditBalance: ws.creditBalance,
+        postsUsedThisMonth: ws.earlierPosts + posts.filter((x) => !x.paidWithCredit).length,
+      });
+      if (!decision.ok) return { blocked: decision.reason };
+      if (decision.charge === "credit") ws.creditBalance -= 1;
       const p = {
         id: `post_${posts.length + 1}`,
         requestId: data.clientRequestId,
         data,
+        paidWithCredit: decision.charge === "credit",
         targets: data.targets.map((_, i) => ({ id: `t_${posts.length + 1}_${i}`, idempotencyKey: `idem_${posts.length + 1}_${i}`, status: "QUEUED" })),
       };
       posts.push(p);
@@ -59,8 +72,9 @@ function deps(workspaceId: "ws_a" | "ws_b", creator: Partial<CreatorInfo> | Erro
       return { ...CREATOR, ...creator };
     }),
     enqueue: vi.fn(async () => {}),
+    billingEnabled: billing.enabled ?? false,
   };
-  return { d, posts };
+  return { d, posts, ws };
 }
 
 const ctxA = { userId: "user_a", workspaceId: "ws_a", role: "EDITOR" as const };
@@ -210,5 +224,50 @@ describe("createPost with YouTube", () => {
   it("a TikTok account id sent as YouTube is refused", async () => {
     const { d } = deps("ws_a");
     expect(await createPost(ctxA, ytBody({}, [{ ...YT, socialAccountId: "acc_a" }]), d)).toMatchObject({ ok: false, status: 404 });
+  });
+});
+
+describe("createPost: plan limits", () => {
+  // Each Publish click carries its own request id.
+  const click = (n: number) => body({ requestId: `6f1c2b8e-3a4d-4e5f-9a0b-1c2d3e4f5a${String(n).padStart(2, "0")}` });
+
+  it("billing off (the beta): nothing is blocked and no credit is spent, even far over the limit", async () => {
+    const { d, posts, ws } = deps("ws_a", {}, { enabled: false, usedThisMonth: 50, credits: 3 });
+    expect(await createPost(ctxA, click(1), d)).toMatchObject({ ok: true });
+    expect(posts[0]!.paidWithCredit).toBe(false);
+    expect(ws.creditBalance).toBe(3);
+  });
+
+  it("billing on: the 10th Free post goes through, the 11th is refused with the upgrade error", async () => {
+    const { d, posts } = deps("ws_a", {}, { enabled: true, usedThisMonth: 9 });
+    expect(await createPost(ctxA, click(1), d)).toMatchObject({ ok: true });
+    const r = await createPost(ctxA, click(2), d);
+    expect(r).toMatchObject({ ok: false, status: 402, errorType: "PLAN_LIMIT" });
+    expect(r).toMatchObject({ error: expect.stringContaining("all 10 posts on the Free plan") });
+    expect(posts).toHaveLength(1);
+    expect(d.enqueue).toHaveBeenCalledOnce();
+  });
+
+  it("billing on: credits are spent only once the allowance is used up, then it stops", async () => {
+    const { d, posts, ws } = deps("ws_a", {}, { enabled: true, usedThisMonth: 9, credits: 2 });
+    await createPost(ctxA, click(1), d); // allowance (10 of 10)
+    await createPost(ctxA, click(2), d); // credit
+    await createPost(ctxA, click(3), d); // credit
+    expect(posts.map((p) => p.paidWithCredit)).toEqual([false, true, true]);
+    expect(ws.creditBalance).toBe(0);
+    expect(await createPost(ctxA, click(4), d)).toMatchObject({ ok: false, errorType: "PLAN_LIMIT" });
+  });
+
+  it("the same Publish click again isn't charged twice", async () => {
+    const { d, posts, ws } = deps("ws_a", {}, { enabled: true, usedThisMonth: 10, credits: 1 });
+    await createPost(ctxA, click(1), d);
+    expect(await createPost(ctxA, click(1), d)).toMatchObject({ ok: true, created: false });
+    expect(posts).toHaveLength(1);
+    expect(ws.creditBalance).toBe(0);
+  });
+
+  it("Manager has no monthly limit", async () => {
+    const { d } = deps("ws_a", {}, { enabled: true, plan: "MANAGER", usedThisMonth: 10_000 });
+    expect(await createPost(ctxA, click(1), d)).toMatchObject({ ok: true });
   });
 });
