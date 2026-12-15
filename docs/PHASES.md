@@ -45,7 +45,7 @@ Phase 0 and the publish spike come first because they are the riskiest path.
 
 ### 4. Upload and composer
 - [x] Resumable multipart upload to R2 (create, sign parts, list parts, complete, abort endpoints; hand-written engine, no Uppy; 8 MB parts, 3 in parallel, per-part retry with backoff, pause while offline, resume after refresh by picking the same file again; not yet tried against real R2)
-- [ ] Upload UI: starts on file select, progress bar, validation (200 MB, 60 s, MP4/MOV), thumbnail capture while uploading, keep screen awake, "keep this tab open" notice
+- [x] Upload UI: starts on file select, progress bar, validation (200 MB, 60 s, MP4/MOV), thumbnail capture while uploading (one JPEG frame, sent to `/api/videos/:id/thumbnail`, checked on the server, stored at `ws/<id>/thumbs/<video>.jpg`), keep screen awake (Screen Wake Lock where the browser has it), "keep this tab open" notice
 - [ ] Video library
 - [ ] Log upload speed and failure rate to Sentry (done: one `upload.video` span per attempt with `outcome`, `mbps`, `resumed` and connection type); still to do: test on throttled and real mobile networks
 - [x] Composer: shared caption/title, per-platform overrides, character counters, account selection, pre-publish warnings (YouTube and TikTok in one post; one TikTok account per post; the design's "Recent hashtags" row is not built yet)
