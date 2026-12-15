@@ -15,6 +15,8 @@ import { getJson, postJson, putBlob, readDuration } from "@/lib/upload-client";
 import { runUpload, UploadCancelled } from "@/lib/upload-engine";
 import { connectionType, reportUpload, type UploadOutcome } from "@/lib/upload-telemetry";
 import { createResumeStore, fingerprint, type PendingUpload, type ResumeStore } from "@/lib/upload-resume";
+import { captureThumbnail, sendThumbnail } from "@/lib/thumbnail-capture";
+import { keepScreenAwake } from "@/lib/wake-lock";
 import { Badge, Button, Corners, cx } from "@/components/ui";
 
 export interface UploadedVideo {
@@ -120,6 +122,9 @@ export function VideoUpload({
   const resume = useRef<ResumeStore | null>(null);
   const active = useRef<{ controller: AbortController; videoId: string | null; fp: string } | null>(null);
   const nudges = useRef(new Set<() => void>());
+  /** The captured frame, shown in the progress card (an object URL, revoked when replaced). */
+  const [thumb, setThumb] = useState<string | null>(null);
+  useEffect(() => (thumb ? () => URL.revokeObjectURL(thumb) : undefined), [thumb]);
 
   const refreshPending = useCallback(() => setPending(resume.current?.list() ?? []), []);
   useEffect(() => {
@@ -135,6 +140,9 @@ export function VideoUpload({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [busy]);
+
+  // A phone that locks its screen mid-upload can stop the upload; keep it on until it's done.
+  useEffect(() => (busy ? keepScreenAwake() : undefined), [busy]);
 
   /** Reuse the unfinished upload for this file if the server still has it; otherwise start one. */
   async function openSession(file: File, fp: string, meta: { mimeType: string; sizeBytes: number; durationSec: number }) {
@@ -185,8 +193,16 @@ export function VideoUpload({
         setPhase({ kind: "error", error: describeInvalid(file, meta.error.issues[0]?.path[0]?.toString(), durationSec) });
         return;
       }
+      // The thumbnail is captured alongside the upload and never holds it up.
+      setThumb(null);
+      const frame = captureThumbnail(file);
+      void frame.then((blob) => {
+        if (blob && active.current?.controller === controller) setThumb(URL.createObjectURL(blob));
+      });
+
       const session = await openSession(file, fp, meta.data);
       active.current.videoId = session.videoId;
+      void frame.then((blob) => (blob ? sendThumbnail(session.videoId, blob) : false));
 
       if (!session.ready) {
         const plan = planParts(file.size, session.partSizeBytes);
@@ -235,6 +251,7 @@ export function VideoUpload({
       resume.current?.remove(fp);
       refreshPending();
       setPhase({ kind: "idle" });
+      setThumb(null);
       onUploaded({
         id: session.videoId,
         name: file.name,
@@ -333,10 +350,16 @@ export function VideoUpload({
       <div className="blueprint flex flex-col gap-3.5 p-[18px]" aria-live="polite">
         <Corners />
         <div className="flex items-center gap-3">
-          <div
-            aria-hidden
-            className="h-14 w-[42px] shrink-0 bg-[repeating-linear-gradient(135deg,var(--color-surface)_0_6px,var(--color-divider)_6px_12px)]"
-          />
+          {thumb ? (
+            // An object URL from the user's own file, so next/image adds nothing here.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={thumb} alt="" className="h-14 w-[42px] shrink-0 border border-divider object-cover" />
+          ) : (
+            <div
+              aria-hidden
+              className="h-14 w-[42px] shrink-0 bg-[repeating-linear-gradient(135deg,var(--color-surface)_0_6px,var(--color-divider)_6px_12px)]"
+            />
+          )}
           <div className="min-w-0 flex-1">
             <div className="truncate font-medium">{phase.file.name}</div>
             <div className="text-[13px] text-muted">{status}</div>
