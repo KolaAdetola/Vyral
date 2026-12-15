@@ -141,6 +141,7 @@ describe("mock adapter through handlePublish", () => {
   function statefulStore(record: PublishTargetRecord) {
     const store: PublishStore = {
       loadTarget: async (id) => (id === record.id ? { ...record } : null),
+      planCheck: async () => ({ plan: "FREE", paidWithCredit: false, postsUsedBefore: 0 }),
       markPosting: async () => {
         record.status = "POSTING";
         record.attempts += 1;
