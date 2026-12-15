@@ -276,6 +276,15 @@ export function createLocalStorage(config: LocalStorageConfig): LocalStorage {
       await rm(metaPath(key), { force: true });
     },
 
+    async putObject(key, body, contentType) {
+      const target = objectPath(key);
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, body);
+      const metaFile = metaPath(key);
+      await mkdir(dirname(metaFile), { recursive: true });
+      await writeFile(metaFile, JSON.stringify({ contentType }));
+    },
+
     async handleRequest(request, segments) {
       const url = new URL(request.url);
       const path = `/${segments.join("/")}`;

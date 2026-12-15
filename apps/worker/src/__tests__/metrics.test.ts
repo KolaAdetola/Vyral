@@ -172,6 +172,7 @@ describe("publish queues the first snapshot", () => {
           video: { r2Key: "k", mimeType: "video/mp4", sizeBytes: 1, durationSec: 1 },
           account: { ...record().account },
         }),
+        planCheck: async () => null,
         markPosting: async () => {},
         setProgress: async () => {},
         markPublished: async () => {},

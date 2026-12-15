@@ -176,3 +176,17 @@ describe("local storage guard", () => {
     expect(() => createLocalStorage({ dir, appUrl: APP, secret: "" })).toThrow(/STORAGE_SIGNING_SECRET/);
   });
 });
+
+describe("putObject (thumbnails)", () => {
+  it("stores small objects with their type, readable and deletable like any object", async () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    await storage.putObject("ws/a/thumbs/v1.jpg", jpeg, "image/jpeg");
+    expect(await storage.head("ws/a/thumbs/v1.jpg")).toEqual({ sizeBytes: 7, contentType: "image/jpeg" });
+    await storage.delete("ws/a/thumbs/v1.jpg");
+    expect(await storage.head("ws/a/thumbs/v1.jpg")).toBeNull();
+  });
+
+  it("refuses keys that escape the storage folder", async () => {
+    await expect(storage.putObject("../outside.jpg", new Uint8Array([1]), "image/jpeg")).rejects.toThrow("Invalid");
+  });
+});

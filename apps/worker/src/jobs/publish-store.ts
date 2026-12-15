@@ -4,7 +4,7 @@
  * to the job's workspace (CLAUDE.md rule 1).
  */
 import { workspaceDb, type PlatformErrorType, type PostTargetStatus } from "@vywal/db";
-import type { PublishStage } from "@vywal/shared";
+import { postsUsedThisMonth, type PublishStage } from "@vywal/shared";
 import type { AccountStore } from "./credentials";
 
 export interface PublishTargetRecord {
@@ -17,6 +17,8 @@ export interface PublishTargetRecord {
   caption: string;
   platformOptions: Record<string, unknown> | undefined;
   video: { r2Key: string; mimeType: string; sizeBytes: number; durationSec: number };
+  /** The video was deleted from the library: its file is gone, so there's nothing to post. */
+  videoDeleted?: boolean;
   account: {
     id: string;
     platform: "YOUTUBE" | "TIKTOK" | "INSTAGRAM";
@@ -31,6 +33,11 @@ export interface PublishTargetRecord {
 export interface PublishStore extends AccountStore {
   /** Null when the target doesn't exist in this workspace. */
   loadTarget(postTargetId: string): Promise<PublishTargetRecord | null>;
+  /**
+   * What the plan check needs, judged as of when the post was made: the workspace's plan, whether a
+   * credit paid for the post, and how many allowance posts came before it that month. Null if not found.
+   */
+  planCheck(postTargetId: string): Promise<{ plan: string; paidWithCredit: boolean; postsUsedBefore: number } | null>;
   markPosting(postTargetId: string): Promise<void>;
   /** Detail while POSTING. `externalPostId` is saved as soon as the platform has the whole upload. */
   setProgress(postTargetId: string, stage: PublishStage, externalPostId?: string): Promise<void>;
@@ -75,6 +82,7 @@ export function prismaPublishStore(workspaceId: string): PublishStore {
           sizeBytes: Number(t.post.video.sizeBytes ?? 0),
           durationSec: t.post.video.durationSec ?? 0,
         },
+        videoDeleted: t.post.video.status === "DELETED",
         account: {
           id: t.socialAccount.id,
           platform: t.socialAccount.platform,
@@ -84,6 +92,21 @@ export function prismaPublishStore(workspaceId: string): PublishStore {
           encryptedRefreshToken: t.socialAccount.encryptedRefreshToken,
           tokenExpiresAt: t.socialAccount.tokenExpiresAt,
         },
+      };
+    },
+    async planCheck(postTargetId) {
+      const t = await db.postTarget.findFirst({
+        where: { id: postTargetId },
+        select: { post: { select: { createdAt: true, paidWithCredit: true } } },
+      });
+      if (!t) return null;
+      // Workspace isn't a tenant table; the id is the job's own workspace.
+      const ws = await db.workspace.findUnique({ where: { id: workspaceId }, select: { plan: true } });
+      const at = t.post.createdAt;
+      return {
+        plan: ws?.plan ?? "FREE",
+        paidWithCredit: t.post.paidWithCredit,
+        postsUsedBefore: await postsUsedThisMonth(db, at, at),
       };
     },
     async markPosting(postTargetId) {

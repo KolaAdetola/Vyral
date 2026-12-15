@@ -1,3 +1,5 @@
+// Sentry first, so it sees everything that follows.
+import { flushSentry, reportJobError } from "./instrument";
 import { createServer } from "node:http";
 import { decryptToken, encryptToken } from "@vywal/db";
 import { QUEUES, type MetricsJobData, type PublishJobData } from "@vywal/shared";
@@ -55,6 +57,7 @@ async function startJobs() {
       encrypt: (plaintext) => encryptToken(plaintext),
       decrypt: (stored) => decryptToken(stored),
       log,
+      reportError: reportJobError,
       enqueueMetrics: (data, opts) => queue!.enqueue(QUEUES.metrics, data, opts),
     }),
   );
@@ -75,11 +78,13 @@ async function startJobs() {
 startJobs().catch((e: Error) => {
   // Keep /health up so the host doesn't crash-loop; the message says what's missing.
   console.error("worker: failed to start jobs:", e.message);
+  reportJobError(e, { job: "startup" });
 });
 
 async function shutdown() {
   server.close();
   await queue?.stop();
+  await flushSentry();
   process.exit(0);
 }
 process.on("SIGTERM", shutdown);

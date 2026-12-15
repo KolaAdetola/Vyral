@@ -12,6 +12,8 @@ import {
   METRICS_SCHEDULE_MS,
   PUBLISH_JOB_OPTIONS,
   PlatformError,
+  billingEnabled,
+  canPublish,
   getAdapter,
   metricsJobKey,
   toPlatformError,
@@ -40,6 +42,10 @@ export interface PublishDeps {
   decrypt(stored: string): string;
   log: Logger;
   now?: () => Date;
+  /** Unexpected failures (UNKNOWN, after the last attempt) go to Sentry. Ids only. */
+  reportError?(error: unknown, context: { job: string; errorType?: string; [id: string]: unknown }): void;
+  /** Plan limits on (BILLING_ENABLED). Defaults to the env. */
+  billingEnabled?: boolean;
   /** Queues the first metrics snapshot once a target is published. */
   enqueueMetrics?(data: MetricsJobData, opts: JobOptions): Promise<unknown>;
 }
@@ -58,9 +64,32 @@ export function handlePublish(deps: PublishDeps) {
       deps.log.warn("publish: target not found in workspace", ctx);
       return;
     }
+    if (target.videoDeleted && target.status !== "PUBLISHED") {
+      // A retry after the video was deleted from the library: fail clearly, no platform call.
+      await store.markError(postTargetId, "FAILED", "INVALID_MEDIA", "This video was deleted from your library. Upload it again to post it.");
+      deps.log.warn("publish: video deleted", ctx);
+      return;
+    }
     if (target.status === "PUBLISHED") {
       deps.log.info("publish: already published, skipping", ctx);
       return;
+    }
+
+    // Plan limits (packages/shared/src/plans.ts), judged as of when the post was made, so a retry is
+    // never charged again. Credits are spent only when the post is created, never here.
+    if (deps.billingEnabled ?? billingEnabled()) {
+      const check = await store.planCheck(postTargetId);
+      if (check && !check.paidWithCredit) {
+        const decision = canPublish(
+          { plan: check.plan, creditBalance: 0, postsUsedThisMonth: check.postsUsedBefore },
+          { billingEnabled: true },
+        );
+        if (!decision.ok) {
+          await store.markError(postTargetId, "FAILED", "UNKNOWN", decision.reason);
+          deps.log.warn("publish: over the plan limit", ctx);
+          return;
+        }
+      }
     }
 
     await store.markPosting(postTargetId);
@@ -121,6 +150,9 @@ export function handlePublish(deps: PublishDeps) {
         platformCode: err.platformCode,
         willRetry,
       });
+      if (err.type === "UNKNOWN" && !willRetry) {
+        deps.reportError?.(e, { job: "publish", errorType: err.type, ...ctx, attempt, platform: target.account.platform });
+      }
       // Rethrow a fresh error (no `cause`) so pg-boss retries without storing anything sensitive.
       if (willRetry) throw new Error(`${err.type}: ${err.message}`);
     }

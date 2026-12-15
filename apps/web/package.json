@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@sentry/nextjs": "11.27.0",
     "@vywal/db": "workspace:*",
     "@vywal/shared": "workspace:*",
     "lucide-react": "^1.91.0",

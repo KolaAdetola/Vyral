@@ -209,3 +209,17 @@ describe("createWorkspaceSchema", () => {
     expect(createWorkspaceSchema.safeParse({ name: "Ada" }).success).toBe(false);
   });
 });
+
+describe("thumbnails", () => {
+  it("isJpeg checks the bytes, not the name or type", async () => {
+    const { isJpeg } = await import("../limits");
+    expect(isJpeg(new Uint8Array([0xff, 0xd8, 0xff, 0xdb, 0]))).toBe(true);
+    expect(isJpeg(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toBe(false); // PNG
+    expect(isJpeg(new Uint8Array([0xff, 0xd8]))).toBe(false);
+  });
+
+  it("keys live under the workspace prefix", async () => {
+    const { thumbnailKey } = await import("../server/object-storage");
+    expect(thumbnailKey("ws1", "v1")).toBe("ws/ws1/thumbs/v1.jpg");
+  });
+});

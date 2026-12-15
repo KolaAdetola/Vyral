@@ -45,9 +45,9 @@ Phase 0 and the publish spike come first because they are the riskiest path.
 
 ### 4. Upload and composer
 - [x] Resumable multipart upload to R2 (create, sign parts, list parts, complete, abort endpoints; hand-written engine, no Uppy; 8 MB parts, 3 in parallel, per-part retry with backoff, pause while offline, resume after refresh by picking the same file again; not yet tried against real R2)
-- [ ] Upload UI: starts on file select, progress bar, validation (200 MB, 60 s, MP4/MOV), thumbnail capture while uploading, keep screen awake, "keep this tab open" notice
-- [ ] Video library
-- [ ] Log upload speed and failure rate to Sentry; test on throttled and real mobile networks
+- [x] Upload UI: starts on file select, progress bar, validation (200 MB, 60 s, MP4/MOV), thumbnail capture while uploading (one JPEG frame, sent to `/api/videos/:id/thumbnail`, checked on the server, stored at `ws/<id>/thumbs/<video>.jpg`), keep screen awake (Screen Wake Lock where the browser has it), "keep this tab open" notice
+- [x] Video library (search, thumbnails, status, delete; posts already on YouTube or TikTok stay live)
+- [ ] Log upload speed and failure rate to Sentry (done: one `upload.video` span per attempt with `outcome`, `mbps`, `resumed` and connection type); still to do: test on throttled and real mobile networks
 - [x] Composer: shared caption/title, per-platform overrides, character counters, account selection, pre-publish warnings (YouTube and TikTok in one post; one TikTok account per post; the design's "Recent hashtags" row is not built yet)
 - [x] Publishing engine: states, backoff retries, idempotency, readable errors, store post URL/ID, plus Retry for a failed account on Posts and post detail
 
@@ -59,10 +59,25 @@ Phase 0 and the publish spike come first because they are the riskiest path.
 ### 6. Launch readiness
 - [ ] Privacy policy and terms on the live site, visible without opening a menu (pages written to match what Vywal stores, with the Google, YouTube and TikTok disclosures, and linked in every page's footer; still needs the domain, `CONTACT_EMAIL` and a legal check)
 - [x] Account and data deletion flow (Settings > Delete account: revokes YouTube and TikTok access, deletes the workspace, its videos, posts and stats, and the video files; in a shared workspace the user only leaves)
-- [ ] Sentry, security review (token encryption, isolation tests, permissions)
+- [ ] Sentry, security review (token encryption, isolation tests, permissions). Sentry is wired into the web app (browser and server) and the worker, with every event scrubbed; it needs a Sentry project and the DSNs set. The security review is still to do
 - [ ] Mobile responsive and accessibility pass
 - [ ] Record the TikTok sandbox demo video, then submit for review (and the YouTube audit)
 - [ ] End-to-end test: upload, publish to both, see stats
+
+## Billing
+
+Plans, prices and limits live in one place, `packages/shared/src/plans.ts` (Free ₦0, Creator ₦5,000, Manager ₦14,000 a month; a ₦1,500 credit pack of 10 posts that never expire). The web app and the worker both read limits from it.
+
+- A **post** is one video published to any number of accounts: we count Posts, not PostTargets.
+- **Usage** is counted live from the `posts` table per calendar month in Lagos time (UTC+1); there is no usage table to keep in sync. `posts.paid_with_credit` marks posts a credit paid for; they don't count towards the month's allowance.
+- **Order:** the monthly allowance first, then credits. A credit is spent when the post is created, in the same transaction, with the workspace row locked so two quick publishes can't both take the last post.
+- **Checked on the server only:** create-post (`apps/web/src/lib/posts.ts`) and the publish job (`apps/worker/src/jobs/publish.ts`, judged as of when the post was made, so a retry is never charged again). Over the limit, create-post returns 402 `PLAN_LIMIT` and the composer shows "Upgrade or buy credits".
+- Only the monthly post limit is enforced. Connected accounts, workspaces, seats and stats history are set in `plans.ts` but not checked yet.
+
+Steps:
+- [x] **Closed beta:** free for everyone, `BILLING_ENABLED=false`. Plans and usage show (sidebar meter, `/app/billing`); nothing is blocked and no credit is spent. Buy buttons say "Coming soon".
+- [ ] **Paystack and limits:** Paystack checkout for plans and credit packs (NGN, then USD), webhook sets `Workspace.plan` and adds credits, then `BILLING_ENABLED=true` on web and worker.
+- [ ] **Annual plans and teams:** yearly prices, team invites and seats, the account and workspace limits enforced.
 
 ## Later (Phase 2 and 3)
 
