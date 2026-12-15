@@ -13,6 +13,7 @@ import { planParts, VIDEO_LIMITS, videoMetaSchema } from "@vywal/shared";
 import { fmtDuration, fmtSize } from "@/lib/format";
 import { getJson, postJson, putBlob, readDuration } from "@/lib/upload-client";
 import { runUpload, UploadCancelled } from "@/lib/upload-engine";
+import { connectionType, reportUpload, type UploadOutcome } from "@/lib/upload-telemetry";
 import { createResumeStore, fingerprint, type PendingUpload, type ResumeStore } from "@/lib/upload-resume";
 import { Badge, Button, Corners, cx } from "@/components/ui";
 
@@ -161,6 +162,21 @@ export function VideoUpload({
     const fp = fingerprint(file);
     const controller = new AbortController();
     active.current = { controller, videoId: null, fp };
+    // For the upload speed and failure-rate span: set once bytes start moving.
+    let attempt: { startedAt: number; doneBytes: number; bytes: number; resumed: boolean } | null = null;
+    const report = (outcome: UploadOutcome) => {
+      if (!attempt) return;
+      reportUpload({
+        outcome,
+        sizeBytes: file.size,
+        bytesSent: Math.max(0, (outcome === "ok" ? file.size : attempt.bytes) - attempt.doneBytes),
+        resumed: attempt.resumed,
+        startedAt: attempt.startedAt,
+        endedAt: Date.now(),
+        connection: connectionType(),
+      });
+      attempt = null;
+    };
     try {
       setPhase({ kind: "checking", file });
       durationSec = await readDuration(file).catch(() => 0);
@@ -176,6 +192,8 @@ export function VideoUpload({
         const plan = planParts(file.size, session.partSizeBytes);
         let paused = false;
         let bytes = 0;
+        const doneBytes = session.done.reduce((sum, n) => sum + plan.sizeOf(n), 0);
+        attempt = { startedAt: Date.now(), doneBytes, bytes: doneBytes, resumed: session.done.length > 0 };
         const show = () => setPhase({ kind: "uploading", file, bytes, paused });
         show();
         await runUpload(
@@ -186,6 +204,7 @@ export function VideoUpload({
             signal: controller.signal,
             onProgress: (b) => {
               bytes = b;
+              if (attempt) attempt.bytes = b;
               show();
             },
             onPause: (p) => {
@@ -210,6 +229,7 @@ export function VideoUpload({
         );
         setPhase({ kind: "finishing", file });
         await postJson(`/api/videos/${session.videoId}/complete`, {});
+        report("ok");
       }
 
       resume.current?.remove(fp);
@@ -225,6 +245,7 @@ export function VideoUpload({
     } catch (e) {
       if (e instanceof UploadCancelled || controller.signal.aborted) return;
       const offline = typeof navigator !== "undefined" && !navigator.onLine;
+      report(offline ? "offline" : "failed");
       setPhase({
         kind: "error",
         error: offline
