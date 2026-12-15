@@ -28,7 +28,7 @@ import {
   RotateCcw,
   TriangleAlert,
 } from "lucide-react";
-import { YOUTUBE_PRIVACY, type YouTubePrivacy } from "@vywal/shared";
+import { PLAN_LIMIT_ERROR, YOUTUBE_PRIVACY, type YouTubePrivacy } from "@vywal/shared";
 import { newRequestId, postJson } from "@/lib/upload-client";
 import {
   EMPTY_TIKTOK_FORM,
@@ -618,10 +618,19 @@ export function Composer({
 
       {submitError ? (
         <Alert
-          tone="danger"
-          title="Publishing didn't start."
+          tone={submitError.errorType === PLAN_LIMIT_ERROR ? "warning" : "danger"}
+          title={submitError.errorType === PLAN_LIMIT_ERROR ? "Upgrade or buy credits" : "Publishing didn't start."}
           action={
-            submitError.errorType === "AUTH_EXPIRED" && submitError.platform ? (
+            submitError.errorType === PLAN_LIMIT_ERROR ? (
+              <span className="flex flex-wrap gap-2">
+                <Link href="/app/billing" className={buttonClass("secondary", "min-h-9 bg-background text-sm")}>
+                  See plans
+                </Link>
+                <Button type="button" variant="secondary" disabled className="min-h-9 text-sm">
+                  Coming soon
+                </Button>
+              </span>
+            ) : submitError.errorType === "AUTH_EXPIRED" && submitError.platform ? (
               <ConnectButton
                 variant="secondary"
                 label="Reconnect"
