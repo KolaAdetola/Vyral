@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { cache, Suspense, type ReactNode } from "react";
-import { LogOut, Plus, Unlink } from "lucide-react";
+import { LogOut, Plus, Settings, Unlink } from "lucide-react";
 import { prisma, workspaceDb } from "@vywal/db";
 import { signOut } from "@/lib/auth";
 import { getCurrentContext } from "@/lib/context";
@@ -131,6 +131,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         <Suspense fallback={<Skeleton className="h-[62px]" />}>
           <SidebarUsage />
         </Suspense>
+        <Link
+          href="/app/settings"
+          className="flex min-h-[42px] items-center gap-3 px-2.5 text-muted no-underline hover:text-foreground"
+        >
+          <Settings size={18} aria-hidden />
+          Settings
+        </Link>
         <SignOutButton withLabel />
         <Suspense fallback={<Skeleton className="h-[53px]" />}>
           <UserBlock />
@@ -147,6 +154,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             <Suspense fallback={null}>
               <HeaderUsage />
             </Suspense>
+            <Link
+              href="/app/settings"
+              aria-label="Settings"
+              className="inline-flex size-11 items-center justify-center text-foreground hover:bg-accent/10"
+            >
+              <Settings size={20} aria-hidden />
+            </Link>
             <SignOutButton />
           </div>
         </header>
