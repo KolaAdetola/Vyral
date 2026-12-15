@@ -4,6 +4,8 @@ import { LogOut, Plus, Unlink } from "lucide-react";
 import { prisma, workspaceDb } from "@vywal/db";
 import { signOut } from "@/lib/auth";
 import { getCurrentContext } from "@/lib/context";
+import { getWorkspaceUsage } from "@/lib/billing";
+import { UsageChip, UsageMeter } from "@/components/usage-meter";
 import { BottomNav, BottomNavLinks, SideNav, SideNavLinks } from "@/components/app-nav";
 import { Wordmark } from "@/components/brand";
 import { Avatar, buttonClass, Corners, PLATFORM, Skeleton, type PlatformKey } from "@/components/ui";
@@ -35,6 +37,16 @@ const loadShell = cache(async () => {
     broken,
   };
 });
+
+const loadUsage = cache(async () => getWorkspaceUsage(await getCurrentContext()));
+
+async function SidebarUsage() {
+  return <UsageMeter usage={await loadUsage()} />;
+}
+
+async function HeaderUsage() {
+  return <UsageChip usage={await loadUsage()} />;
+}
 
 /** The design's workspace block in the header (no switcher yet: one workspace per user in the MVP). */
 async function WorkspaceBadge() {
@@ -116,6 +128,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <SideNav />
         </Suspense>
         <div className="flex-1" />
+        <Suspense fallback={<Skeleton className="h-[62px]" />}>
+          <SidebarUsage />
+        </Suspense>
         <SignOutButton withLabel />
         <Suspense fallback={<Skeleton className="h-[53px]" />}>
           <UserBlock />
@@ -128,7 +143,10 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             <WorkspaceBadge />
           </Suspense>
           <div className="flex-1" />
-          <div className="md:hidden">
+          <div className="flex items-center md:hidden">
+            <Suspense fallback={null}>
+              <HeaderUsage />
+            </Suspense>
             <SignOutButton />
           </div>
         </header>
