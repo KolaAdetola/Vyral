@@ -31,6 +31,22 @@ describe("token encryption", () => {
     expect(() => decryptToken([v, iv, tag, flipped.toString("base64")].join(":"), KEY)).toThrow();
   });
 
+  it("rejects a shortened auth tag or IV, even when the shortened tag would check out", () => {
+    const [v, iv, tag, ct] = encryptToken("token", KEY).split(":");
+    // A 4-byte prefix of the real tag is what a forger would aim for if short tags were accepted.
+    const shortTag = Buffer.from(tag!, "base64").subarray(0, 4).toString("base64");
+    expect(() => decryptToken([v, iv, shortTag, ct].join(":"), KEY)).toThrow(/unknown format/);
+    const shortIv = Buffer.from(iv!, "base64").subarray(0, 8).toString("base64");
+    expect(() => decryptToken([v, shortIv, tag, ct].join(":"), KEY)).toThrow(/unknown format/);
+  });
+
+  it("still reads tokens written before the tag length was pinned", () => {
+    // Written by the previous encryptToken (no authTagLength option): stored rows keep working.
+    const key = Buffer.alloc(32, 7).toString("base64");
+    const stored = "v1:LRaPWpuoizM3V/uL:7k6N1K9MDyuODk4jiai7Bw==:f9jcXV2oC9JgkhJHsw==";
+    expect(decryptToken(stored, key)).toBe("refresh-token");
+  });
+
   it("rejects a key that is not 32 bytes, and unknown formats without echoing them", () => {
     expect(() => encryptToken("token", Buffer.from("short").toString("base64"))).toThrow(/32 bytes/);
     expect(() => decryptToken("FAKE_ENCRYPTED_ACCESS", KEY)).toThrow(/unknown format/);
