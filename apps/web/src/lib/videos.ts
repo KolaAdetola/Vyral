@@ -31,7 +31,7 @@ export interface UploadVideoRow {
 
 /** The few Video queries uploads need, scoped to one workspace. Injected in tests. */
 export interface VideoStore {
-  create(data: { uploadedBy: string; mimeType: string; sizeBytes: number; durationSec: number }): Promise<{ id: string }>;
+  create(data: { uploadedBy: string; fileName?: string; mimeType: string; sizeBytes: number; durationSec: number }): Promise<{ id: string }>;
   find(id: string): Promise<UploadVideoRow | null>;
   update(id: string, data: { r2Key?: string; uploadId?: string | null; status?: VideoStatus; thumbnailKey?: string }): Promise<void>;
 }
@@ -44,6 +44,7 @@ export function prismaVideoStore(workspaceId: string): VideoStore {
         data: {
           workspaceId,
           uploadedBy: data.uploadedBy,
+          fileName: data.fileName,
           r2Key: "pending",
           mimeType: data.mimeType,
           sizeBytes: BigInt(data.sizeBytes),
@@ -117,6 +118,7 @@ export async function startVideoUpload(
   const { store, storage } = deps;
   const video = await store.create({
     uploadedBy: ctx.userId,
+    fileName: input.fileName,
     mimeType: input.mimeType,
     sizeBytes: input.sizeBytes,
     durationSec: input.durationSec,
