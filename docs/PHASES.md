@@ -47,7 +47,7 @@ Phase 0 and the publish spike come first because they are the riskiest path.
 - [x] Resumable multipart upload to R2 (create, sign parts, list parts, complete, abort endpoints; hand-written engine, no Uppy; 8 MB parts, 3 in parallel, per-part retry with backoff, pause while offline, resume after refresh by picking the same file again; not yet tried against real R2)
 - [ ] Upload UI: starts on file select, progress bar, validation (200 MB, 60 s, MP4/MOV), thumbnail capture while uploading, keep screen awake, "keep this tab open" notice
 - [ ] Video library
-- [ ] Log upload speed and failure rate to Sentry; test on throttled and real mobile networks
+- [ ] Log upload speed and failure rate to Sentry (done: one `upload.video` span per attempt with `outcome`, `mbps`, `resumed` and connection type); still to do: test on throttled and real mobile networks
 - [x] Composer: shared caption/title, per-platform overrides, character counters, account selection, pre-publish warnings (YouTube and TikTok in one post; one TikTok account per post; the design's "Recent hashtags" row is not built yet)
 - [x] Publishing engine: states, backoff retries, idempotency, readable errors, store post URL/ID, plus Retry for a failed account on Posts and post detail
 
@@ -59,7 +59,7 @@ Phase 0 and the publish spike come first because they are the riskiest path.
 ### 6. Launch readiness
 - [ ] Privacy policy and terms on the live site, visible without opening a menu
 - [ ] Account and data deletion flow
-- [ ] Sentry, security review (token encryption, isolation tests, permissions)
+- [ ] Sentry, security review (token encryption, isolation tests, permissions). Sentry is wired into the web app (browser and server) and the worker, with every event scrubbed; it needs a Sentry project and the DSNs set. The security review is still to do
 - [ ] Mobile responsive and accessibility pass
 - [ ] Record the TikTok sandbox demo video, then submit for review (and the YouTube audit)
 - [ ] End-to-end test: upload, publish to both, see stats

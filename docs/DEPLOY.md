@@ -25,6 +25,17 @@ The web app (`apps/web`) runs on Vercel. The worker runs separately on Render (n
 | `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `YOUTUBE_REDIRECT_URI` | Needed for YouTube connect (`https://<domain>/api/oauth/youtube/callback`); a separate OAuth client from sign-in, see `docs/YOUTUBE.md`. The worker needs the id and secret too |
 | `YOUTUBE_AUDIT_PASSED` | Leave unset until the YouTube API audit passes, then `true` on both web and worker |
 
+Sentry (optional, free Developer plan; nothing is sent while the DSNs are unset):
+
+| Variable | Notes |
+| --- | --- |
+| `SENTRY_DSN` | Server errors. Set it on the Render worker too |
+| `NEXT_PUBLIC_SENTRY_DSN` | Browser errors and the `upload.video` spans (upload speed and failure rate). Read at build time, so redeploy after changing it |
+| `SENTRY_ENVIRONMENT` | Optional; defaults to Vercel's `production` / `preview` |
+| `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | Vercel only, to upload source maps at build time. Without them stack traces are minified |
+
+Every event is scrubbed before it's sent (`packages/shared/src/telemetry.ts`): no cookies, request bodies, URL query strings or token-shaped strings, and only the user's id.
+
 Never set these on Vercel: `STORAGE_DRIVER=local`, `PLATFORM_DRIVER=mock` (both refuse to run in production), `AUTH_DEV_LOGIN`, `SPIKE_ENABLED`. Unset, the drivers default to `r2` and `real`. `AUTH_URL` is not needed on Vercel; Auth.js detects the host.
 
 ## Google sign-in on the live domain
