@@ -33,11 +33,14 @@ function record(overrides: Partial<PublishTargetRecord> = {}): PublishTargetReco
 }
 
 /** In-memory store holding targets per workspace, mimicking workspaceDb scoping. */
-function fakeStores(targets: Record<string, PublishTargetRecord[]>) {
+type PlanAnswer = { plan: string; paidWithCredit: boolean; postsUsedBefore: number };
+
+function fakeStores(targets: Record<string, PublishTargetRecord[]>, plan: PlanAnswer = { plan: "FREE", paidWithCredit: false, postsUsedBefore: 0 }) {
   const stores: Record<string, PublishStore & Record<string, ReturnType<typeof vi.fn>>> = {};
   const storeFor = (workspaceId: string) => {
     stores[workspaceId] ??= {
       loadTarget: vi.fn(async (id: string) => targets[workspaceId]?.find((t) => t.id === id) ?? null),
+      planCheck: vi.fn(async () => plan),
       markPosting: vi.fn(async () => {}),
       setProgress: vi.fn(async () => {}),
       markPublished: vi.fn(async () => {}),
@@ -60,8 +63,13 @@ function fakeAdapter(publish: PlatformAdapter["publish"]) {
   };
 }
 
-function setup(targets: Record<string, PublishTargetRecord[]>, adapter = fakeAdapter(async () => ({ externalPostId: "vid1", externalPostUrl: "https://youtu.be/vid1" }))) {
-  const { storeFor, stores } = fakeStores(targets);
+function setup(
+  targets: Record<string, PublishTargetRecord[]>,
+  adapter = fakeAdapter(async () => ({ externalPostId: "vid1", externalPostUrl: "https://youtu.be/vid1" })),
+  billingEnabled = false,
+  plan?: PlanAnswer,
+) {
+  const { storeFor, stores } = fakeStores(targets, plan);
   const logs: unknown[] = [];
   const deps: PublishDeps = {
     storeFor,
@@ -74,6 +82,7 @@ function setup(targets: Record<string, PublishTargetRecord[]>, adapter = fakeAda
       warn: (msg, f) => logs.push({ msg, ...f }),
     },
     now: () => NOW,
+    billingEnabled,
   };
   return { run: handlePublish(deps), stores, adapter, logs };
 }
@@ -219,5 +228,36 @@ describe("publish idempotency and progress (resume, never re-upload)", () => {
     await run(job("A"));
     expect(calls).toBe(2);
     expect(stores.A!.markPublished).toHaveBeenCalledWith("target_a", "post_3", undefined);
+  });
+});
+
+describe("handlePublish: plan limits", () => {
+  const answer = (plan: string, postsUsedBefore: number, paidWithCredit = false) => ({ plan, postsUsedBefore, paidWithCredit });
+
+  it("with billing off, the plan isn't checked and the post goes out", async () => {
+    const { run, stores } = setup({ A: [record()] }, undefined, false, answer("FREE", 500));
+    await run(job("A"));
+    expect(stores.A!.planCheck).not.toHaveBeenCalled();
+    expect(stores.A!.markPublished).toHaveBeenCalled();
+  });
+
+  it("the 10th Free post of the month is published", async () => {
+    const { run, stores } = setup({ A: [record()] }, undefined, true, answer("FREE", 9));
+    await run(job("A"));
+    expect(stores.A!.markPublished).toHaveBeenCalled();
+  });
+
+  it("a post over the limit fails with the upgrade message and nothing reaches the platform", async () => {
+    const { run, stores, adapter } = setup({ A: [record()] }, undefined, true, answer("FREE", 10));
+    await run(job("A"));
+    expect(adapter.publish).not.toHaveBeenCalled();
+    expect(stores.A!.markPosting).not.toHaveBeenCalled();
+    expect(stores.A!.markError).toHaveBeenCalledWith("target_a", "FAILED", "UNKNOWN", expect.stringContaining("Upgrade or buy credits"));
+  });
+
+  it("a post a credit paid for is published", async () => {
+    const { run, stores } = setup({ A: [record()] }, undefined, true, answer("FREE", 40, true));
+    await run(job("A"));
+    expect(stores.A!.markPublished).toHaveBeenCalled();
   });
 });
