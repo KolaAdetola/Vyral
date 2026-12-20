@@ -9,8 +9,11 @@
 import type { CreatorInfo } from "../../adapter";
 import type { ChunkPlan } from "./chunks";
 
-/** video.list reads view, like, comment and share counts of the creator's public videos. */
-export const TIKTOK_SCOPES = ["user.info.basic", "video.publish", "video.list"] as const;
+/**
+ * Sent to TikTok as "user.info.basic,video.publish", exactly. video.list (public video counts for Stats)
+ * is not requested yet, so TikTok Stats stay empty; add it back here when the app asks for it in review.
+ */
+export const TIKTOK_SCOPES = ["user.info.basic", "video.publish"] as const;
 
 export interface TikTokTokens {
   accessToken: string;

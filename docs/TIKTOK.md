@@ -8,13 +8,13 @@ Sources (read August 2026): [App Review Guidelines](https://developers.tiktok.co
 2. Register the TikTok developer account, create the app, and configure sandbox. Don't submit for review yet.
 3. Build the TikTok adapter and the composer UI rules below against the sandbox.
 4. Deploy to staging on a real domain with the privacy policy and terms visible.
-5. Record the demo video (sandbox), then submit the app for review and request `video.publish` and `video.list`.
+5. Record the demo video (sandbox), then submit the app for review and request `video.publish`.
 
 ## Review requirements
 
 - At least one demo video (up to 5, each up to 50 MB) showing the whole end-to-end flow. For a first review it must show the integration in the **sandbox**, on the same domain as the website URL you submit.
 - A valid, official, fully developed website (not just a landing or login page). Privacy policy and terms links visible without opening a menu.
-- A redirect URI for the web app. Request only the scopes you use: `video.publish` for Direct Post, and `video.list` for the Stats screen.
+- A redirect URI for the web app. Request only the scopes you use: `user.info.basic` and `video.publish` for Direct Post. The scope sent is exactly `user.info.basic,video.publish`; `video.list` (Stats) is not requested yet.
 - "Apps that are still in development or testing will not be approved", and tools limited to your own team's accounts are not acceptable. Vywal serves creators and managers, so say so clearly on the site.
 
 ## Before approval (unaudited)
@@ -50,9 +50,9 @@ Sources (read August 2026): [App Review Guidelines](https://developers.tiktok.co
 - **Publishing.** creator_info check, then `video/init` (FILE_UPLOAD), then chunks PUT in order (10 MB each, the remainder joins the last chunk, a video under 10 MB goes whole), then status polled every 5 s for up to 10 minutes. The `publish_id` is saved only once TikTok has the whole file, so a retry resumes polling and never posts twice. `PostTarget.platformStatus` shows UPLOADING or PROCESSING while the status is POSTING.
 - **Rate limits per user token.** creator_info 20/min, `video/init` 6/min, status fetch 30/min.
 - **Errors.** Every TikTok `error.code` and `fail_reason` maps to a `PlatformError` in `packages/shared/src/server/tiktok/errors.ts`.
-- **Stats.** The worker reads view, like, comment and share counts with `video/query` (scope `video.list`).
+- **Stats.** The worker reads view, like, comment and share counts with `video/query`, which needs scope `video.list`. Vywal does not request `video.list` yet, so a query for a public post fails with `scope_not_authorized`, the snapshot is skipped, and TikTok Stats stay empty.
   - **Public posts only.** TikTok only reports counts for public videos. A private (`SELF_ONLY`) post is stored under its `publish_id` (`v_pub...`), so it has no stats, and Stats says why. Before the audit every post is private, so TikTok stats stay empty until then.
-  - **Existing connections.** Accounts connected before `video.list` was added must reconnect to grant it.
+  - **Adding `video.list` later.** Add it to `TIKTOK_SCOPES` and the review request; accounts connected before then must reconnect to grant it.
 
 ## Environment
 
@@ -69,7 +69,7 @@ The mock refuses to run with `NODE_ENV=production`.
 
 ## Switching from mock to real
 
-1. In the TikTok developer portal, open the **Vywal** app, add the Login Kit and Content Posting API products, enable `user.info.basic`, `video.publish` and `video.list`, and turn on Direct Post.
+1. In the TikTok developer portal, open the **Vywal** app, add the Login Kit and Content Posting API products, enable `user.info.basic` and `video.publish`, and turn on Direct Post.
 2. Register the redirect URI `https://<domain>/api/oauth/tiktok/callback`. Locally, use an https tunnel (for example Cloudflare Tunnel) pointing at `localhost:3000`, open the app through that URL, and set `AUTH_URL` and `APP_URL` to it, so the session cookie and the redirect share one origin.
 3. Add the sandbox target TikTok account(s) to the sandbox.
 4. In `.env` (and later the host's secret manager), set `PLATFORM_DRIVER=real`, `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` and `TIKTOK_REDIRECT_URI`. Keep `STORAGE_DRIVER=local` or switch to R2; FILE_UPLOAD works with both.
