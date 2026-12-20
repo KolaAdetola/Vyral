@@ -194,7 +194,7 @@ describe("real TikTok client (faked fetch, no network)", () => {
     expect(off.origin + off.pathname).toBe("https://www.tiktok.com/v2/auth/authorize/");
     expect(Object.fromEntries(off.searchParams)).toEqual({
       client_key: "ck",
-      scope: "user.info.basic,video.publish,video.list",
+      scope: "user.info.basic,video.publish",
       response_type: "code",
       redirect_uri: cfg.redirectUri,
       state: "s",
