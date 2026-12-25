@@ -1,7 +1,7 @@
-/** Site-wide settings that come from env, so the legal pages never hardcode a personal address. */
+/** Site-wide details shown on the public pages. Change them here and every page follows. */
 
-/** The address for privacy, deletion and support requests (CONTACT_EMAIL). Null until it's set. */
-export function contactEmail(env: Record<string, string | undefined> = process.env): string | null {
-  const v = env.CONTACT_EMAIL?.trim();
-  return v && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? v : null;
-}
+/** Who runs Vywal, for the privacy policy, terms and footer. */
+export const LEGAL_OPERATOR = "Kolawole Adetola";
+
+/** The address for privacy, deletion and support requests on /privacy and /terms. */
+export const LEGAL_CONTACT_EMAIL = "kolawoleadetola630@gmail.com";

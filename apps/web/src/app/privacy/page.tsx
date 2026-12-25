@@ -1,17 +1,19 @@
 import type { Metadata } from "next";
 import { LegalPage } from "@/components/legal-page";
-import { contactEmail } from "@/lib/site";
+import { cx } from "@/components/ui";
+import { LEGAL_CONTACT_EMAIL, LEGAL_OPERATOR } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Privacy policy · Vywal" };
 
 const GOOGLE_PRIVACY = "https://policies.google.com/privacy";
-const GOOGLE_PERMISSIONS = "https://myaccount.google.com/permissions";
+const GOOGLE_PERMISSIONS = "https://security.google.com/settings/security/permissions";
+const YOUTUBE_TERMS = "https://www.youtube.com/t/terms";
 const GOOGLE_USER_DATA_POLICY = "https://developers.google.com/terms/api-services-user-data-policy";
 const TIKTOK_PRIVACY = "https://www.tiktok.com/legal/privacy-policy";
 
-function Ext({ href, children }: { href: string; children: string }) {
+function Ext({ href, children, className }: { href: string; children: string; className?: string }) {
   return (
-    <a href={href} target="_blank" rel="noreferrer" className="text-accent-700 hover:text-accent">
+    <a href={href} target="_blank" rel="noopener noreferrer" className={cx("text-accent-700 hover:text-accent", className)}>
       {children}
     </a>
   );
@@ -19,31 +21,44 @@ function Ext({ href, children }: { href: string; children: string }) {
 
 /**
  * Written to match what the code stores (CLAUDE.md, docs/YOUTUBE.md, docs/TIKTOK.md) and the
- * disclosures Google's and YouTube's API policies ask for. A draft: have it checked before launch.
+ * disclosures Google's and YouTube's API policies ask for.
  */
 export default function PrivacyPage() {
-  const email = contactEmail();
-  const contact = email ? (
-    <a href={`mailto:${email}`} className="text-accent-700 hover:text-accent">
-      {email}
+  const contact = (
+    <a href={`mailto:${LEGAL_CONTACT_EMAIL}`} className="text-accent-700 hover:text-accent">
+      {LEGAL_CONTACT_EMAIL}
     </a>
-  ) : (
-    "the contact address on this page"
   );
 
   return (
     <LegalPage
       current="/privacy"
       title="Privacy policy"
-      updated="(not yet published)"
+      updated="26 December 2026"
       intro="Vywal lets creators upload a video once, publish it to YouTube and TikTok, and see how each post performs. This page explains what we collect, why, who else handles it, and how to delete it."
       sections={[
+        {
+          id: "who",
+          title: "Who we are",
+          body: (
+            <p>
+              Vywal is operated by {LEGAL_OPERATOR}, an individual based in Nigeria (&quot;we&quot;, &quot;us&quot;). We
+              are the data controller for the personal information described in this policy. You can reach us at{" "}
+              {contact}.
+            </p>
+          ),
+        },
         {
           id: "collect",
           title: "What we collect",
           body: (
             <ul>
-              <li>Your account: your name, email address and profile picture from Google sign-in.</li>
+              <li>
+                Account details. If you sign in with Google, your name, email address and profile picture. If you sign
+                up with email, your email address and a password. We never store your password itself, only a one-way
+                hash that cannot be turned back into the password. We also store a record of whether your email is
+                verified.
+              </li>
               <li>Your workspace: its name and who it&apos;s for.</li>
               <li>
                 Your content: the videos you upload, their size and length, and the title, caption and settings you
@@ -70,6 +85,10 @@ export default function PrivacyPage() {
                 Access keys for YouTube and TikTok are stored encrypted and are used only at the moment Vywal talks to
                 that platform for you.
               </p>
+              <p>
+                We use your email address to verify your account, reset your password and send you messages about your
+                account and posts, such as a failed publish. We do not send marketing email without asking you first.
+              </p>
             </>
           ),
         },
@@ -79,20 +98,24 @@ export default function PrivacyPage() {
           body: (
             <>
               <p>
-                Vywal uses YouTube API Services. When you connect a YouTube channel, Vywal can upload videos to it and
-                read your channel&apos;s name and picture and the statistics of videos posted with Vywal. It can&apos;t
-                edit or delete your existing videos. Google&apos;s handling of your data is covered by the{" "}
-                <Ext href={GOOGLE_PRIVACY}>Google Privacy Policy</Ext>.
+                Vywal uses YouTube API Services. When you connect a YouTube channel, we can upload videos you choose and
+                read your channel name, picture and video statistics. We cannot edit or delete videos that are already
+                on your channel.
               </p>
               <p>
-                Vywal&apos;s use and transfer of information received from Google APIs follows the{" "}
-                <Ext href={GOOGLE_USER_DATA_POLICY}>Google API Services User Data Policy</Ext>, including its Limited
+                Vywal&apos;s use and transfer to any other app of information received from Google APIs will adhere to
+                the <Ext href={GOOGLE_USER_DATA_POLICY}>Google API Services User Data Policy</Ext>, including the Limited
                 Use requirements.
               </p>
               <p>
-                You can remove Vywal&apos;s access at any time by disconnecting the channel in Vywal, or from your{" "}
-                <Ext href={GOOGLE_PERMISSIONS}>Google account permissions page</Ext>. Signing in with Google is separate
-                from connecting a YouTube channel: signing in only shares your name, email and picture.
+                By connecting YouTube you also agree to the <Ext href={YOUTUBE_TERMS}>YouTube Terms of Service</Ext> and
+                acknowledge the <Ext href={GOOGLE_PRIVACY}>Google Privacy Policy</Ext>.
+              </p>
+              <p>
+                You can revoke Vywal&apos;s access to your Google account at any time at{" "}
+                <Ext href={GOOGLE_PERMISSIONS} className="break-all">
+                  {GOOGLE_PERMISSIONS}
+                </Ext>, or by disconnecting YouTube inside Vywal.
               </p>
             </>
           ),
@@ -119,10 +142,23 @@ export default function PrivacyPage() {
                 <li>Supabase, for our database.</li>
                 <li>Cloudflare R2, for storing your videos. Videos are private and only reachable with short-lived links.</li>
                 <li>Vercel and Render, which host the website and the service that publishes your posts.</li>
+                <li>Resend, which sends our verification and password reset emails.</li>
                 <li>YouTube and TikTok, which receive the videos and details you choose to publish.</li>
               </ul>
               <p>We may also disclose data if the law requires it.</p>
             </>
+          ),
+        },
+        {
+          id: "storage",
+          title: "Where your data is stored",
+          body: (
+            <p>
+              We use service providers whose servers are outside Nigeria, including in the European Union and the United
+              States. By using Vywal you understand that your information may be transferred and stored there. We only
+              use providers that protect data to a reasonable standard, and we only share what each one needs to do its
+              job.
+            </p>
           ),
         },
         {
@@ -139,25 +175,34 @@ export default function PrivacyPage() {
           id: "retention",
           title: "How long we keep it",
           body: (
-            <ul>
-              <li>Your account, videos, posts and statistics: until you delete them or your account.</li>
-              <li>Access keys for a platform: until you disconnect that account, when they are deleted.</li>
-              <li>
-                When you delete your account, we delete it with your workspace, videos, posts and statistics straight
-                away, and remove Vywal&apos;s access at YouTube and TikTok. Posts already published stay on those
-                platforms; delete them there.
-              </li>
-            </ul>
+            <>
+              <ul>
+                <li>Your account, videos, posts and statistics: until you delete them or your account.</li>
+                <li>Access keys for a platform: until you disconnect that account, when they are deleted.</li>
+                <li>
+                  When you delete your account, we delete it with your workspace, videos, posts and statistics straight
+                  away, and remove Vywal&apos;s access at YouTube and TikTok. Posts already published stay on those
+                  platforms; delete them there.
+                </li>
+              </ul>
+              <p>
+                When you delete your account we remove your workspace data and revoke platform access straight away.
+                Copies in our backups are removed within 30 days. Videos already published on YouTube or TikTok stay
+                there until you remove them on that platform.
+              </p>
+            </>
           ),
         },
         {
-          id: "choices",
-          title: "Your choices",
+          id: "rights",
+          title: "Your rights and choices",
           body: (
             <p>
-              You can disconnect any platform from the Connected accounts page, and delete your account and all its
-              data yourself from Settings in the app. If you can&apos;t sign in, email {contact} from the address on your
-              account and we&apos;ll delete it for you. You can also ask us for a copy of your data or to correct it.
+              Under the Nigeria Data Protection Act 2023, and in line with good practice elsewhere, you can: ask for a copy
+              of your information; ask us to correct it; ask us to delete it; object to how we use it; and withdraw your
+              consent at any time. You can disconnect YouTube or TikTok from Connected accounts, and delete your account
+              in Settings. To make any other request, email {contact}. We will reply within 30 days. If you are unhappy
+              with our reply, you can complain to the Nigeria Data Protection Commission.
             </p>
           ),
         },
@@ -173,7 +218,11 @@ export default function PrivacyPage() {
         {
           id: "contact",
           title: "Contact",
-          body: email ? <p>Questions or requests: {contact}.</p> : <p>Contact details will be added here.</p>,
+          body: (
+            <p>
+              Questions or requests about your privacy: {LEGAL_OPERATOR}, {contact}.
+            </p>
+          ),
         },
       ]}
     />
