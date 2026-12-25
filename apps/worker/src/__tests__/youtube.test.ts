@@ -73,6 +73,25 @@ describe("YouTubeAdapter.publish", () => {
       .mockResolvedValueOnce(Response.json({ id: "vid123" }));
   const publicInput = { ...input, target: { ...input.target, platformOptions: { privacyStatus: "public", madeForKids: true } } };
 
+  it("sends tags and category only when the user set them", async () => {
+    const plain = session();
+    await new YouTubeAdapter({ clientId: "c", clientSecret: "s", fetch: plain }).publish(input);
+    expect(JSON.parse(plain.mock.calls[0]![1].body).snippet).toEqual({ title: "My clip", description: "hello" });
+
+    const tagged = session();
+    const withTags = {
+      ...input,
+      target: { ...input.target, platformOptions: { ...input.target.platformOptions, tags: ["jollof", "street food"], categoryId: "26" } },
+    };
+    await new YouTubeAdapter({ clientId: "c", clientSecret: "s", fetch: tagged }).publish(withTags);
+    expect(JSON.parse(tagged.mock.calls[0]![1].body).snippet).toEqual({
+      title: "My clip",
+      description: "hello",
+      tags: ["jollof", "street food"],
+      categoryId: "26",
+    });
+  });
+
   it("stays private before the audit, even when the user chose public", async () => {
     const fetchMock = session();
     await new YouTubeAdapter({ clientId: "c", clientSecret: "s", fetch: fetchMock }).publish(publicInput);

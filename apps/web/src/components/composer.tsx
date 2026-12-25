@@ -6,7 +6,7 @@
  * screens the video and "What will happen" sit on the left (the latter sticky, so Publish stays in
  * view) and the form sections on the right; on phones it's one column in the same order.
  *
- * YouTube and TikTok share a title and caption; each can be customized in its own tab. The rules
+ * YouTube and TikTok share a title and caption; each can be customized in its own card. The rules
  * (counters, "Must fix" / "Heads up" issues, the request body) live in lib/composer-form.ts.
  *
  * TikTok rules win over the design (design/README.md): the creator's settings are fetched when a
@@ -18,6 +18,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   Check,
+  ChevronDown,
   CircleAlert,
   CircleCheck,
   Info,
@@ -28,10 +29,19 @@ import {
   RotateCcw,
   TriangleAlert,
 } from "lucide-react";
-import { PLAN_LIMIT_ERROR, YOUTUBE_PRIVACY, type YouTubePrivacy } from "@vywal/shared";
+import {
+  PLAN_LIMIT_ERROR,
+  YOUTUBE_CATEGORIES,
+  YOUTUBE_PRIVACY,
+  YOUTUBE_TAGS_MAX_CHARS,
+  youtubeTagsLength,
+  type YouTubeCategoryId,
+  type YouTubePrivacy,
+} from "@vywal/shared";
 import { newRequestId, postJson } from "@/lib/upload-client";
 import {
   EMPTY_TIKTOK_FORM,
+  MUSIC_USAGE_URL,
   PRIVACY_LABELS,
   tiktokSettingsChecklist,
   updateTikTokForm,
@@ -52,6 +62,8 @@ import {
   customize,
   effectiveText,
   missingHint,
+  parseTags,
+  platformSummary,
   removeShorts,
   schemaProblem,
   strictLimit,
@@ -111,8 +123,14 @@ type CreatorState =
 
 const PLATFORMS: ComposerPlatform[] = ["YOUTUBE", "TIKTOK"];
 const NAME: Record<ComposerPlatform, string> = { YOUTUBE: "YouTube", TIKTOK: "TikTok" };
-/** The design's default visibility for YouTube. */
-const DEFAULT_YT_PRIVACY: YouTubePrivacy = "public";
+/** The design's default visibility for YouTube; "private" while Vywal is unaudited (the only option then). */
+const defaultYtPrivacy = (privateOnly: boolean): YouTubePrivacy => (privateOnly ? "private" : "public");
+
+/** The consent line shown while TikTok's settings load (the same words the form uses without branded content). */
+const DEFAULT_TT_CONSENT = {
+  text: "By posting, you agree to TikTok's Music Usage Confirmation.",
+  links: [{ label: "Music Usage Confirmation", href: MUSIC_USAGE_URL }],
+};
 
 /** creator_info for the picked TikTok account, read fresh each time one is picked (TikTok rule). */
 function useCreatorInfo(accountId: string | null): CreatorState | null {
@@ -151,6 +169,7 @@ export function Composer({
   initialVideoId,
   firstUpload = false,
   youtubePrivateOnly = true,
+  tiktokPrivateOnly = true,
 }: {
   videos: ComposerVideo[];
   accounts: ComposerAccount[];
@@ -160,15 +179,20 @@ export function Composer({
   firstUpload?: boolean;
   /** Until the YouTube API audit passes, every YouTube upload is private. */
   youtubePrivateOnly?: boolean;
+  /** Until TikTok audits Vywal, only "Only me" can be picked. */
+  tiktokPrivateOnly?: boolean;
 }) {
   const [videos, setVideos] = useState(initialVideos);
   const [videoId, setVideoId] = useState(initialVideos.some((v) => v.id === initialVideoId) ? initialVideoId! : "");
   const [selected, setSelected] = useState<string[]>([]); // nothing pre-selected
   const [text, setText] = useState<ComposerText>(EMPTY_TEXT);
-  const [ytPrivacy, setYtPrivacy] = useState<YouTubePrivacy>(DEFAULT_YT_PRIVACY);
+  const [ytPrivacy, setYtPrivacy] = useState<YouTubePrivacy>(() => defaultYtPrivacy(youtubePrivateOnly));
+  const [ytTags, setYtTags] = useState(""); // comma-separated, as typed
+  const [ytCategory, setYtCategory] = useState<YouTubeCategoryId | "">("");
   // No default: this is the creator's own declaration to YouTube.
   const [ytKids, setYtKids] = useState<boolean | null>(null);
-  const [tab, setTab] = useState<ComposerPlatform>("YOUTUBE");
+  // Each platform card opens by itself while something in it is required; after that the user decides.
+  const [openCards, setOpenCards] = useState<Partial<Record<ComposerPlatform, boolean>>>({});
   // TikTok's form belongs to one creator: picking a different TikTok account starts it fresh.
   const [ttForm, setTtForm] = useState<{ accountId: string | null; values: TikTokFormValues }>({ accountId: null, values: EMPTY_TIKTOK_FORM });
   const [submitting, setSubmitting] = useState(false);
@@ -191,14 +215,15 @@ export function Composer({
   const info = creator?.kind === "ready" ? creator.info : null;
 
   const eff = effectiveText(text);
-  const ttView = ttAccount && info ? viewTikTokForm(ttValues, info, eff.ttCaption, video?.durationSec ?? null) : null;
+  const ttView = ttAccount && info ? viewTikTokForm(ttValues, info, eff.ttCaption, video?.durationSec ?? null, { privateOnly: tiktokPrivateOnly }) : null;
   const ttChecklist = !ttAccount
     ? []
     : ttView
       ? tiktokSettingsChecklist(ttValues, ttView)
-      : [creator?.kind === "error" ? "Your TikTok settings didn't load. See the TikTok tab." : "Wait for your TikTok settings to load."];
+      : [creator?.kind === "error" ? "Your TikTok settings didn't load. See the TikTok card." : "Wait for your TikTok settings to load."];
   const videoName = video && /\.(mp4|mov)$/i.test(video.label) ? video.label : undefined;
-  const issues = composerIssues({ text, platforms, hasVideo: !!video, videoName, youtubeMadeForKids: ytKids });
+  const tags = parseTags(ytTags);
+  const issues = composerIssues({ text, platforms, hasVideo: !!video, videoName, youtubeMadeForKids: ytKids, youtubeTags: tags });
   const errors = issues.filter((i) => i.level === "err");
   const body = video
     ? buildPostBody({
@@ -208,6 +233,8 @@ export function Composer({
         accounts: picked,
         youtubePrivacy: ytPrivacy,
         youtubeMadeForKids: ytKids,
+        youtubeTags: tags,
+        youtubeCategory: ytCategory,
         tiktok: ttValues,
       })
     : null;
@@ -234,6 +261,24 @@ export function Composer({
   const problems = errors.filter((i) => i.field !== "video" && i.field !== "accounts").length + (ttView?.errors.length ?? 0) + (leftover ? 1 : 0);
   const hint = submitting ? null : missingHint(checklist, problems);
   const shown = visibleIssues(issues, { attempted, touched });
+  const ytVisibility = youtubePrivateOnly ? "Private" : YT_PRIVACY_LABELS[ytPrivacy];
+  const ttVisibility = ttValues.privacyLevel ? (PRIVACY_LABELS[ttValues.privacyLevel] ?? ttValues.privacyLevel) : null;
+  const summaries = Object.fromEntries(
+    PLATFORMS.map((p) => [
+      p,
+      platformSummary(p, {
+        ytTitle: eff.ytTitle,
+        youtubeMadeForKids: ytKids,
+        youtubeVisibility: ytVisibility,
+        tiktokVisibility: ttVisibility,
+        tiktokLoaded: !!ttView,
+      }),
+    ]),
+  ) as Record<ComposerPlatform, ReturnType<typeof platformSummary>>;
+  const cardNeeds: Record<ComposerPlatform, boolean> = {
+    YOUTUBE: summaries.YOUTUBE.needsAttention || errors.some((i) => i.platform === "YOUTUBE"),
+    TIKTOK: summaries.TIKTOK.needsAttention || !!ttView?.needsDisclosureChoice || errors.some((i) => i.platform === "TIKTOK"),
+  };
   const touch = (field: IssueField) => setTouched((prev) => (prev.has(field) ? prev : new Set(prev).add(field)));
 
   // After a Publish attempt, take the user to the first thing to fix.
@@ -241,7 +286,6 @@ export function Composer({
     if (!attemptTick) return;
     rootRef.current?.querySelector<HTMLElement>("[data-issues]")?.focus();
   }, [attemptTick]);
-  const activeTab = platforms.has(tab) ? tab : PLATFORMS.find((p) => platforms.has(p)) ?? null;
 
   function edit(next: ComposerText) {
     setSubmitError(null);
@@ -259,13 +303,12 @@ export function Composer({
       const others = a.platform === "TIKTOK" ? list.filter((id) => accounts.find((x) => x.id === id)?.platform !== "TIKTOK") : list;
       return [...others, a.id];
     });
-    if (!platforms.has(a.platform)) setTab(a.platform);
   }
   function fix(kind: IssueFix) {
     if (kind === "useVideoName" && videoName) edit({ ...text, title: titleFromVideoName(videoName) });
     if (kind === "customizeTikTok") {
       edit(customize(text, "TIKTOK", true));
-      setTab("TIKTOK");
+      setOpenCards((o) => ({ ...o, TIKTOK: true }));
     }
     if (kind === "removeShorts") edit({ ...text, tiktok: { ...text.tiktok, caption: removeShorts(text.tiktok.caption) } });
   }
@@ -280,6 +323,8 @@ export function Composer({
     if (submitting) return;
     if (!canPublish || !body) {
       setAttempted(true);
+      // Open every card that still needs something, so its errors are visible.
+      setOpenCards((o) => ({ ...o, ...Object.fromEntries([...platforms].filter((p) => cardNeeds[p]).map((p) => [p, true])) }));
       setAttemptTick((n) => n + 1);
       return;
     }
@@ -302,7 +347,10 @@ export function Composer({
     setPostId(null);
     setText(EMPTY_TEXT);
     setSelected([]);
-    setYtPrivacy(DEFAULT_YT_PRIVACY);
+    setYtPrivacy(defaultYtPrivacy(youtubePrivateOnly));
+    setYtTags("");
+    setYtCategory("");
+    setOpenCards({});
     setYtKids(null);
     setTtForm({ accountId: null, values: EMPTY_TIKTOK_FORM });
     setRequestId(newRequestId());
@@ -481,99 +529,101 @@ export function Composer({
   );
 
   /* ───────────── Per platform ───────────── */
-  const platformSection = (
-    <Card
-      as="section"
-      title="Per platform"
-      description="Each platform uses the shared text unless you customize it."
-    >
-      {!activeTab ? (
-        <p className="text-sm text-muted">Select an account above to adjust its platform&apos;s caption and settings.</p>
-      ) : (
-        <>
-          <div role="tablist" aria-label="Platforms" className="flex gap-1 overflow-x-auto border-b border-divider">
-            {PLATFORMS.filter((p) => platforms.has(p)).map((p) => {
-              const on = p === activeTab;
-              const toFix = attempted ? shown.filter((i) => i.platform === p && i.level === "err").length : 0;
-              const custom = p === "YOUTUBE" ? text.youtube.on : text.tiktok.on;
-              return (
-                <button
-                  key={p}
-                  type="button"
-                  role="tab"
-                  id={`tab-${p}`}
-                  aria-selected={on}
-                  aria-controls={`panel-${p}`}
-                  onClick={() => setTab(p)}
-                  className={cx(
-                    "flex min-h-12 cursor-pointer items-center gap-2 px-3 whitespace-nowrap",
-                    on ? "font-semibold shadow-[inset_0_-2px_0_var(--color-accent)]" : "text-muted",
-                  )}
-                >
-                  <PlatformMark platform={p} size={18} />
-                  {NAME[p]}
-                  <span className="border border-divider px-1.5 text-[11px] font-normal text-muted">{custom ? "Custom" : "Shared"}</span>
-                  {toFix ? (
-                    <span className="inline-flex items-center gap-1 text-xs text-err">
-                      <CircleAlert size={14} aria-hidden />
-                      {toFix} to fix
-                    </span>
+  const platformSection =
+    picked.length === 0 ? (
+      <section aria-labelledby="platforms-h" className="flex flex-col gap-1 px-1">
+        <h4 id="platforms-h">Per platform</h4>
+        <p className="text-sm text-muted">Pick an account to see its settings.</p>
+      </section>
+    ) : (
+      <section aria-labelledby="platforms-h" className="flex flex-col gap-3">
+        <div className="px-1">
+          <h4 id="platforms-h">Per platform</h4>
+          <p className="text-[13px] text-muted">Each platform uses the shared text unless you customize it.</p>
+        </div>
+        {PLATFORMS.filter((p) => platforms.has(p)).map((p) => {
+          const own = picked.filter((a) => a.platform === p);
+          const isTt = p === "TIKTOK";
+          // TikTok rule: the creator's own nickname and avatar, even while the card is closed.
+          const name = isTt && info ? info.nickname : own.map((a) => a.displayName).join(", ");
+          const avatar = isTt && info?.avatarUrl ? info.avatarUrl : own[0]?.avatarUrl ?? null;
+          return (
+            <PlatformCard
+              key={p}
+              platform={p}
+              name={name}
+              avatarUrl={avatar}
+              summary={summaries[p]}
+              open={openCards[p] ?? cardNeeds[p]}
+              onToggle={() => setOpenCards((o) => ({ ...o, [p]: !(o[p] ?? cardNeeds[p]) }))}
+            >
+              {p === "YOUTUBE" ? (
+                <YouTubePanel
+                  text={text}
+                  edit={edit}
+                  privacy={ytPrivacy}
+                  setPrivacy={(v) => {
+                    setSubmitError(null);
+                    setYtPrivacy(v);
+                  }}
+                  madeForKids={ytKids}
+                  setMadeForKids={(v) => {
+                    setSubmitError(null);
+                    setYtKids(v);
+                  }}
+                  tags={ytTags}
+                  setTags={(v) => {
+                    setSubmitError(null);
+                    setYtTags(v);
+                  }}
+                  category={ytCategory}
+                  setCategory={(v) => {
+                    setSubmitError(null);
+                    setYtCategory(v);
+                  }}
+                  privateOnly={youtubePrivateOnly}
+                  issues={at("YOUTUBE")}
+                  onLeave={() => touch("YOUTUBE")}
+                  describedBy={describedBy("YOUTUBE")}
+                />
+              ) : (
+                <div className="flex flex-col gap-4">
+                  <TikTokText text={text} edit={edit} issues={at("TIKTOK")} onLeave={() => touch("TIKTOK")} />
+                  {creator?.kind === "loading" ? (
+                    <div className="flex flex-col gap-3" aria-busy="true">
+                      <Spinner label="Loading your TikTok settings" />
+                      <Skeleton className="h-11" />
+                      <Skeleton className="h-32" />
+                    </div>
                   ) : null}
-                </button>
-              );
-            })}
-          </div>
-          {activeTab === "YOUTUBE" ? (
-            <YouTubePanel
-              text={text}
-              edit={edit}
-              privacy={ytPrivacy}
-              setPrivacy={setYtPrivacy}
-              madeForKids={ytKids}
-              setMadeForKids={(v) => {
-                setSubmitError(null);
-                setYtKids(v);
-              }}
-              privateOnly={youtubePrivateOnly}
-              issues={at("YOUTUBE")}
-              onLeave={() => touch("YOUTUBE")}
-              describedBy={describedBy("YOUTUBE")}
-            />
-          ) : (
-            <div role="tabpanel" id="panel-TIKTOK" aria-labelledby="tab-TIKTOK" className="flex flex-col gap-4">
-              <TikTokText text={text} edit={edit} issues={at("TIKTOK")} onLeave={() => touch("TIKTOK")} />
-              {creator?.kind === "loading" ? (
-                <div className="flex flex-col gap-3" aria-busy="true">
-                  <Spinner label="Loading your TikTok settings" />
-                  <Skeleton className="h-11" />
-                  <Skeleton className="h-32" />
+                  {creator?.kind === "error" ? (
+                    <Alert
+                      tone="danger"
+                      action={
+                        creator.errorType === "AUTH_EXPIRED" ? (
+                          <ConnectButton
+                            variant="secondary"
+                            label="Reconnect"
+                            reconnectHandle={ttAccount?.displayName ?? "TikTok"}
+                            platform="TIKTOK"
+                            className="min-h-9 bg-background text-sm"
+                          />
+                        ) : null
+                      }
+                    >
+                      {creator.message}
+                    </Alert>
+                  ) : null}
+                  {info && ttView ? (
+                    <TikTokSettings info={info} view={ttView} values={ttValues} set={setTt} privateOnly={tiktokPrivateOnly} />
+                  ) : null}
                 </div>
-              ) : null}
-              {creator?.kind === "error" ? (
-                <Alert
-                  tone="danger"
-                  action={
-                    creator.errorType === "AUTH_EXPIRED" ? (
-                      <ConnectButton
-                        variant="secondary"
-                        label="Reconnect"
-                        reconnectHandle={ttAccount?.displayName ?? "TikTok"}
-                        platform="TIKTOK"
-                        className="min-h-9 bg-background text-sm"
-                      />
-                    ) : null
-                  }
-                >
-                  {creator.message}
-                </Alert>
-              ) : null}
-              {info && ttView ? <TikTokSettings info={info} view={ttView} values={ttValues} set={setTt} /> : null}
-            </div>
-          )}
-        </>
-      )}
-    </Card>
-  );
+              )}
+            </PlatformCard>
+          );
+        })}
+      </section>
+    );
 
   /* ───────────── What will happen ───────────── */
   const summarySection = (
@@ -661,19 +711,20 @@ export function Composer({
         </Alert>
       ) : null}
 
-      {/* TikTok consent, directly above Publish: required before Publish turns on */}
-      {ttView ? (
+      {/* TikTok consent, directly above Publish whenever TikTok is selected: required before Publish turns on */}
+      {ttAccount ? (
         <Checkbox
           id="tiktok-consent"
           checked={ttValues.userConsented}
+          disabled={!ttView}
           onChange={(checked) => setTt({ userConsented: checked })}
           label={
             <span className="font-normal">
-              {ttView.consent.text}{" "}
-              {ttView.consent.links.map((l, i) => (
+              {(ttView?.consent ?? DEFAULT_TT_CONSENT).text}{" "}
+              {(ttView?.consent ?? DEFAULT_TT_CONSENT).links.map((l, i) => (
                 <span key={l.href}>
                   {i > 0 ? " · " : ""}
-                  <a href={l.href} target="_blank" rel="noreferrer" className="text-accent-700 underline">
+                  <a href={l.href} target="_blank" rel="noopener noreferrer" className="text-accent-700 underline">
                     {l.label}
                   </a>
                 </span>
@@ -776,6 +827,10 @@ function YouTubePanel({
   setPrivacy,
   madeForKids,
   setMadeForKids,
+  tags,
+  setTags,
+  category,
+  setCategory,
   privateOnly,
   issues,
   onLeave,
@@ -787,26 +842,32 @@ function YouTubePanel({
   setPrivacy: (p: YouTubePrivacy) => void;
   madeForKids: boolean | null;
   setMadeForKids: (v: boolean) => void;
+  tags: string;
+  setTags: (v: string) => void;
+  category: YouTubeCategoryId | "";
+  setCategory: (v: YouTubeCategoryId | "") => void;
   privateOnly: boolean;
   issues: ReactNode;
   /** The user left a YouTube field: its issues may show now. */
   onLeave: () => void;
   describedBy?: string;
 }) {
-  const ids = { sw: useId(), title: useId(), caption: useId(), vis: useId(), kids: useId() };
+  const ids = { sw: useId(), title: useId(), caption: useId(), vis: useId(), kids: useId(), tags: useId(), cat: useId() };
   const { ytTitle, ytCaption } = effectiveText(text);
   const titleCount = counter(ytTitle.length, YT_TITLE_LIMIT);
   const capCount = counter(ytCaption.length, YT_CAPTION_LIMIT);
+  const tagCount = counter(youtubeTagsLength(parseTags(tags)), YOUTUBE_TAGS_MAX_CHARS);
   const on = text.youtube.on;
+  const options = privateOnly ? (["private"] as const) : YOUTUBE_PRIVACY;
   return (
-    <div role="tabpanel" id="panel-YOUTUBE" aria-labelledby="tab-YOUTUBE" className="flex flex-col gap-4">
-      <PanelStatus on={on} text={on ? "Customized for YouTube" : "Using shared title and caption"} />
-      <Switch id={ids.sw} label="Customize for YouTube" checked={on} onChange={(v) => edit(customize(text, "YOUTUBE", v))} />
+    <div className="flex flex-col gap-4">
+      <PanelStatus on={on} text={on ? "Customized for YouTube" : "Using the shared title and caption"} />
+      <Switch id={ids.sw} label="Use a different title and description on YouTube" checked={on} onChange={(v) => edit(customize(text, "YOUTUBE", v))} />
       {on ? (
         <>
           <div className="flex flex-col gap-1.5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <Label htmlFor={ids.title}>YouTube title</Label>
+              <Label htmlFor={ids.title}>Title (used by YouTube)</Label>
               <Count c={titleCount} />
             </div>
             <Input
@@ -819,7 +880,7 @@ function YouTubePanel({
           </div>
           <div className="flex flex-col gap-1.5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <Label htmlFor={ids.caption}>YouTube caption</Label>
+              <Label htmlFor={ids.caption}>Description</Label>
               <Count c={capCount} />
             </div>
             <Textarea
@@ -837,19 +898,36 @@ function YouTubePanel({
         </>
       ) : (
         <SharedPreview
-          lines={[text.title || "(no title yet)", text.caption || "(no caption yet)"]}
+          lines={[text.title || "(no title yet)", text.caption || "(no description yet)"]}
           counts={[
             ["Title", titleCount],
-            ["Caption", capCount],
+            ["Description", capCount],
           ]}
         />
       )}
       <div className="flex flex-col gap-1.5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <Label htmlFor={ids.tags}>Tags (optional)</Label>
+          <Count c={tagCount} id={`${ids.tags}-count`} />
+        </div>
+        <Input
+          id={ids.tags}
+          value={tags}
+          onChange={(e) => setTags(e.target.value)}
+          onBlur={onLeave}
+          placeholder="e.g. jollof, street food, Lagos"
+          aria-describedby={[`${ids.tags}-hint`, `${ids.tags}-count`, describedBy].filter(Boolean).join(" ")}
+        />
+        <p id={`${ids.tags}-hint`} className="text-[13px] text-muted">
+          Separate tags with commas. They help YouTube understand the video; viewers don&apos;t see them.
+        </p>
+      </div>
+      <div className="flex flex-col gap-1.5">
         <span id={ids.vis} className="text-sm font-medium">
           Visibility
         </span>
-        <div role="radiogroup" aria-labelledby={ids.vis} className="flex border border-divider">
-          {YOUTUBE_PRIVACY.map((p) => (
+        <div role="radiogroup" aria-labelledby={ids.vis} aria-describedby={privateOnly ? `${ids.vis}-note` : undefined} className="flex border border-divider">
+          {options.map((p) => (
             <button
               key={p}
               type="button"
@@ -866,10 +944,21 @@ function YouTubePanel({
           ))}
         </div>
         {privateOnly ? (
-          <p className="text-[13px] text-muted">
-            YouTube keeps videos from Vywal private until Google approves the app. Your choice applies after that.
+          <p id={`${ids.vis}-note`} className="text-[13px] text-muted">
+            Public posting unlocks after Google&apos;s review.
           </p>
         ) : null}
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={ids.cat}>Category (optional)</Label>
+        <Select id={ids.cat} value={category} onChange={(e) => setCategory(e.target.value as YouTubeCategoryId | "")}>
+          <option value="">YouTube&apos;s default</option>
+          {(Object.entries(YOUTUBE_CATEGORIES) as [YouTubeCategoryId, string][]).map(([id, label]) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </Select>
       </div>
       {/* Required, with no default: the creator's own declaration to YouTube (COPPA). */}
       <fieldset className="flex flex-col gap-1.5" aria-describedby={[`${ids.kids}-hint`, describedBy].filter(Boolean).join(" ")} onBlur={onLeave}>
@@ -894,13 +983,68 @@ function YouTubePanel({
         <p id={`${ids.kids}-hint`} className="text-[13px] text-pretty text-muted">
           YouTube requires every creator to answer this. Videos made for kids have comments and some other features
           turned off.{" "}
-          <a href={MADE_FOR_KIDS_HELP_URL} target="_blank" rel="noreferrer" className="text-accent-700 underline">
+          <a href={MADE_FOR_KIDS_HELP_URL} target="_blank" rel="noopener noreferrer" className="text-accent-700 underline">
             How to decide
           </a>
         </p>
       </fieldset>
       {issues}
     </div>
+  );
+}
+
+/**
+ * One selected platform's settings, folded under a header that says who it posts as and what's
+ * still needed. Opens by itself while something is required.
+ */
+function PlatformCard({
+  platform,
+  name,
+  avatarUrl,
+  summary,
+  open,
+  onToggle,
+  children,
+}: {
+  platform: ComposerPlatform;
+  name: string;
+  avatarUrl: string | null;
+  summary: { text: string; needsAttention: boolean };
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const bodyId = useId();
+  return (
+    <Card as="div" className="gap-0 p-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={bodyId}
+        onClick={onToggle}
+        className="flex min-h-16 w-full cursor-pointer items-center gap-3 px-4 py-3 text-left hover:bg-foreground/3"
+      >
+        <Avatar src={avatarUrl} name={name} size={32} platform={platform} />
+        <span className="flex min-w-0 flex-1 flex-col leading-snug">
+          <span className="flex min-w-0 items-center gap-2">
+            <PlatformMark platform={platform} size={16} />
+            <span className="truncate font-semibold">{name}</span>
+          </span>
+          <span className="truncate text-[13px] text-muted">
+            <span className="sr-only">{NAME[platform]}: </span>
+            {summary.text}
+          </span>
+        </span>
+        <ChevronDown
+          size={20}
+          aria-hidden
+          className={cx("shrink-0 text-muted transition-transform motion-reduce:transition-none", open && "rotate-180")}
+        />
+      </button>
+      <div id={bodyId} hidden={!open} className="border-t border-divider p-4">
+        {children}
+      </div>
+    </Card>
   );
 }
 
@@ -920,8 +1064,8 @@ function TikTokText({
   const capCount = counter(effectiveText(text).ttCaption.length, TT_CAPTION_LIMIT);
   return (
     <>
-      <PanelStatus on={on} text={`${on ? "Customized for TikTok" : "Using shared caption"} · TikTok has no title`} />
-      <Switch id={ids.sw} label="Customize for TikTok" checked={on} onChange={(v) => edit(customize(text, "TIKTOK", v))} />
+      <PanelStatus on={on} text={`${on ? "Customized for TikTok" : "Using the shared caption"} · TikTok has no title`} />
+      <Switch id={ids.sw} label="Use a different caption on TikTok" checked={on} onChange={(v) => edit(customize(text, "TIKTOK", v))} />
       {on ? (
         <>
           <div className="flex flex-col gap-1.5">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CreatorInfo } from "@vywal/shared";
-import { EMPTY_TIKTOK_FORM, publishChecklist, updateTikTokForm, viewTikTokForm, type TikTokFormValues } from "../tiktok-form";
+import { EMPTY_TIKTOK_FORM, PRIVATE_ONLY_REASON, publishChecklist, updateTikTokForm, viewTikTokForm, type TikTokFormValues } from "../tiktok-form";
 
 const creator: CreatorInfo = {
   nickname: "mock_creator",
@@ -115,5 +115,24 @@ describe("publish checklist (the composer's Open issues list)", () => {
   it("is empty exactly when Publish is allowed", () => {
     expect(publishChecklist(ready, view(ready), opts)).toEqual([]);
     expect(view(ready).canPublish).toBe(true);
+  });
+});
+
+describe("TikTok before Vywal's audit", () => {
+  it("has no privacy default, and only 'Only me' can be picked", () => {
+    expect(EMPTY_TIKTOK_FORM.privacyLevel).toBe("");
+    const view = viewTikTokForm(EMPTY_TIKTOK_FORM, creator, "", 10, { privateOnly: true });
+    expect(view.privacyOptions.filter((o) => !o.disabled).map((o) => o.value)).toEqual(["SELF_ONLY"]);
+    expect(view.privacyOptions.find((o) => o.value === "PUBLIC_TO_EVERYONE")?.reason).toBe(PRIVATE_ONLY_REASON);
+  });
+  it("refuses a public choice made before the flag applied", () => {
+    const v = { ...EMPTY_TIKTOK_FORM, privacyLevel: "PUBLIC_TO_EVERYONE", userConsented: true };
+    const view = viewTikTokForm(v, creator, "", 10, { privateOnly: true });
+    expect(view.canPublish).toBe(false);
+    expect(view.errors).toContain("Choose who can see this video again.");
+  });
+  it("offers every option once audited", () => {
+    const view = viewTikTokForm(EMPTY_TIKTOK_FORM, creator, "", 10);
+    expect(view.privacyOptions.every((o) => !o.disabled)).toBe(true);
   });
 });

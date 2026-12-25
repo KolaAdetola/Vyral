@@ -73,6 +73,9 @@ export class YouTubeAdapter implements PlatformAdapter {
           snippet: {
             title: target.title ?? target.caption.slice(0, TEXT_LIMITS.YOUTUBE.title),
             description: target.caption,
+            // Optional: sent only when the user set them, so YouTube's defaults apply otherwise.
+            ...(options.tags?.length ? { tags: options.tags } : {}),
+            ...(options.categoryId ? { categoryId: options.categoryId } : {}),
           },
           status: {
             // Forced private until the YouTube API audit passes (docs/YOUTUBE.md).

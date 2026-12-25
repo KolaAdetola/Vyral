@@ -13,6 +13,8 @@ import {
   videoPartsSignSchema,
   videoUploadCompleteSchema,
   signPartSchema,
+  youtubeOptionsSchema,
+  youtubeTagsLength,
 } from "../index";
 
 describe("PlatformError", () => {
@@ -245,5 +247,28 @@ describe("error codes for failures outside the platform", () => {
     }
     expect(thrown).toBeInstanceOf(PlatformError);
     expect(thrown).toMatchObject({ type: "UNKNOWN", platformCode: "adapter_not_configured" });
+  });
+});
+
+describe("YouTube tags and category", () => {
+  const ok = { privacyStatus: "private", madeForKids: false };
+  it("are optional", () => {
+    expect(youtubeOptionsSchema.safeParse(ok).success).toBe(true);
+  });
+  it("accepts tags and a known category", () => {
+    const r = youtubeOptionsSchema.safeParse({ ...ok, tags: [" jollof ", "street food"], categoryId: "26" });
+    expect(r.success && r.data).toMatchObject({ tags: ["jollof", "street food"], categoryId: "26" });
+  });
+  it("counts tags YouTube's way and refuses more than 500 characters", () => {
+    expect(youtubeTagsLength(["ab", "c d"])).toBe(2 + 1 + 3 + 2);
+    const tags = Array.from({ length: 50 }, (_, i) => `tag${String(i).padStart(6, "0")}`); // 9 chars + comma each
+    expect(youtubeTagsLength(tags)).toBe(50 * 9 + 49);
+    expect(youtubeOptionsSchema.safeParse({ ...ok, tags }).success).toBe(true);
+    expect(youtubeOptionsSchema.safeParse({ ...ok, tags: [...tags, "one more"] }).success).toBe(false);
+  });
+  it("refuses unknown categories and tags with < > or commas", () => {
+    expect(youtubeOptionsSchema.safeParse({ ...ok, categoryId: "99" }).success).toBe(false);
+    expect(youtubeOptionsSchema.safeParse({ ...ok, tags: ["a,b"] }).success).toBe(false);
+    expect(youtubeOptionsSchema.safeParse({ ...ok, tags: ["<b>"] }).success).toBe(false);
   });
 });

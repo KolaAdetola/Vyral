@@ -41,6 +41,8 @@ export const EMPTY_TIKTOK_FORM: TikTokFormValues = {
 };
 
 export const BRANDED_PRIVATE_REASON = "Branded content visibility can't be set to private.";
+/** Until TikTok audits Vywal, it only accepts private posts (docs/TIKTOK.md). */
+export const PRIVATE_ONLY_REASON = "Other options unlock after TikTok's review of Vywal.";
 
 /** Apply one change, keeping the form consistent the way TikTok's rules require. */
 export function updateTikTokForm(values: TikTokFormValues, patch: Partial<TikTokFormValues>): TikTokFormValues {
@@ -77,14 +79,17 @@ export function viewTikTokForm(
   creator: CreatorInfo,
   caption: string,
   videoDurationSec: number | null,
+  /** TIKTOK_AUDIT_PASSED isn't "true": only "Only me" can be picked. */
+  opts: { privateOnly?: boolean } = {},
 ): TikTokFormView {
   const privacyOptions = creator.privacyLevelOptions.map((value) => {
-    const blocked = value === "SELF_ONLY" && values.brandedContent;
+    const branded = value === "SELF_ONLY" && values.brandedContent;
+    const unaudited = !!opts.privateOnly && value !== "SELF_ONLY";
     return {
       value,
       label: PRIVACY_LABELS[value] ?? value,
-      disabled: blocked,
-      reason: blocked ? BRANDED_PRIVATE_REASON : undefined,
+      disabled: branded || unaudited,
+      reason: branded ? BRANDED_PRIVATE_REASON : unaudited ? PRIVATE_ONLY_REASON : undefined,
     };
   });
 
@@ -124,6 +129,8 @@ export function viewTikTokForm(
   if (tooLong) errors.push(`This account can post videos up to ${creator.maxVideoDurationSec} seconds.`);
   if (captionTooLong) errors.push(`Captions can be up to ${TIKTOK_CAPTION_LIMIT} characters.`);
   if (values.privacyLevel && !creator.privacyLevelOptions.includes(values.privacyLevel)) {
+    errors.push("Choose who can see this video again.");
+  } else if (values.privacyLevel && privacyOptions.find((o) => o.value === values.privacyLevel)?.disabled) {
     errors.push("Choose who can see this video again.");
   }
 

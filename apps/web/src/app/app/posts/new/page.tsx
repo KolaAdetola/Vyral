@@ -45,6 +45,8 @@ async function ComposerLoader({ searchParams }: { searchParams: SearchParams }) 
       accounts={accounts.map((a) => ({ ...a, platform: a.platform as "YOUTUBE" | "TIKTOK" }))}
       // Same flag the worker reads: until the YouTube API audit passes, uploads are private.
       youtubePrivateOnly={process.env.YOUTUBE_AUDIT_PASSED !== "true"}
+      // Until TikTok audits Vywal, it only accepts private posts (docs/TIKTOK.md).
+      tiktokPrivateOnly={process.env.TIKTOK_AUDIT_PASSED !== "true"}
     />
   );
 }

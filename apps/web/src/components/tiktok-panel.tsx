@@ -10,7 +10,7 @@
 import { useId } from "react";
 import { Info } from "lucide-react";
 import type { CreatorInfo } from "@vywal/shared";
-import type { TikTokFormValues, TikTokFormView } from "@/lib/tiktok-form";
+import { PRIVATE_ONLY_REASON, type TikTokFormValues, type TikTokFormView } from "@/lib/tiktok-form";
 import { Alert, Avatar, Checkbox, Label, Select, Switch, cx } from "@/components/ui";
 
 export type Creator = CreatorInfo & { avatarUrl?: string; username?: string };
@@ -20,17 +20,22 @@ export function TikTokSettings({
   view,
   values,
   set,
+  privateOnly = false,
 }: {
   info: Creator;
   view: TikTokFormView;
   values: TikTokFormValues;
   set: (patch: Partial<TikTokFormValues>) => void;
+  /** Before TikTok's audit only "Only me" can be picked; say why under the dropdown. */
+  privateOnly?: boolean;
 }) {
   const ids = { privacy: useId(), disclosure: useId(), interactions: useId() };
-  const blockedPrivate = view.privacyOptions.find((o) => o.disabled);
+  // One reason under the dropdown: branded content's, else the audit's.
+  const reasons = [...new Set(view.privacyOptions.map((o) => o.reason).filter(Boolean))] as string[];
+  const reason = reasons.find((r) => r !== PRIVATE_ONLY_REASON) ?? (privateOnly ? reasons[0] : undefined);
 
   return (
-    <div role="tabpanel" className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4">
       {/* (a) Who this posts to */}
       <div className="flex items-center gap-3">
         <Avatar src={info.avatarUrl} name={info.nickname} size={36} platform="TIKTOK" />
@@ -48,21 +53,22 @@ export function TikTokSettings({
           value={values.privacyLevel}
           onChange={(e) => set({ privacyLevel: e.target.value })}
           required
-          aria-describedby={blockedPrivate ? `${ids.privacy}-why` : undefined}
+          aria-describedby={reason ? `${ids.privacy}-why` : undefined}
         >
+          {/* No default (TikTok rule): it reads "Choose" until the creator picks */}
           <option value="" disabled>
-            Choose who can see this
+            Choose
           </option>
           {view.privacyOptions.map((o) => (
             <option key={o.value} value={o.value} disabled={o.disabled}>
               {o.label}
-              {o.disabled ? " (not available for branded content)" : ""}
+              {o.disabled ? (o.reason === PRIVATE_ONLY_REASON ? " (after TikTok's review)" : " (not for branded content)") : ""}
             </option>
           ))}
         </Select>
-        {blockedPrivate?.reason ? (
+        {reason ? (
           <p id={`${ids.privacy}-why`} className="text-[13px] text-muted">
-            {blockedPrivate.reason}
+            {reason}
           </p>
         ) : null}
       </div>
