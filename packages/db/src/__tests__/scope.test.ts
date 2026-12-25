@@ -12,6 +12,12 @@ describe("scopeToWorkspace", () => {
     }
   });
 
+  it("treats the hashtag tables as tenant tables", () => {
+    for (const model of ["HashtagSet", "RecentHashtag"]) {
+      expect(scopeToWorkspace(model, "findMany", undefined, WS), model).toEqual({ where: { workspaceId: WS } });
+    }
+  });
+
   it("adds a where clause when the caller gave none", () => {
     expect(scopeToWorkspace("Post", "findMany", undefined, WS)).toEqual({ where: { workspaceId: WS } });
   });

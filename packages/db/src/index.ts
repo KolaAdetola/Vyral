@@ -19,6 +19,8 @@ export const TENANT_MODELS = new Set([
   "Metric",
   "Subscription",
   "Notification",
+  "HashtagSet",
+  "RecentHashtag",
 ]);
 
 const FILTERED_OPS = new Set([

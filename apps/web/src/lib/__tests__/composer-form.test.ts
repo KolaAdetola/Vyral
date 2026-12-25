@@ -8,6 +8,8 @@ import {
   counter,
   customize,
   effectiveText,
+  finalText,
+  hashtagCounter,
   missingHint,
   parseTags,
   platformSummary,
@@ -279,5 +281,78 @@ describe("YouTube tags, category and the platform cards", () => {
     expect(summaryLine("Vywal test", "YOUTUBE", "Private")).toBe("Vywal test (YouTube) · Private · now");
     expect(summaryLine("Kupeed", "TIKTOK", "Only me")).toBe("Kupeed (TikTok) · Only me · now");
     expect(summaryLine("Kupeed", "TIKTOK", null)).toBe("Kupeed (TikTok) · Visibility not chosen · now");
+  });
+});
+
+describe("hashtag chips", () => {
+  const accounts = [
+    { id: "yt1", platform: "YOUTUBE" as const },
+    { id: "tt1", platform: "TIKTOK" as const },
+  ];
+  const body = (t: ComposerText, hashtags?: string[]) =>
+    buildPostBody({
+      requestId: "8e1d3a2f-2c3b-4d4e-8f9a-1b2c3d4e5f6a",
+      videoId: "v1",
+      text: t,
+      accounts,
+      youtubePrivacy: "private",
+      youtubeMadeForKids: false,
+      tiktok: { ...EMPTY_TIKTOK_FORM, privacyLevel: "SELF_ONLY", userConsented: true },
+      hashtags,
+    });
+  const chipIssues = (t: ComposerText, hashtags: string[], platforms = BOTH) =>
+    composerIssues({ text: t, platforms, hasVideo: true, youtubeMadeForKids: false, hashtags });
+
+  it("adds nothing on its own: without chips the post is exactly what was typed", () => {
+    expect(body(text(), [])).toEqual(body(text()));
+    expect(body(text()).targets.every((target) => !("captionOverride" in target))).toBe(true);
+  });
+
+  it("adds the chips to the end of each platform's caption, and to YouTube's description, not its title", () => {
+    const b = body(text(), ["jollof", "lagos"]);
+    expect(b.sharedCaption).toBe("Sweet, spicy, savoury.");
+    expect(b.sharedTitle).toBe("Puff-puff 3 ways");
+    expect(b.targets[0]).toMatchObject({ platform: "YOUTUBE", captionOverride: "Sweet, spicy, savoury.\n\n#jollof #lagos" });
+    expect(b.targets[0]).not.toHaveProperty("titleOverride");
+    expect(b.targets[1]).toMatchObject({ platform: "TIKTOK", captionOverride: "Sweet, spicy, savoury.\n\n#jollof #lagos" });
+    expect(schemaProblem(b)).toBeNull();
+  });
+
+  it("adds them to a customized caption too, without repeating a hashtag already in it", () => {
+    const t = customize(customize(text(), "TIKTOK", true), "YOUTUBE", true);
+    t.tiktok.caption = "Only on TikTok #Lagos";
+    t.youtube.caption = "Long YouTube description";
+    const f = finalText(t, ["lagos", "jollof"]);
+    expect(f.ttCaption).toBe("Only on TikTok #Lagos\n\n#jollof");
+    expect(f.ytCaption).toBe("Long YouTube description\n\n#lagos #jollof");
+    expect(body(t, ["lagos", "jollof"]).targets[1]).toMatchObject({ captionOverride: "Only on TikTok #Lagos\n\n#jollof" });
+  });
+
+  it("blocks a TikTok caption the chips push over 2,200 and says how much to remove", () => {
+    const t = text({ caption: "x".repeat(2190) });
+    expect(texts(chipIssues(t, [], TT)).some((m) => m.includes("over"))).toBe(false);
+    const found = chipIssues(t, ["jollof", "lagos"], TT).find((i) => i.field === "TIKTOK");
+    // 2190 + 2 (blank line) + "#jollof #lagos" (14) = 2206
+    expect(found).toMatchObject({ level: "err", text: expect.stringContaining("Remove 6 characters") });
+  });
+
+  it("blocks more than 15 hashtags on YouTube when chips are involved, and explains why", () => {
+    const chips = Array.from({ length: 16 }, (_, i) => `t${i}`);
+    expect(chipIssues(text(), chips.slice(0, 15), YT).some((i) => i.field === "YOUTUBE" && i.level === "err")).toBe(false);
+    const over = chipIssues(text(), chips, YT).find((i) => i.text.includes("ignores every hashtag"));
+    expect(over).toMatchObject({ level: "err", field: "YOUTUBE", text: expect.stringContaining("remove 1") });
+    // Hashtags typed in the caption count toward the 15 as well.
+    expect(chipIssues(text({ caption: "#a #b" }), chips.slice(0, 14), YT).some((i) => i.text.includes("ignores every hashtag"))).toBe(true);
+  });
+
+  it("counts YouTube hashtags out of 15", () => {
+    expect(hashtagCounter(12, 15)).toMatchObject({ text: "12 of 15 hashtags", state: "ok" });
+    expect(hashtagCounter(15, 15).state).toBe("near");
+    expect(hashtagCounter(17, 15)).toMatchObject({ state: "over", extra: "remove 2" });
+  });
+
+  it("doesn't apply YouTube's limit to TikTok", () => {
+    const chips = Array.from({ length: 20 }, (_, i) => `t${i}`);
+    expect(chipIssues(text(), chips, TT).some((i) => i.text.includes("ignores every hashtag"))).toBe(false);
   });
 });

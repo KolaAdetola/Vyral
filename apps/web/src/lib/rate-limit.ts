@@ -75,3 +75,16 @@ export const prismaRateLimitStore: RateLimitStore = {
     return (await prisma.authRateLimit.findUnique({ where: { key } }))?.count ?? 1;
   },
 };
+
+/** Limits on signed-in actions, per user: generous for real use, low enough to stop a runaway script. */
+export const USER_LIMITS = {
+  hashtags: { max: 60, windowMs: 10 * MIN },
+} as const;
+export type UserAction = keyof typeof USER_LIMITS;
+
+/** Count one `action` by this user; false when they're over the limit for the current window. */
+export async function allowUserAction(store: RateLimitStore, action: UserAction, userId: string, now = new Date()): Promise<boolean> {
+  const limit = USER_LIMITS[action];
+  const key = createHash("sha256").update(`user:${action}:${userId}`).digest("hex");
+  return (await store.hit(key, limit.windowMs, now)) <= limit.max;
+}

@@ -10,7 +10,10 @@ import {
   MADE_FOR_KIDS_REQUIRED,
   TEXT_LIMITS,
   YOUTUBE_FORBIDDEN_CHARS,
+  YOUTUBE_HASHTAGS_MAX,
   YOUTUBE_TAGS_MAX_CHARS,
+  appendHashtags,
+  countHashtagsInText,
   createPostSchema,
   youtubeTagsLength,
   type YouTubeCategoryId,
@@ -24,7 +27,7 @@ export const YT_TITLE_LIMIT = TEXT_LIMITS.YOUTUBE.title!;
 export const YT_CAPTION_LIMIT = TEXT_LIMITS.YOUTUBE.caption;
 export const TT_CAPTION_LIMIT = TEXT_LIMITS.TIKTOK.caption;
 /** YouTube ignores every hashtag on a video that has more than this many. */
-export const YT_MAX_HASHTAGS = 15;
+export const YT_MAX_HASHTAGS = YOUTUBE_HASHTAGS_MAX;
 
 export const YT_PRIVACY_LABELS: Record<YouTubePrivacy, string> = {
   public: "Public",
@@ -49,13 +52,23 @@ export const EMPTY_TEXT: ComposerText = {
   tiktok: { on: false, caption: "" },
 };
 
-/** What each platform will actually get. */
+/** What each platform will actually get, before the hashtag chips are added. */
 export function effectiveText(t: ComposerText) {
   return {
     ytTitle: t.youtube.on ? t.youtube.title : t.title,
     ytCaption: t.youtube.on ? t.youtube.caption : t.caption,
     ttCaption: t.tiktok.on ? t.tiktok.caption : t.caption,
   };
+}
+
+/**
+ * The text each platform is sent: its own caption (shared or customized) with the hashtag chips at
+ * the end. YouTube gets them in the description, never the title. A tag already written in that
+ * caption isn't repeated.
+ */
+export function finalText(t: ComposerText, hashtags: readonly string[] = []) {
+  const e = effectiveText(t);
+  return { ...e, ytCaption: appendHashtags(e.ytCaption, hashtags), ttCaption: appendHashtags(e.ttCaption, hashtags) };
 }
 
 /** Turning "Customize for X" on starts from the shared text, as in the design. */
@@ -106,6 +119,15 @@ export function counter(len: number, max: number): Counter {
   };
 }
 
+/** "12 of 15 hashtags": amber at the limit, red past it (YouTube then ignores them all). */
+export function hashtagCounter(count: number, max: number): Counter {
+  return {
+    text: `${count} of ${max} hashtags`,
+    extra: count > max ? `remove ${count - max}` : "",
+    state: count > max ? "over" : count === max ? "near" : "ok",
+  };
+}
+
 /** The strictest caption limit among the selected platforms, for the shared caption's counter. */
 export function strictLimit(platforms: Set<ComposerPlatform>): { name: string; max: number } | null {
   if (platforms.has("TIKTOK")) return { name: "TikTok", max: TT_CAPTION_LIMIT };
@@ -134,11 +156,15 @@ export function composerIssues(input: {
   /** YouTube's "made for kids" answer; null until the user picks one (no default). */
   youtubeMadeForKids?: boolean | null;
   youtubeTags?: string[];
+  /** The hashtag chips, added to the end of each platform's caption. */
+  hashtags?: string[];
 }): Issue[] {
   const { text: t, platforms } = input;
   const yt = platforms.has("YOUTUBE");
   const tt = platforms.has("TIKTOK");
-  const { ytTitle, ytCaption, ttCaption } = effectiveText(t);
+  const chips = input.hashtags ?? [];
+  const { ytTitle, ytCaption: ytOwn, ttCaption: ttOwn } = effectiveText(t);
+  const { ytCaption, ttCaption } = finalText(t, chips);
   const ytTitleField: IssueField = t.youtube.on ? "YOUTUBE" : "title";
   const ytCapField: IssueField = t.youtube.on ? "YOUTUBE" : "caption";
   const ttCapField: IssueField = t.tiktok.on ? "TIKTOK" : "caption";
@@ -165,15 +191,22 @@ export function composerIssues(input: {
   if (yt && (YOUTUBE_FORBIDDEN_CHARS.test(ytTitle) || YOUTUBE_FORBIDDEN_CHARS.test(ytCaption))) {
     add("err", t.youtube.on ? "YOUTUBE" : YOUTUBE_FORBIDDEN_CHARS.test(ytTitle) ? "title" : "caption", "YOUTUBE", "YouTube doesn't allow < or > in titles or captions. Remove them.");
   }
-  if (yt && ytCaption.length > YT_CAPTION_LIMIT) {
-    add("err", ytCapField, "YOUTUBE", `This caption is ${chars(ytCaption.length - YT_CAPTION_LIMIT)} over YouTube's limit of ${n(YT_CAPTION_LIMIT)}. Shorten it.`);
+  if (yt && ytOwn.length > YT_CAPTION_LIMIT) {
+    add("err", ytCapField, "YOUTUBE", `This caption is ${chars(ytOwn.length - YT_CAPTION_LIMIT)} over YouTube's limit of ${n(YT_CAPTION_LIMIT)}. Shorten it.`);
+  } else if (yt && ytCaption.length > YT_CAPTION_LIMIT) {
+    const over = chars(ytCaption.length - YT_CAPTION_LIMIT);
+    add("err", "YOUTUBE", "YOUTUBE", `With the hashtags, the description is ${over} over YouTube's limit of ${n(YT_CAPTION_LIMIT)}. Remove ${over} or some hashtags.`);
   }
-  if (tt && ttCaption.length > TT_CAPTION_LIMIT) {
+  if (tt && ttOwn.length <= TT_CAPTION_LIMIT && ttCaption.length > TT_CAPTION_LIMIT) {
+    const over = chars(ttCaption.length - TT_CAPTION_LIMIT);
+    add("err", "TIKTOK", "TIKTOK", `With the hashtags, the TikTok caption is ${over} over TikTok's limit of ${n(TT_CAPTION_LIMIT)}. Remove ${over} or some hashtags.`);
+  }
+  if (tt && ttOwn.length > TT_CAPTION_LIMIT) {
     add(
       "err",
       ttCapField,
       "TIKTOK",
-      `This caption is ${chars(ttCaption.length - TT_CAPTION_LIMIT)} over TikTok's limit of ${n(TT_CAPTION_LIMIT)}. ${t.tiktok.on ? "Shorten it." : "Shorten it, or write a shorter one just for TikTok."}`,
+      `This caption is ${chars(ttOwn.length - TT_CAPTION_LIMIT)} over TikTok's limit of ${n(TT_CAPTION_LIMIT)}. ${t.tiktok.on ? "Shorten it." : "Shorten it, or write a shorter one just for TikTok."}`,
       t.tiktok.on ? undefined : "customizeTikTok",
     );
   }
@@ -181,8 +214,11 @@ export function composerIssues(input: {
   if (yt && tagChars > YOUTUBE_TAGS_MAX_CHARS) {
     add("err", "YOUTUBE", "YOUTUBE", `Tags are ${chars(tagChars - YOUTUBE_TAGS_MAX_CHARS)} over YouTube's limit of ${YOUTUBE_TAGS_MAX_CHARS}. Remove some.`);
   }
-  const tags = countHashtags(ytCaption);
-  if (yt && tags > YT_MAX_HASHTAGS) {
+  const tags = countHashtagsInText(ytCaption);
+  if (yt && tags > YT_MAX_HASHTAGS && chips.length) {
+    // The chips pushed it over: block, since YouTube would then drop every hashtag.
+    add("err", "YOUTUBE", "YOUTUBE", `YouTube ignores every hashtag when a video has more than ${YT_MAX_HASHTAGS}. This description has ${tags}: remove ${tags - YT_MAX_HASHTAGS}.`);
+  } else if (yt && tags > YT_MAX_HASHTAGS) {
     add("warn", ytCapField, "YOUTUBE", `YouTube ignores every hashtag when there are more than ${YT_MAX_HASHTAGS}. You have ${tags}.`);
   }
   if (tt && SHORTS.test(ttCaption)) {
@@ -212,8 +248,12 @@ export function buildPostBody(input: {
   youtubeTags?: string[];
   youtubeCategory?: YouTubeCategoryId | "";
   tiktok: TikTokFormValues;
+  /** The hashtag chips. When there are any, each platform is sent its caption with them added. */
+  hashtags?: string[];
 }) {
   const { text: t } = input;
+  const chips = input.hashtags ?? [];
+  const final = finalText(t, chips);
   return {
     requestId: input.requestId,
     videoId: input.videoId,
@@ -225,6 +265,7 @@ export function buildPostBody(input: {
             socialAccountId: a.id,
             platform: a.platform,
             ...(t.youtube.on ? { titleOverride: t.youtube.title, captionOverride: t.youtube.caption } : {}),
+            ...(chips.length ? { captionOverride: final.ytCaption } : {}),
             platformOptions: {
               privacyStatus: input.youtubePrivacy,
               ...(input.youtubeMadeForKids === null ? {} : { madeForKids: input.youtubeMadeForKids }),
@@ -235,7 +276,7 @@ export function buildPostBody(input: {
         : {
             socialAccountId: a.id,
             platform: a.platform,
-            ...(t.tiktok.on ? { captionOverride: t.tiktok.caption } : {}),
+            ...(t.tiktok.on || chips.length ? { captionOverride: final.ttCaption } : {}),
             platformOptions: input.tiktok,
           },
     ),

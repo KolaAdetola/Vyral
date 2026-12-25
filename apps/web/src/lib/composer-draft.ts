@@ -7,7 +7,7 @@
  * TikTok consent is never restored: it is asked again each time, right above Publish.
  */
 import { z } from "zod";
-import { YOUTUBE_CATEGORIES, YOUTUBE_PRIVACY, type YouTubeCategoryId, type YouTubePrivacy } from "@vywal/shared";
+import { YOUTUBE_CATEGORIES, YOUTUBE_PRIVACY, addHashtags, normalizeHashtag, type YouTubeCategoryId, type YouTubePrivacy } from "@vywal/shared";
 import { EMPTY_TEXT, type ComposerText } from "./composer-form";
 import { EMPTY_TIKTOK_FORM, type TikTokFormValues } from "./tiktok-form";
 
@@ -21,6 +21,10 @@ export interface ComposerDraft {
   ytKids: boolean | null;
   ytTags: string;
   ytCategory: YouTubeCategoryId | "";
+  /** Hashtag chips, without "#". */
+  hashtags: string[];
+  /** "Also add as hidden tags". */
+  ytHiddenTags: boolean;
   tiktok: { accountId: string | null; values: TikTokFormValues };
 }
 
@@ -39,6 +43,9 @@ const draftSchema = z.object({
   ytKids: z.boolean().nullable(),
   ytTags: str(2000),
   ytCategory: z.union([z.literal(""), z.enum(Object.keys(YOUTUBE_CATEGORIES) as [YouTubeCategoryId, ...YouTubeCategoryId[]])]),
+  // Drafts saved before the hashtag helper have neither field.
+  hashtags: z.array(str(200)).max(100).default([]),
+  ytHiddenTags: z.boolean().default(false),
   tiktok: z.object({
     accountId: str(100).nullable(),
     values: z.object({
@@ -65,6 +72,7 @@ export function isEmptyDraft(d: ComposerDraft): boolean {
     !t.tiktok.on &&
     !d.ytTags &&
     !d.ytCategory &&
+    d.hashtags.length === 0 &&
     d.ytKids === null
   );
 }
@@ -105,6 +113,9 @@ export function parseDraft(
     ytKids: d.ytKids,
     ytTags: d.ytTags,
     ytCategory: d.ytCategory,
+    // Cleaned again, in case the stored copy was edited: same rules as typing them.
+    hashtags: addHashtags([], d.hashtags.map(normalizeHashtag).filter(Boolean)).tags,
+    ytHiddenTags: d.ytHiddenTags,
     tiktok: ttAccount
       ? { accountId: ttAccount, values: { ...EMPTY_TIKTOK_FORM, ...d.tiktok.values, userConsented: false } }
       : { accountId: null, values: EMPTY_TIKTOK_FORM },
