@@ -44,8 +44,15 @@ let queue: PgBossQueue | undefined;
 
 async function startJobs() {
   const drivers = mockModeInfo();
-  if (drivers.active) log.warn("worker: MOCK MODE", { storage: drivers.storage, platforms: drivers.platforms });
   queue = new PgBossQueue();
+  if (drivers.active) {
+    log.warn("worker: MOCK MODE", {
+      storage: drivers.storage,
+      platforms: drivers.platforms,
+      // Only jobs a mock web app queued: never live jobs, even against the live database.
+      queue: queue.nameFor(QUEUES.publish),
+    });
+  }
   const adapters = createAdapters(
     process.env,
     undefined,

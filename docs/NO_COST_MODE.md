@@ -46,6 +46,14 @@ One `ObjectStorage` interface (server-side, in `@vywal/shared/server` next to `p
 
 The seed script creates a mock-connected YOUTUBE and TIKTOK account in `seed_ws_a` with fake tokens run through `encryptToken`, so nothing needs `connect:youtube`.
 
+## Queues and the database
+
+In mock mode (`PLATFORM_DRIVER=mock` or `STORAGE_DRIVER=local`) the web app and the worker use their own queues: `mock.publish-target`, `mock.fetch-metrics` and `mock.refresh-tokens`. A mock worker therefore never takes a live job, even when `DIRECT_URL` points at the live database, and the real worker never takes a job queued by a mock web app. The worker's MOCK MODE startup log names the queue it listens on.
+
+This protects the queue, not the data: a mock web app pointed at the live database still writes mock accounts and mock posts into the real workspaces it is used in. Point local development at its own database (a separate Supabase project, or local Postgres).
+
+Why: in December 2026 a local mock worker on the live database took two live publish jobs and saved fake `mock_` results on real YouTube and TikTok posts.
+
 ## Tests
 
 - Local storage: a multipart round trip with parts out of order, abort cleanup, expired and tampered tokens.

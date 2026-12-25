@@ -5,6 +5,22 @@
  */
 import { PgBoss, type SendOptions } from "pg-boss";
 import { QUEUES, type JobOptions, type Queue, type QueueName } from "../queue";
+import { mockModeInfo } from "./drivers";
+
+type Env = Record<string, string | undefined>;
+
+/**
+ * Mock mode (PLATFORM_DRIVER=mock or STORAGE_DRIVER=local) uses its own queues. A local mock worker
+ * pointed at the live database would otherwise take live jobs and "publish" them to the fake
+ * platforms, saving fake results on real posts (it happened in December 2026). With the prefix, a
+ * mock worker only ever sees jobs a mock web app queued, and the real worker never sees those.
+ */
+export const MOCK_QUEUE_PREFIX = "mock.";
+
+/** The pg-boss queue that carries this logical queue under these drivers. Pure, so it is unit-tested. */
+export function queueNameFor(name: QueueName, env: Env = process.env): string {
+  return mockModeInfo(env).active ? `${MOCK_QUEUE_PREFIX}${name}` : name;
+}
 
 /**
  * Publish jobs use the `exclusive` policy: at most one queued-or-active job per singletonKey, so
@@ -29,9 +45,11 @@ export function toPgBossOptions(opts: JobOptions = {}): SendOptions {
 
 export class PgBossQueue implements Queue {
   private readonly boss: PgBoss;
+  private readonly env: Env;
   private started: Promise<void> | undefined;
 
-  constructor(connectionString: string | undefined = process.env.DIRECT_URL) {
+  constructor(connectionString: string | undefined = process.env.DIRECT_URL, env: Env = process.env) {
+    this.env = env;
     if (!connectionString) throw new Error("DIRECT_URL is not set (pg-boss needs the direct connection)");
     if (/:6543\b|pgbouncer=true/.test(connectionString)) {
       throw new Error("pg-boss must use DIRECT_URL (port 5432), not the transaction pooler");
@@ -46,7 +64,7 @@ export class PgBossQueue implements Queue {
     this.started ??= (async () => {
       await this.boss.start();
       for (const name of Object.values(QUEUES)) {
-        await this.boss.createQueue(name, { policy: QUEUE_POLICIES[name] });
+        await this.boss.createQueue(this.nameFor(name), { policy: QUEUE_POLICIES[name] });
       }
     })();
     return this.started;
@@ -60,7 +78,7 @@ export class PgBossQueue implements Queue {
 
   async enqueue<T extends object>(name: QueueName, data: T, opts?: JobOptions) {
     await this.start();
-    return this.boss.send(name, data, toPgBossOptions(opts));
+    return this.boss.send(this.nameFor(name), data, toPgBossOptions(opts));
   }
 
   async work<T extends object>(
@@ -69,8 +87,13 @@ export class PgBossQueue implements Queue {
   ): Promise<void> {
     await this.start();
     // batchSize 1: one job per handler call, so one failure never fails another target's job.
-    await this.boss.work<T>(name, { batchSize: 1 }, async ([job]) => {
+    await this.boss.work<T>(this.nameFor(name), { batchSize: 1 }, async ([job]) => {
       if (job) await handler({ id: job.id, data: job.data });
     });
+  }
+
+  /** The pg-boss queue name actually used: prefixed in mock mode (see MOCK_QUEUE_PREFIX). */
+  nameFor(name: QueueName): string {
+    return queueNameFor(name, this.env);
   }
 }
