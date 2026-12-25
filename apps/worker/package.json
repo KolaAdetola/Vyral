@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
-    "build": "tsc",
-    "start": "node dist/index.js",
+    "build": "pnpm --filter @vywal/db generate && tsc --noEmit",
+    "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "connect:youtube": "tsx --env-file-if-exists=../../.env scripts/connect-youtube.ts"
@@ -14,11 +14,11 @@
   "dependencies": {
     "@sentry/node": "11.27.0",
     "@vywal/db": "workspace:*",
-    "@vywal/shared": "workspace:*"
+    "@vywal/shared": "workspace:*",
+    "tsx": "^4"
   },
   "devDependencies": {
     "@types/node": "^20",
-    "tsx": "^4",
     "typescript": "^5",
     "vitest": "^2.1.9"
   }
