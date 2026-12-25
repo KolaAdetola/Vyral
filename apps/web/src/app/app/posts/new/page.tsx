@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { prisma, workspaceDb } from "@vywal/db";
+import { getWorkspaceUsage } from "@/lib/billing";
 import { getCurrentContext } from "@/lib/context";
 import { fmtDate, fmtSize } from "@/lib/format";
 import { stripExtension } from "@/lib/library-view";
@@ -15,7 +16,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 async function ComposerLoader({ searchParams }: { searchParams: SearchParams }) {
   const [ctx, params] = await Promise.all([getCurrentContext(), searchParams]);
   const db = workspaceDb(ctx.workspaceId);
-  const [videos, accounts, workspace, everUploaded] = await Promise.all([
+  const [videos, accounts, workspace, everUploaded, usage] = await Promise.all([
     db.video.findMany({
       where: { status: "READY" },
       orderBy: { createdAt: "desc" },
@@ -30,9 +31,14 @@ async function ComposerLoader({ searchParams }: { searchParams: SearchParams }) 
     // Workspace is not a tenant table; the id comes from the verified context.
     prisma.workspace.findUnique({ where: { id: ctx.workspaceId }, select: { name: true } }),
     db.video.count({ take: 1 }),
+    getWorkspaceUsage(ctx),
   ]);
   return (
     <Composer
+      workspaceId={ctx.workspaceId}
+      userId={ctx.userId}
+      usage={{ used: usage.used, limit: usage.limit }}
+      billingEnabled={usage.billingEnabled}
       workspaceName={workspace?.name ?? "Workspace"}
       initialVideoId={typeof params.video === "string" ? params.video : undefined}
       firstUpload={everUploaded === 0}

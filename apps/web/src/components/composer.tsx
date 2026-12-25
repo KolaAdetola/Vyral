@@ -21,9 +21,10 @@ import {
   ChevronDown,
   CircleAlert,
   CircleCheck,
-  Info,
   Link as LinkIcon,
   LoaderCircle,
+  Lock,
+  MessageSquare,
   Pencil,
   Plus,
   RotateCcw,
@@ -48,6 +49,8 @@ import {
   viewTikTokForm,
   type TikTokFormValues,
 } from "@/lib/tiktok-form";
+import { draftKey, isEmptyDraft, parseDraft, serializeDraft, type ComposerDraft } from "@/lib/composer-draft";
+import { LEGAL_CONTACT_EMAIL } from "@/lib/site";
 import {
   EMPTY_TEXT,
   MADE_FOR_KIDS_HELP_URL,
@@ -67,6 +70,7 @@ import {
   removeShorts,
   schemaProblem,
   strictLimit,
+  summaryLine,
   titleFromVideoName,
   visibleIssues,
   type ChecklistItem,
@@ -85,6 +89,7 @@ import { VideoUpload, type UploadedVideo } from "@/components/video-upload";
 import {
   Alert,
   Avatar,
+  Badge,
   Button,
   Card,
   Checkbox,
@@ -125,6 +130,9 @@ const PLATFORMS: ComposerPlatform[] = ["YOUTUBE", "TIKTOK"];
 const NAME: Record<ComposerPlatform, string> = { YOUTUBE: "YouTube", TIKTOK: "TikTok" };
 /** The design's default visibility for YouTube; "private" while Vywal is unaudited (the only option then). */
 const defaultYtPrivacy = (privateOnly: boolean): YouTubePrivacy => (privateOnly ? "private" : "public");
+
+/** Stands in for the real id in the in-browser schema check; the real one is made on Publish. */
+const CHECK_ONLY_REQUEST_ID = "00000000-0000-4000-8000-000000000000";
 
 /** The consent line shown while TikTok's settings load (the same words the form uses without branded content). */
 const DEFAULT_TT_CONSENT = {
@@ -170,6 +178,10 @@ export function Composer({
   firstUpload = false,
   youtubePrivateOnly = true,
   tiktokPrivateOnly = true,
+  workspaceId,
+  userId,
+  usage,
+  billingEnabled = false,
 }: {
   videos: ComposerVideo[];
   accounts: ComposerAccount[];
@@ -181,6 +193,13 @@ export function Composer({
   youtubePrivateOnly?: boolean;
   /** Until TikTok audits Vywal, only "Only me" can be picked. */
   tiktokPrivateOnly?: boolean;
+  /** For the draft's storage key: one draft per workspace and user, in this browser. */
+  workspaceId: string;
+  userId: string;
+  /** This month's posts against the plan, shown quietly under Publish. limit null = unlimited. */
+  usage?: { used: number; limit: number | null };
+  /** BILLING_ENABLED: without it there are no plan links to follow. */
+  billingEnabled?: boolean;
 }) {
   const [videos, setVideos] = useState(initialVideos);
   const [videoId, setVideoId] = useState(initialVideos.some((v) => v.id === initialVideoId) ? initialVideoId! : "");
@@ -198,13 +217,20 @@ export function Composer({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<{ message: string; errorType?: string; platform?: ComposerPlatform } | null>(null);
   const [postId, setPostId] = useState<string | null>(null);
-  // One id per Publish sequence: a double tap or a retried request returns the same post.
-  const [requestId, setRequestId] = useState(newRequestId);
+  // One id per Publish sequence: a double tap or a retried request returns the same post. Made on
+  // the first Publish, not while rendering (Next refuses random values during prerender).
+  const [requestId, setRequestId] = useState<string | null>(null);
   // Calm validation: nothing is red until the user leaves a field or tries to publish.
   const [attempted, setAttempted] = useState(false);
   const [touched, setTouched] = useState<ReadonlySet<IssueField>>(() => new Set());
   const [attemptTick, setAttemptTick] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
+  // Draft: restored once on mount, then saved a moment after each change.
+  const storageKey = draftKey(workspaceId, userId);
+  const [draftReady, setDraftReady] = useState(false);
+  const [saveState, setSaveState] = useState<"idle" | "saved" | "restored">("idle");
+  // What's in storage now; the form differs from it while a save is pending ("Saving…").
+  const [savedAs, setSavedAs] = useState<string | null>(null);
 
   const video = videos.find((v) => v.id === videoId) ?? null;
   const picked = selected.map((id) => accounts.find((a) => a.id === id)).filter((a): a is ComposerAccount => !!a);
@@ -227,7 +253,7 @@ export function Composer({
   const errors = issues.filter((i) => i.level === "err");
   const body = video
     ? buildPostBody({
-        requestId,
+        requestId: requestId ?? CHECK_ONLY_REQUEST_ID,
         videoId: video.id,
         text,
         accounts: picked,
@@ -313,6 +339,77 @@ export function Composer({
     if (kind === "removeShorts") edit({ ...text, tiktok: { ...text.tiktok, caption: removeShorts(text.tiktok.caption) } });
   }
 
+  // Restore the draft, if this browser has one for this workspace and user.
+  useEffect(() => {
+    let stored: string | null = null;
+    try {
+      stored = window.localStorage.getItem(storageKey);
+    } catch {
+      // Storage blocked (private mode): the composer just works without drafts.
+    }
+    const d = parseDraft(stored, {
+      videoIds: new Set(initialVideos.map((v) => v.id)),
+      accountIds: new Set(accounts.filter((a) => a.status === "ACTIVE").map((a) => a.id)),
+      youtubePrivateOnly,
+    });
+    // Runs once, after hydration, so the server and first client render match.
+    /* eslint-disable react-hooks/set-state-in-effect */
+    if (d && !isEmptyDraft(d)) {
+      if (!initialVideoId) setVideoId(d.videoId);
+      setText(d.text);
+      setSelected(d.selected);
+      setYtPrivacy(d.ytPrivacy);
+      setYtKids(d.ytKids);
+      setYtTags(d.ytTags);
+      setYtCategory(d.ytCategory);
+      setTtForm(d.tiktok);
+      setSavedAs(serializeDraft(d));
+      setSaveState("restored");
+    }
+    setDraftReady(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+    // Only on mount: later changes are the user's, not the stored draft's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const draft: ComposerDraft = {
+    videoId,
+    text,
+    selected,
+    ytPrivacy,
+    ytKids,
+    ytTags,
+    ytCategory,
+    tiktok: ttForm,
+  };
+  const serialized = serializeDraft(draft);
+  const empty = isEmptyDraft(draft);
+  const pendingSave = draftReady && !postId && serialized !== savedAs && !(empty && savedAs === null);
+  useEffect(() => {
+    if (!draftReady || postId) return;
+    const timer = window.setTimeout(() => {
+      try {
+        if (empty) window.localStorage.removeItem(storageKey);
+        else window.localStorage.setItem(storageKey, serialized);
+        setSavedAs(empty ? null : serialized);
+        setSaveState(empty ? "idle" : "saved");
+      } catch {
+        setSaveState("idle");
+      }
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [serialized, empty, draftReady, postId, storageKey]);
+
+  function clearDraft() {
+    try {
+      window.localStorage.removeItem(storageKey);
+    } catch {
+      // nothing stored
+    }
+    setSavedAs(null);
+    setSaveState("idle");
+  }
+
   function addUploaded(v: UploadedVideo) {
     const entry = { id: v.id, label: v.name, durationSec: v.durationSec, sizeText: v.sizeText };
     setVideos((list) => [entry, ...list.filter((x) => x.id !== v.id)]);
@@ -330,8 +427,11 @@ export function Composer({
     }
     setSubmitting(true);
     setSubmitError(null);
+    const id = requestId ?? newRequestId();
+    setRequestId(id);
     try {
-      const { postId } = await postJson<{ postId: string }>("/api/posts", body);
+      const { postId } = await postJson<{ postId: string }>("/api/posts", { ...body, requestId: id });
+      clearDraft();
       setPostId(postId);
     } catch (e) {
       const err = e as Error & { errorType?: string };
@@ -343,7 +443,14 @@ export function Composer({
     }
   }
 
+  /** "Discard draft": back to an empty form, and forget the stored draft. */
+  function discardDraft() {
+    startOver();
+    setVideoId("");
+  }
+
   function startOver() {
+    clearDraft();
     setPostId(null);
     setText(EMPTY_TEXT);
     setSelected([]);
@@ -353,7 +460,7 @@ export function Composer({
     setOpenCards({});
     setYtKids(null);
     setTtForm({ accountId: null, values: EMPTY_TIKTOK_FORM });
-    setRequestId(newRequestId());
+    setRequestId(null);
     setAttempted(false);
     setTouched(new Set());
   }
@@ -366,6 +473,7 @@ export function Composer({
       </Link>
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1.5">
         <h1>New post</h1>
+        {postId ? null : <SaveStatus state={pendingSave ? "saving" : saveState} onDiscard={discardDraft} />}
       </div>
       {firstUpload && videos.length === 0 ? <Kicker className="mt-1">Step 3 of 3 · First upload</Kicker> : null}
     </div>
@@ -463,7 +571,7 @@ export function Composer({
                 <span className="font-normal">· one TikTok account per post</span>
               ) : null}
             </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2">
               {g.list.map((a) => (
                 <AccountChoice key={a.id} account={a} on={selected.includes(a.id)} onToggle={() => toggle(a)} />
               ))}
@@ -475,9 +583,10 @@ export function Composer({
         <Alert tone="danger">Every account here needs reconnecting before you can post.</Alert>
       ) : null}
       {at("accounts")}
-      <div className="flex items-center gap-2 text-[13px] text-muted">
-        <PlatformMark platform="INSTAGRAM" size={16} className="opacity-50" />
-        Instagram is coming soon.
+      <div className="flex min-h-12 items-center gap-3 border border-dashed border-divider px-3 text-sm text-muted">
+        <PlatformMark platform="INSTAGRAM" size={18} className="opacity-60 grayscale" />
+        <span className="flex-1">Instagram is coming soon.</span>
+        <Badge tone="outline">Soon</Badge>
       </div>
     </Card>
   );
@@ -629,56 +738,21 @@ export function Composer({
   const summarySection = (
     <Card as="section" aria-labelledby="summary-h" className="lg:sticky lg:top-4 lg:col-start-1 lg:row-span-2 lg:row-start-2 lg:self-start">
       <h4 id="summary-h">What will happen</h4>
-      {picked.length === 0 ? (
-        <p className="text-sm text-muted">Nothing selected yet. Pick an account.</p>
-      ) : (
-        <ul className="flex flex-col">
+      {picked.length ? (
+        <ul aria-label="Posts" aria-live="polite" className="flex flex-col gap-2">
           {picked.map((a) => {
             const yt = a.platform === "YOUTUBE";
-            const own = issues.filter((i) => i.platform === a.platform);
-            const bad = own.some((i) => i.level === "err") || (!yt && ttChecklist.length > 0);
-            const warned = own.some((i) => i.level === "warn");
-            const caption = yt ? eff.ytCaption : eff.ttCaption;
-            const ttPrivacy = ttValues.privacyLevel ? PRIVACY_LABELS[ttValues.privacyLevel] ?? ttValues.privacyLevel : null;
-            const meta = yt
-              ? `${text.youtube.on ? "Custom" : "Shared"} title and caption · ${YT_PRIVACY_LABELS[ytPrivacy]} · ${
-                  ytKids === null ? "Made for kids: not answered" : ytKids ? "Made for kids" : "Not made for kids"
-                }`
-              : `${text.tiktok.on ? "Custom" : "Shared"} caption · ${ttPrivacy ? `Who can view: ${ttPrivacy}` : "Who can view: not chosen"}`;
             const name = !yt && info ? info.nickname : a.displayName;
             const avatar = !yt && info?.avatarUrl ? info.avatarUrl : a.avatarUrl;
             return (
-              <li key={a.id} className="flex flex-col gap-1.5 border-b border-divider py-3 first:pt-0">
-                <div className="flex items-center gap-2.5">
-                  <Avatar src={avatar} name={name} size={32} platform={a.platform} />
-                  <span className="flex min-w-0 flex-1 flex-col leading-snug">
-                    <span className="truncate font-medium">{name}</span>
-                    <span className="text-xs text-muted">
-                      {NAME[a.platform]} · {meta}
-                    </span>
-                  </span>
-                  <span className={cx("inline-flex items-center gap-1 text-xs font-semibold", bad ? "text-muted" : "text-ok")}>
-                    {bad ? null : <CircleCheck size={16} aria-hidden />}
-                    {bad ? "Not ready yet" : warned ? "Ready, see the note" : "Ready"}
-                  </span>
-                </div>
-                {yt ? <div className="text-sm font-semibold [overflow-wrap:anywhere]">{eff.ytTitle || "(no title)"}</div> : null}
-                <div className="text-[13px] text-pretty [overflow-wrap:anywhere]">
-                  {caption ? (caption.length > 180 ? `${caption.slice(0, 180)}…` : caption) : <span className="text-muted">(no caption)</span>}
-                </div>
-                <div className="flex items-center gap-1.5 text-xs text-muted">
-                  <Info size={13} aria-hidden />
-                  {yt
-                    ? youtubePrivateOnly
-                      ? "Posts as private until Google approves Vywal."
-                      : `Posts as ${YT_PRIVACY_LABELS[ytPrivacy].toLowerCase()}.`
-                    : "May post as private until TikTok approves Vywal."}
-                </div>
+              <li key={a.id} className="flex min-h-9 items-center gap-2.5 text-sm">
+                <Avatar src={avatar} name={name} size={28} platform={a.platform} />
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{summaryLine(name, a.platform, yt ? ytVisibility : ttVisibility)}</span>
               </li>
             );
           })}
         </ul>
-      )}
+      ) : null}
 
       <Checklist items={checklist} />
 
@@ -689,9 +763,11 @@ export function Composer({
           action={
             submitError.errorType === PLAN_LIMIT_ERROR ? (
               <span className="flex flex-wrap gap-2">
-                <Link href="/app/billing" className={buttonClass("secondary", "min-h-9 bg-background text-sm")}>
-                  See plans
-                </Link>
+                {billingEnabled ? (
+                  <Link href="/app/billing" className={buttonClass("secondary", "min-h-9 bg-background text-sm")}>
+                    See plans
+                  </Link>
+                ) : null}
                 <Button type="button" variant="secondary" disabled className="min-h-9 text-sm">
                   Coming soon
                 </Button>
@@ -740,6 +816,13 @@ export function Composer({
         onClick={publish}
         label={picked.length ? `Publish to ${picked.length} account${picked.length > 1 ? "s" : ""}` : "Publish"}
       />
+      {usage ? (
+        <p className="text-[13px] text-muted tabular-nums">
+          {usage.limit === null
+            ? `${usage.used} post${usage.used === 1 ? "" : "s"} this month`
+            : `${usage.used} of ${usage.limit} posts used this month`}
+        </p>
+      ) : null}
     </Card>
   );
 
@@ -758,6 +841,13 @@ export function Composer({
         </div>
         {summarySection}
       </div>
+      <a
+        href={`mailto:${LEGAL_CONTACT_EMAIL}?subject=${encodeURIComponent("Vywal beta feedback")}`}
+        className="inline-flex min-h-11 items-center gap-2 self-start text-sm text-muted no-underline hover:text-foreground"
+      >
+        <MessageSquare size={16} aria-hidden />
+        Share feedback
+      </a>
     </>
   );
 }
@@ -801,10 +891,7 @@ function AccountChoice({ account: a, on, onToggle }: { account: ComposerAccount;
           </span>
         </span>
         {on ? (
-          <span aria-hidden className="ml-auto inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-accent-700">
-            <CircleCheck size={16} />
-            Selected
-          </span>
+          <CircleCheck size={18} aria-hidden className="ml-auto shrink-0 text-accent-700" />
         ) : null}
       </button>
       {!usable ? (
@@ -926,7 +1013,14 @@ function YouTubePanel({
         <span id={ids.vis} className="text-sm font-medium">
           Visibility
         </span>
-        <div role="radiogroup" aria-labelledby={ids.vis} aria-describedby={privateOnly ? `${ids.vis}-note` : undefined} className="flex border border-divider">
+        {privateOnly ? (
+          /* One allowed value: show it as a fact, not as a one-button choice that looks like a call to action. */
+          <div aria-labelledby={ids.vis} aria-describedby={`${ids.vis}-note`} role="group" className="flex min-h-11 items-center gap-2 border border-divider px-3 text-sm">
+            <Lock size={16} aria-hidden className="text-muted" />
+            {YT_PRIVACY_LABELS.private}
+          </div>
+        ) : (
+        <div role="radiogroup" aria-labelledby={ids.vis} className="flex border border-divider">
           {options.map((p) => (
             <button
               key={p}
@@ -943,6 +1037,7 @@ function YouTubePanel({
             </button>
           ))}
         </div>
+        )}
         {privateOnly ? (
           <p id={`${ids.vis}-note`} className="text-[13px] text-muted">
             Public posting unlocks after Google&apos;s review.
@@ -1162,7 +1257,8 @@ function IssueList({ id, issues, onFix }: { id: string; issues: Issue[]; onFix: 
           >
             <Icon size={18} aria-hidden className={cx("shrink-0", err ? "text-err" : "text-warn")} />
             <span className="min-w-0 flex-[1_1_180px] text-pretty">
-              <strong className={err ? "text-err" : "text-warn"}>{err ? "Must fix" : "Heads up"}:</strong> {i.text}
+              {err ? <span className="sr-only">Error: </span> : <strong className="text-warn">Heads up: </strong>}
+              {i.text}
             </span>
             {i.fix ? (
               <button type="button" onClick={() => onFix(i.fix!)} className={buttonClass("secondary", "min-h-9 bg-background text-sm")}>
@@ -1247,6 +1343,24 @@ function PublishButton({
         <p id={hintId} className="text-[13px] text-pretty text-muted">
           {hint}
         </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** "Saving…" / "Saved" at the top right of the title, read out politely, with a way to start over. */
+function SaveStatus({ state, onDiscard }: { state: "idle" | "saving" | "saved" | "restored"; onDiscard: () => void }) {
+  const label = state === "saving" ? "Saving…" : state === "saved" ? "Saved" : state === "restored" ? "Draft restored" : "";
+  return (
+    <div className="flex min-h-11 items-center gap-3 text-[13px] text-muted">
+      <span role="status" aria-live="polite" className="inline-flex items-center gap-1.5">
+        {state === "saved" || state === "restored" ? <Check size={14} aria-hidden /> : null}
+        {label}
+      </span>
+      {state !== "idle" ? (
+        <button type="button" onClick={onDiscard} className="min-h-11 cursor-pointer px-1 text-[13px] text-accent-700 underline hover:text-accent">
+          Discard draft
+        </button>
       ) : null}
     </div>
   );
