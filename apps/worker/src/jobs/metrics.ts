@@ -82,7 +82,13 @@ export function handleMetrics(deps: MetricsDeps) {
       deps.log.info("metrics: saved", ctx);
     } catch (e) {
       const err = toPlatformError(e);
-      deps.log.warn("metrics: failed", { ...ctx, errorType: err.type, platformCode: err.platformCode, willRetry: err.retryable });
+      deps.log.warn("metrics: failed", {
+        ...ctx,
+        errorType: err.type,
+        platformCode: err.platformCode,
+        platformMessage: err.platformMessage,
+        willRetry: err.retryable,
+      });
       // pg-boss retries transient failures (METRICS_JOB_OPTIONS); the rest just skip this snapshot.
       // A fresh error, so nothing platform-specific is stored with the job.
       if (err.retryable) throw new Error(`${err.type}: ${err.message}`);

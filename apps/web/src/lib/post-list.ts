@@ -135,7 +135,7 @@ export function prismaRetryStore(ctx: WorkspaceContext): RetryStore {
       const r = await db.postTarget.updateMany({
         where: { id: targetId, status: "FAILED" },
         // A fresh set of attempts for the publish job's retry budget.
-        data: { status: "QUEUED", attempts: 0, errorType: null, errorMessage: null, platformStatus: null },
+        data: { status: "QUEUED", attempts: 0, errorType: null, errorMessage: null, errorCode: null, platformStatus: null },
       });
       return r.count;
     },

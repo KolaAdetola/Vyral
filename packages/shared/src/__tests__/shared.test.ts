@@ -223,3 +223,27 @@ describe("thumbnails", () => {
     expect(thumbnailKey("ws1", "v1")).toBe("ws/ws1/thumbs/v1.jpg");
   });
 });
+
+describe("error codes for failures outside the platform", () => {
+  it("toPlatformError names an unexpected error without keeping its message", async () => {
+    const { toPlatformError } = await import("../errors");
+    const e = toPlatformError(new TypeError("Failed to parse URL from https://x.example/v?X-Amz-Signature=SECRET"));
+    expect(e).toMatchObject({ type: "UNKNOWN", platformCode: "unexpected_TypeError", platformMessage: undefined });
+    const sys = Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
+    expect(toPlatformError(sys).platformCode).toBe("unexpected_Error_ECONNRESET");
+    expect(toPlatformError("a string").platformCode).toBe("unexpected_string");
+  });
+
+  it("getAdapter throws a PlatformError with adapter_not_configured", async () => {
+    const { getAdapter } = await import("../adapter");
+    const { PlatformError } = await import("../errors");
+    let thrown: unknown;
+    try {
+      getAdapter({}, "TIKTOK");
+    } catch (e) {
+      thrown = e;
+    }
+    expect(thrown).toBeInstanceOf(PlatformError);
+    expect(thrown).toMatchObject({ type: "UNKNOWN", platformCode: "adapter_not_configured" });
+  });
+});

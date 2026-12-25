@@ -76,6 +76,11 @@ describe("mapTikTokError", () => {
     ["internal_error", "PLATFORM_DOWN"],
     ["internal", "PLATFORM_DOWN"],
     ["spam_risk_user_banned_from_posting", "UNKNOWN"],
+    ["scope_permission_missed", "AUTH_EXPIRED"],
+    ["invalid_params", "INVALID_MEDIA"],
+    ["invalid_file_upload", "INVALID_MEDIA"],
+    ["invalid_publish_id", "UNKNOWN"],
+    ["token_not_authorized_for_specified_publish_id", "UNKNOWN"],
   ];
   it.each(cases)("%s -> %s", (code, type) => {
     const e = mapTikTokError(code);
@@ -96,6 +101,31 @@ describe("mapTikTokError", () => {
     expect(mapTikTokError("internal_error").retryable).toBe(true);
     expect(mapTikTokError("access_token_invalid").retryable).toBe(false);
     expect(mapTikTokError("invalid_param").retryable).toBe(false);
+  });
+});
+
+describe("mapTikTokError: codes and messages", () => {
+  it("keeps TikTok's code, and the HTTP status when there is no code", () => {
+    expect(mapTikTokError("some_new_code").platformCode).toBe("some_new_code");
+    expect(mapTikTokError("some_new_code").type).toBe("UNKNOWN");
+    expect(mapTikTokError(undefined, { httpStatus: 502 })).toMatchObject({ type: "PLATFORM_DOWN", platformCode: "http_502" });
+    expect(mapTikTokError(undefined, { httpStatus: 401 })).toMatchObject({ type: "AUTH_EXPIRED", platformCode: "http_401" });
+  });
+
+  it("gives the requested cases a clear message", () => {
+    expect(mapTikTokError("scope_not_authorized").message).toMatch(/permission to post.*Reconnect TikTok/);
+    expect(mapTikTokError("unaudited_client_can_only_post_to_private_accounts").message).toMatch(/only accepts private posts.*Only me/);
+    expect(mapTikTokError("invalid_file_upload").message).toMatch(/MP4 or MOV/);
+    expect(mapTikTokError("access_token_invalid").message).toMatch(/expired.*Reconnect/);
+    expect(mapTikTokError("rate_limit_exceeded", { retryAfterSec: 30 })).toMatchObject({ type: "RATE_LIMITED", retryAfterSec: 30, retryable: true });
+  });
+
+  it("keeps TikTok's message for logs, redacted and capped", () => {
+    const fakeToken = "act.abcdefghijkl123"; // not a real token: checks that token-shaped text is redacted
+    const e = mapTikTokError("access_token_invalid", { platformMessage: `bad token Bearer ${fakeToken} ${"x".repeat(400)}` });
+    expect(e.platformMessage).toContain("[redacted]");
+    expect(e.platformMessage).not.toContain(fakeToken);
+    expect(e.platformMessage!.length).toBeLessThanOrEqual(300);
   });
 });
 
@@ -171,6 +201,44 @@ describe("real TikTok client (faked fetch, no network)", () => {
     }) as unknown as typeof fetch;
     return { f, calls };
   }
+
+  it("an Open API error keeps TikTok's code, message and log_id", async () => {
+    const { f } = fakeFetch([
+      {
+        status: 401,
+        body: {
+          data: {},
+          error: { code: "scope_not_authorized", message: "The user did not authorize the scope required.", log_id: "202612251304ABC" },
+        },
+      },
+    ]);
+    const err = await createRealTikTokApi({ ...cfg, usePkce: false, fetch: f }).creatorInfo("act.tok").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PlatformError);
+    expect(err).toMatchObject({
+      type: "AUTH_EXPIRED",
+      platformCode: "scope_not_authorized",
+      platformMessage: "The user did not authorize the scope required. | log_id 202612251304ABC",
+    });
+  });
+
+  it("an OAuth error keeps error and error_description", async () => {
+    const { f } = fakeFetch([{ status: 400, body: { error: "invalid_grant", error_description: "Refresh token is invalid or expired.", log_id: "L1" } }]);
+    const err = await createRealTikTokApi({ ...cfg, usePkce: false, fetch: f }).refresh("rft.old").catch((e: unknown) => e);
+    expect(err).toMatchObject({ type: "AUTH_EXPIRED", platformCode: "invalid_grant", platformMessage: "Refresh token is invalid or expired. | log_id L1" });
+  });
+
+  it("a body that isn't JSON is a PlatformError with a code, not a SyntaxError", async () => {
+    const api = (responses: Parameters<typeof fakeFetch>[0]) => createRealTikTokApi({ ...cfg, usePkce: false, fetch: fakeFetch(responses).f });
+    await expect(api([{ status: 502, text: "<html>Bad Gateway</html>" }]).creatorInfo("act.tok")).rejects.toMatchObject({
+      type: "PLATFORM_DOWN",
+      platformCode: "http_502",
+    });
+    await expect(api([{ status: 200, text: "<html>oops</html>" }]).creatorInfo("act.tok")).rejects.toMatchObject({
+      type: "PLATFORM_DOWN",
+      platformCode: "invalid_response",
+    });
+    await expect(api([{ status: 200, text: "not json" }]).refresh("rft.old")).rejects.toMatchObject({ platformCode: "invalid_response" });
+  });
 
   it("queries public video counts with video.list", async () => {
     const { f, calls } = fakeFetch([

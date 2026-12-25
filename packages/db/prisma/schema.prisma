@@ -290,6 +290,9 @@ model PostTarget {
   externalPostUrl String?            @map("external_post_url")
   errorType       PlatformErrorType? @map("error_type")
   errorMessage    String?            @map("error_message") @db.Text
+  // The platform's own error code (e.g. TikTok's scope_not_authorized), or one of ours such as
+  // token_decrypt_failed. For support and logs; errorMessage is what the user sees. Never a token.
+  errorCode       String?            @map("error_code")
   attempts        Int                @default(0)
   publishedAt     DateTime?          @map("published_at")
   createdAt       DateTime           @default(now()) @map("created_at")

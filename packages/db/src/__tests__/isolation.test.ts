@@ -120,6 +120,19 @@ describe.skipIf(!url)("workspaceDb isolation (real database)", () => {
     expect(target?.status).toBe("QUEUED");
   });
 
+  it("A cannot write an error code onto B's post target (the worker's markError path)", async () => {
+    const a = db.workspaceDb(ids.wsA);
+    await expect(
+      a.postTarget.update({
+        where: { id: ids.targetB },
+        data: { status: "FAILED", errorType: "UNKNOWN", errorMessage: "x", errorCode: "scope_not_authorized" },
+      }),
+    ).rejects.toThrow();
+    const target = await db.prisma.postTarget.findUnique({ where: { id: ids.targetB } });
+    expect(target?.errorCode).toBeNull();
+    expect(target?.status).toBe("QUEUED");
+  });
+
   it("create is forced into A even if B's id is passed", async () => {
     const a = db.workspaceDb(ids.wsA);
     const v = await a.video.create({

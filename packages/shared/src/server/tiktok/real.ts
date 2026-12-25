@@ -1,6 +1,7 @@
 /**
  * Real TikTok driver: plain fetch against TikTok's v2 API. Not called until the sandbox run
- * (docs/TIKTOK.md). Never logs tokens or bodies; errors carry only TikTok's error code.
+ * (docs/TIKTOK.md). Never logs tokens or bodies; errors carry TikTok's error code, and its error
+ * message and log_id (redacted, for logs), never the rest of the body.
  */
 import { PlatformError } from "../../errors";
 import type { TikTokApi, TikTokCreatorInfo, TikTokPublishStatus, TikTokTokens, TikTokVideoStats } from "./api";
@@ -44,6 +45,30 @@ export function parseTikTokJson(text: string): Json {
   return text ? (JSON.parse(quoted) as Json) : {};
 }
 
+/** A body we can't parse (an HTML error page, an empty 502) is undefined, not a thrown SyntaxError. */
+async function readJson(res: Response): Promise<Json | undefined> {
+  const text = await res.text().catch(() => "");
+  try {
+    return parseTikTokJson(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** TikTok's own description of an error plus its log_id (which TikTok support asks for). Logs only. */
+function describe(message: unknown, logId: unknown): string | undefined {
+  const parts = [typeof message === "string" ? message.trim() : "", typeof logId === "string" && logId ? `log_id ${logId}` : ""];
+  return parts.filter(Boolean).join(" | ") || undefined;
+}
+
+/** No JSON at all: judge by HTTP status; a 2xx we can't read is TikTok misbehaving, so retry. */
+function unreadable(res: Response): PlatformError {
+  if (!res.ok) return mapTikTokError(undefined, { httpStatus: res.status, retryAfterSec: retryAfter(res) });
+  return new PlatformError("PLATFORM_DOWN", "TikTok sent a response Vywal couldn't read. Vywal will try again.", {
+    platformCode: "invalid_response",
+  });
+}
+
 function toTokens(d: Json): TikTokTokens {
   const now = Date.now();
   return {
@@ -74,11 +99,13 @@ export function createRealTikTokApi(cfg: TikTokRealConfig): TikTokApi {
       headers: { "Content-Type": "application/x-www-form-urlencoded", "Cache-Control": "no-cache" },
       body: new URLSearchParams(form),
     });
-    const json = parseTikTokJson(await res.text().catch(() => ""));
+    const json = await readJson(res);
+    if (!json) throw unreadable(res);
     if (!res.ok || typeof json.error === "string") {
       throw mapTikTokError(typeof json.error === "string" ? json.error : undefined, {
         httpStatus: res.status,
         retryAfterSec: retryAfter(res),
+        platformMessage: describe(json.error_description, json.log_id),
       });
     }
     return json;
@@ -91,9 +118,17 @@ export function createRealTikTokApi(cfg: TikTokRealConfig): TikTokApi {
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json; charset=UTF-8" },
       body: body ? JSON.stringify(body) : undefined,
     });
-    const json = parseTikTokJson(await res.text().catch(() => ""));
-    const code = (json.error as Json | undefined)?.code as string | undefined;
-    if (!res.ok || code !== "ok") throw mapTikTokError(code, { httpStatus: res.status, retryAfterSec: retryAfter(res) });
+    const json = await readJson(res);
+    if (!json) throw unreadable(res);
+    const error = (json.error ?? {}) as Json;
+    const code = typeof error.code === "string" ? error.code : undefined;
+    if (!res.ok || code !== "ok") {
+      throw mapTikTokError(code, {
+        httpStatus: res.status,
+        retryAfterSec: retryAfter(res),
+        platformMessage: describe(error.message, error.log_id),
+      });
+    }
     return (json.data as Json | undefined) ?? {};
   }
 
