@@ -24,7 +24,14 @@ import {
   type TokenRefreshResult,
   type ValidationIssue,
 } from "@vywal/shared";
-import { mapTikTokError, planChunks, type ChunkPlan, type TikTokApi, type TikTokPostInfo } from "@vywal/shared/server";
+import {
+  lastChunkSize,
+  mapTikTokError,
+  planChunks,
+  type ChunkPlan,
+  type TikTokApi,
+  type TikTokPostInfo,
+} from "@vywal/shared/server";
 
 export const TIKTOK_POLL_INTERVAL_MS = 5_000; // status/fetch allows 30 per minute
 export const TIKTOK_POLL_TIMEOUT_MS = 10 * 60_000;
@@ -99,8 +106,12 @@ export async function* readPlannedChunks(body: ReadableStream<Uint8Array>, plan:
   }
 }
 
+/** Numbers only: never URLs, tokens or platform bodies. */
+export type TikTokPlanLog = (msg: string, fields: Record<string, number>) => void;
+
 export interface TikTokAdapterOptions {
   api: TikTokApi;
+  log?: TikTokPlanLog;
   fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
@@ -111,6 +122,7 @@ export interface TikTokAdapterOptions {
 export class TikTokAdapter implements PlatformAdapter {
   readonly platform = "TIKTOK" as const;
   private readonly api: TikTokApi;
+  private readonly log: TikTokPlanLog;
   private readonly fetchImpl: typeof fetch;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly now: () => number;
@@ -119,6 +131,7 @@ export class TikTokAdapter implements PlatformAdapter {
 
   constructor(opts: TikTokAdapterOptions) {
     this.api = opts.api;
+    this.log = opts.log ?? (() => {});
     this.fetchImpl = opts.fetch ?? fetch;
     this.sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     this.now = opts.now ?? Date.now;
@@ -142,6 +155,12 @@ export class TikTokAdapter implements PlatformAdapter {
     const postInfo = toPostInfo(target, creator);
 
     const plan = planChunks(video.sizeBytes);
+    this.log("tiktok: upload plan", {
+      video_size: plan.videoSize,
+      chunk_size: plan.chunkSize,
+      total_chunk_count: plan.totalChunkCount,
+      last_chunk_size: lastChunkSize(plan),
+    });
     await onProgress?.("UPLOADING");
     const { publishId, uploadUrl } = await this.api.initFileUpload(token, postInfo, plan);
 

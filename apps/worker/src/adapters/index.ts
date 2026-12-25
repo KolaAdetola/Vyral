@@ -2,7 +2,7 @@
 import type { AdapterRegistry } from "@vywal/shared";
 import { assertDriversAllowed, getTikTokApi, platformDriver, tikTokConfigured } from "@vywal/shared/server";
 import { createMockAdapter, type MockAdapterOptions } from "./mock";
-import { TikTokAdapter } from "./tiktok";
+import { TikTokAdapter, type TikTokPlanLog } from "./tiktok";
 import { createTikTokMockAdapter } from "./tiktok.mock";
 import { YouTubeAdapter } from "./youtube";
 
@@ -12,6 +12,7 @@ export function createAdapters(
   env: Env = process.env,
   mockOptions?: MockAdapterOptions & { stageMs?: number },
   log: (msg: string) => void = () => {},
+  info: TikTokPlanLog = () => {},
 ): AdapterRegistry {
   assertDriversAllowed(env);
   if (platformDriver(env) === "mock") {
@@ -32,7 +33,7 @@ export function createAdapters(
     log("YouTube not configured (YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET): YouTube jobs will fail");
   }
   if (tikTokConfigured(env)) {
-    registry.TIKTOK = new TikTokAdapter({ api: getTikTokApi(env) });
+    registry.TIKTOK = new TikTokAdapter({ api: getTikTokApi(env), log: info });
   } else {
     log("TikTok not configured (TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET, TIKTOK_REDIRECT_URI): TikTok jobs will fail");
   }

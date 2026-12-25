@@ -6,6 +6,7 @@
 import { randomBytes } from "node:crypto";
 import type { TikTokApi, TikTokCreatorInfo, TikTokTokens, TikTokUser } from "./api";
 import { TIKTOK_SCOPES } from "./api";
+import { chunkPlanProblem } from "./chunks";
 import { mapTikTokError } from "./errors";
 
 export const MOCK_AUTHORIZE_PATH = "/mock/tiktok/authorize";
@@ -91,6 +92,10 @@ export function createMockTikTokApi(opts: { now?: () => Date; creatorInfo?: Part
     },
 
     async initFileUpload(_token, _post, plan) {
+      // Like TikTok: a plan that breaks the chunk rules is refused at init.
+      if (chunkPlanProblem(plan)) {
+        throw mapTikTokError("invalid_params", { httpStatus: 400, platformMessage: "The chunk size is invalid" });
+      }
       const publishId = `v_pub_mock_${rand()}`;
       uploads.set(publishId, { total: plan.videoSize, received: 0, done: false });
       return { publishId, uploadUrl: `mock://upload/${publishId}` };

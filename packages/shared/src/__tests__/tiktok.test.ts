@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PlatformError } from "../errors";
+import { VIDEO_LIMITS } from "../limits";
 import {
   codeChallenge,
   createCodeVerifier,
@@ -14,48 +15,108 @@ import {
   planChunks,
   tikTokConfigFromEnv,
   TIKTOK_CHUNK_SIZE,
+  chunkPlanProblem,
+  lastChunkSize,
 } from "../server/tiktok";
 
 const MB = 1024 * 1024;
 
 describe("planChunks (TikTok FILE_UPLOAD rules)", () => {
-  it("sends a video under 5 MB whole, as one chunk", () => {
-    const p = planChunks(3 * MB);
+  /** TikTok's rules, checked on the plan itself rather than trusted from planChunks. */
+  function expectFollowsTikTokRules(size: number) {
+    const p = planChunks(size);
+    expect(chunkPlanProblem(p)).toBeNull();
+    expect(p.videoSize).toBe(size);
+    expect(p.totalChunkCount).toBe(Math.floor(size / p.chunkSize));
+    const lengths = p.chunks.map((c) => c.end - c.start + 1);
+    expect(lengths.reduce((a, b) => a + b, 0)).toBe(size);
+    if (p.totalChunkCount === 1) {
+      expect(p.chunkSize).toBe(size); // a single chunk is the whole video
+    } else {
+      for (const len of lengths.slice(0, -1)) {
+        expect(len).toBe(p.chunkSize);
+        expect(len).toBeGreaterThanOrEqual(5 * MB);
+        expect(len).toBeLessThanOrEqual(64 * MB);
+      }
+    }
+    expect(lengths.at(-1)).toBe(size - p.chunkSize * (p.totalChunkCount - 1));
+    expect(lengths.at(-1)!).toBeLessThanOrEqual(128 * MB);
+    return { ...p, lengths };
+  }
+
+  it("sends a 3 MB video whole, as one chunk", () => {
+    const p = expectFollowsTikTokRules(3 * MB);
     expect(p).toMatchObject({ chunkSize: 3 * MB, totalChunkCount: 1 });
     expect(p.chunks).toEqual([{ start: 0, end: 3 * MB - 1 }]);
   });
 
-  it("sends exactly one chunk's worth as one chunk", () => {
-    expect(planChunks(TIKTOK_CHUNK_SIZE)).toMatchObject({ chunkSize: TIKTOK_CHUNK_SIZE, totalChunkCount: 1 });
+  it("sends a 5 MB video whole, as one chunk", () => {
+    expect(expectFollowsTikTokRules(5 * MB)).toMatchObject({ chunkSize: 5 * MB, totalChunkCount: 1 });
   });
 
-  it("uses floor(size / chunk) and puts the remainder on the LAST chunk", () => {
-    const size = 25 * MB + 123;
-    const p = planChunks(size);
-    expect(p.chunkSize).toBe(10 * MB);
+  it("sends a video of exactly one chunk_size as one chunk", () => {
+    expect(expectFollowsTikTokRules(TIKTOK_CHUNK_SIZE)).toMatchObject({ chunkSize: TIKTOK_CHUNK_SIZE, totalChunkCount: 1 });
+  });
+
+  it("splits a 17 MB video in two instead of declaring one 10 MB chunk", () => {
+    const p = expectFollowsTikTokRules(17 * MB);
     expect(p.totalChunkCount).toBe(2);
-    expect(p.chunks).toEqual([
-      { start: 0, end: 10 * MB - 1 },
-      { start: 10 * MB, end: size - 1 },
-    ]);
+    expect(p.chunkSize).toBe(8.5 * MB);
+    expect(p.lengths).toEqual([8.5 * MB, 8.5 * MB]);
+  });
+
+  it("splits the video TikTok rejected (17,735,495 bytes) into two valid chunks", () => {
+    const size = 17_735_495;
+    const p = expectFollowsTikTokRules(size);
+    expect(p).toMatchObject({ chunkSize: 8_867_747, totalChunkCount: 2 });
+    expect(p.lengths).toEqual([8_867_747, 8_867_748]);
+    // The plan that failed: one 10 MB chunk declared for the whole 17 MB video.
+    const old = { videoSize: size, chunkSize: 10 * MB, totalChunkCount: 1, chunks: [{ start: 0, end: size - 1 }] };
+    expect(chunkPlanProblem(old)).toMatch(/single chunk must be the whole video/);
+  });
+
+  it("uses 10 MB chunks for 49 MB, with the remainder on the last chunk", () => {
+    const p = expectFollowsTikTokRules(49 * MB);
+    expect(p).toMatchObject({ chunkSize: 10 * MB, totalChunkCount: 4 });
+    expect(p.lengths).toEqual([10 * MB, 10 * MB, 10 * MB, 19 * MB]);
+    expect(lastChunkSize(p)).toBe(19 * MB);
+  });
+
+  it("puts a small remainder on the last chunk", () => {
+    const size = 30 * MB + 7;
+    const p = expectFollowsTikTokRules(size);
+    expect(p.totalChunkCount).toBe(3);
+    expect(p.lengths).toEqual([10 * MB, 10 * MB, 10 * MB + 7]);
+    expect(p.chunks.at(-1)).toEqual({ start: 20 * MB, end: size - 1 });
   });
 
   it("covers every byte exactly once for the 200 MB maximum", () => {
-    const size = 200 * MB;
-    const p = planChunks(size);
-    expect(p.totalChunkCount).toBe(20);
+    const p = expectFollowsTikTokRules(VIDEO_LIMITS.maxSizeBytes);
+    expect(p).toMatchObject({ chunkSize: 10 * MB, totalChunkCount: 20 });
     let next = 0;
     for (const c of p.chunks) {
       expect(c.start).toBe(next);
       next = c.end + 1;
     }
-    expect(next).toBe(size);
+    expect(next).toBe(VIDEO_LIMITS.maxSizeBytes);
+  });
+
+  it("follows the rules for every size up to 200 MB, around each chunk boundary", () => {
+    const sizes = new Set<number>([1, 2]);
+    for (let mb = 1; mb <= 200; mb++) for (const d of [-1, 0, 1, 123_457]) sizes.add(mb * MB + d);
+    for (const size of sizes) if (size > 0 && size <= VIDEO_LIMITS.maxSizeBytes) expectFollowsTikTokRules(size);
   });
 
   it("refuses chunk sizes outside 5 to 64 MB and empty videos", () => {
     expect(() => planChunks(100 * MB, 4 * MB)).toThrow();
     expect(() => planChunks(100 * MB, 65 * MB)).toThrow();
     expect(() => planChunks(0)).toThrow();
+  });
+
+  it("still follows the rules with a 64 MB preferred chunk", () => {
+    for (const size of [64 * MB, 64 * MB + 1, 100 * MB, 128 * MB - 1, 200 * MB]) {
+      expect(chunkPlanProblem(planChunks(size, 64 * MB))).toBeNull();
+    }
   });
 });
 
@@ -87,6 +148,14 @@ describe("mapTikTokError", () => {
     expect(e).toBeInstanceOf(PlatformError);
     expect(e.type).toBe(type);
     expect(e.platformCode).toBe(code);
+  });
+
+  it("invalid_params is final and says the upload request was rejected, not the settings", () => {
+    const e = mapTikTokError("invalid_params", { httpStatus: 400, platformMessage: "The chunk size is invalid" });
+    expect(e).toMatchObject({ type: "INVALID_MEDIA", retryable: false, platformCode: "invalid_params" });
+    expect(e.message).toMatch(/rejected the upload request/);
+    expect(e.message).toMatch(/won't be retried automatically/);
+    expect(e.message).not.toMatch(/chunk/i); // TikTok's own wording stays in the logs
   });
 
   it("falls back on the HTTP status for unknown codes", () => {
@@ -172,6 +241,13 @@ describe("mock TikTok client", () => {
     const c = await api.creatorInfo("t");
     expect(c.privacyLevelOptions).toEqual(["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"]);
     expect(c).toMatchObject({ nickname: "mock_creator", stitchDisabled: true, commentDisabled: false, canPostNow: true });
+  });
+
+  it("refuses an invalid chunk plan at init, like TikTok", async () => {
+    const post = { title: "t", privacyLevel: "SELF_ONLY", disableComment: true, disableDuet: true, disableStitch: true, brandContentToggle: false, brandOrganicToggle: false };
+    const bad = { videoSize: 17 * MB, chunkSize: 10 * MB, totalChunkCount: 1, chunks: [{ start: 0, end: 17 * MB - 1 }] };
+    await expect(api.initFileUpload("t", post, bad)).rejects.toMatchObject({ type: "INVALID_MEDIA", platformCode: "invalid_params" });
+    await expect(api.initFileUpload("t", post, planChunks(17 * MB))).resolves.toMatchObject({ uploadUrl: expect.any(String) });
   });
 
   it("goes through init -> chunks -> PUBLISH_COMPLETE", async () => {
@@ -311,6 +387,34 @@ describe("real TikTok client (faked fetch, no network)", () => {
     expect(await api.putChunk("https://up", { start: 4, end: 7, total: 8, body, contentType: "video/mp4" })).toBe("complete");
     expect((calls[1]!.init.headers as Record<string, string>)["Content-Range"]).toBe("bytes 4-7/8");
     await expect(api.putChunk("https://up", { start: 0, end: 3, total: 8, body, contentType: "video/mp4" })).rejects.toMatchObject({ type: "PLATFORM_DOWN" });
+  });
+
+  it("declares the plan at init and sends each chunk's exact Content-Range and Content-Length", async () => {
+    const size = 17_735_495;
+    const plan = planChunks(size);
+    const { f, calls } = fakeFetch([
+      { body: { data: { publish_id: "p1", upload_url: "https://up" }, error: { code: "ok" } } },
+      { status: 206 },
+      { status: 201 },
+    ]);
+    const api = createRealTikTokApi({ ...cfg, usePkce: false, fetch: f });
+    const post = { title: "t", privacyLevel: "SELF_ONLY", disableComment: true, disableDuet: true, disableStitch: true, brandContentToggle: false, brandOrganicToggle: false };
+    await api.initFileUpload("at", post, plan);
+    expect(JSON.parse(String(calls[0]!.init.body)).source_info).toEqual({
+      source: "FILE_UPLOAD",
+      video_size: size,
+      chunk_size: 8_867_747,
+      total_chunk_count: 2,
+    });
+    for (const c of plan.chunks) {
+      const body = new Uint8Array(c.end - c.start + 1);
+      await api.putChunk("https://up", { ...c, total: size, body, contentType: "video/mp4" });
+    }
+    const headers = calls.slice(1).map((c) => c.init.headers as Record<string, string>);
+    expect(headers.map((h) => [h["Content-Range"], h["Content-Length"]])).toEqual([
+      [`bytes 0-8867746/${size}`, "8867747"],
+      [`bytes 8867747-17735494/${size}`, "8867748"],
+    ]);
   });
 
   it("keeps int64 public post ids exact", () => {

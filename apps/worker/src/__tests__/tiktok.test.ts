@@ -152,6 +152,30 @@ describe("TikTokAdapter (real flow against the mock TikTok API, faked storage fe
     expect(r.externalPostId).toMatch(/^mock_post_/);
   });
 
+  it("uploads a 10 to 20 MB video in two chunks and logs the plan as numbers only", async () => {
+    const api = createMockTikTokApi();
+    const put = vi.spyOn(api, "putChunk");
+    const size = 17_735_495; // the size TikTok rejected with "The chunk size is invalid"
+    const logged: [string, Record<string, number>][] = [];
+    const fetchVideo = vi.fn(async () => new Response(new Uint8Array(size)));
+    const adapter = new TikTokAdapter({
+      api,
+      fetch: fetchVideo as unknown as typeof fetch,
+      sleep: async () => {},
+      pollIntervalMs: 1,
+      log: (msg, fields) => logged.push([msg, fields]),
+    });
+    await adapter.publish(input("cap", {}, size));
+    expect(put.mock.calls.map(([, c]) => [c.start, c.end, c.body.byteLength])).toEqual([
+      [0, 8_867_746, 8_867_747],
+      [8_867_747, size - 1, 8_867_748],
+    ]);
+    expect(logged).toEqual([
+      ["tiktok: upload plan", { video_size: size, chunk_size: 8_867_747, total_chunk_count: 2, last_chunk_size: 8_867_748 }],
+    ]);
+    for (const [, fields] of logged) for (const v of Object.values(fields)) expect(typeof v).toBe("number");
+  });
+
   it("resumes from resumeExternalId: no creator_info, no init, no upload", async () => {
     const api = createMockTikTokApi();
     const { publishId } = await api.initFileUpload("t", toPostInfo(input("c").target, await api.creatorInfo("t")), planChunks(1000));

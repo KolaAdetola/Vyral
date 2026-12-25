@@ -11,6 +11,10 @@ const RECONNECT_SCOPE =
   "Vywal doesn't have permission to post to this TikTok account. Reconnect TikTok and allow posting when TikTok asks.";
 const TOKEN_EXPIRED = "Your TikTok connection has expired. Reconnect TikTok and try again.";
 const BAD_SETTINGS = "TikTok rejected the post settings. Check them and try again.";
+// invalid_params covers the upload request as well as the settings (e.g. "The chunk size is invalid"):
+// retrying the same request fails the same way, so it is final and the user posts again.
+const BAD_REQUEST =
+  "TikTok rejected the upload request, so this post wasn't published and won't be retried automatically. Post it again, and contact support if it keeps happening.";
 const BAD_FILE = "TikTok couldn't accept this video file. Upload an MP4 or MOV and try again.";
 const RATE_LIMITED = "TikTok is limiting requests right now. Vywal will try again shortly.";
 const TIKTOK_DOWN = "TikTok is having problems right now. Vywal will try again.";
@@ -29,8 +33,8 @@ const BY_CODE: Record<string, [PlatformErrorType, string]> = {
   spam_risk_too_many_pending_share: ["RATE_LIMITED", "Too many TikTok posts are still processing. Try again later."],
   reached_active_user_cap: ["RATE_LIMITED", "Vywal has reached TikTok's daily limit for new creators. Try again tomorrow."],
   // The request or the video won't be accepted as is
-  invalid_param: ["INVALID_MEDIA", BAD_SETTINGS],
-  invalid_params: ["INVALID_MEDIA", BAD_SETTINGS],
+  invalid_param: ["INVALID_MEDIA", BAD_REQUEST],
+  invalid_params: ["INVALID_MEDIA", BAD_REQUEST],
   privacy_level_option_mismatch: ["INVALID_MEDIA", "That privacy option isn't available for this TikTok account. Choose another."],
   unaudited_client_can_only_post_to_private_accounts: [
     "INVALID_MEDIA",
