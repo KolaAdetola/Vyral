@@ -1,64 +1,54 @@
 /**
- * The three sign-in emails. Plain text first (it's what most clients preview), plus minimal HTML
- * with no colours or images, so they read the same in every client. Copy follows the design's voice:
- * short, says what to do and what happens if you ignore it.
+ * The three sign-in emails, all in the shared Vywal layout (email-layout.ts), each with a
+ * plain-text version. Copy follows the design's voice: short, says what to do and what happens if
+ * you ignore it. The site's address comes from the link itself, which email.ts builds from APP_URL.
  */
 import type { EmailMessage } from "./email";
+import { renderEmail } from "./email-layout";
 
-const escape = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-
-function html(paragraphs: string[], link: { href: string; label: string }): string {
-  const body = paragraphs.map((p) => `<p>${escape(p)}</p>`).join("\n");
-  return `<!doctype html><html><body style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5">
-${body}
-<p><a href="${escape(link.href)}">${escape(link.label)}</a></p>
-<p style="font-size:13px">Or copy this link into your browser:<br>${escape(link.href)}</p>
-</body></html>`;
-}
+const originOf = (link: string) => new URL(link).origin;
 
 export function verifyEmailMessage(to: string, name: string | null, link: string): EmailMessage {
-  const hi = name ? `Hi ${name},` : "Hi,";
-  const lines = [
-    hi,
-    "Open the link below to verify your email and finish creating your Vywal account.",
-    "It works once and expires in 24 hours. If you didn't sign up for Vywal, ignore this email.",
-  ];
-  return {
-    to,
-    link,
-    subject: "Verify your email for Vywal",
-    text: `${lines[0]}\n\n${lines[1]}\n\n${link}\n\n${lines[2]}\n`,
-    html: html(lines, { href: link, label: "Verify my email" }),
-  };
+  const { html, text } = renderEmail({
+    baseUrl: originOf(link),
+    preheader: "Confirm it's you to finish creating your Vywal account.",
+    heading: "Verify your email",
+    greeting: name ? `Hi ${name},` : "Hi,",
+    paragraphs: ["Confirm this is your email address to finish creating your Vywal account."],
+    button: { href: link, label: "Verify my email" },
+    note: "The link works once and expires in 24 hours. If you didn't sign up for Vywal, ignore this email.",
+  });
+  return { to, link, subject: "Verify your email for Vywal", text, html };
 }
 
 export function resetPasswordMessage(to: string, link: string): EmailMessage {
-  const lines = [
-    "Someone asked to reset the password for this email on Vywal. Open the link below to choose a new one.",
-    "It works once and expires in 1 hour. If it wasn't you, ignore this email and your password stays the same.",
-  ];
-  return {
-    to,
-    link,
-    subject: "Reset your Vywal password",
-    text: `${lines[0]}\n\n${link}\n\n${lines[1]}\n`,
-    html: html(lines, { href: link, label: "Choose a new password" }),
-  };
+  const { html, text } = renderEmail({
+    baseUrl: originOf(link),
+    preheader: "Choose a new password for your Vywal account.",
+    heading: "Reset your password",
+    paragraphs: ["Someone asked to reset the password for this email on Vywal. Choose a new one with the button below."],
+    button: { href: link, label: "Choose a new password" },
+    note: "The link works once and expires in 1 hour. If it wasn't you, ignore this email and your password stays the same.",
+  });
+  return { to, link, subject: "Reset your Vywal password", text, html };
 }
 
 /** Sent instead of a verify email when someone signs up with an email that already has an account. */
 export function accountExistsMessage(to: string, loginLink: string, resetLink: string): EmailMessage {
-  const lines = [
-    "Someone tried to create a Vywal account with this email, but it already has one.",
-    `To log in, go to ${loginLink}. Forgot your password, or signed up with Google and want one? Set a new password with the link below.`,
-    "If this wasn't you, ignore this email. Nothing about your account has changed.",
-  ];
-  return {
-    to,
-    link: resetLink,
-    subject: "You already have a Vywal account",
-    text: `${lines[0]}\n\n${lines[1]}\n\n${resetLink}\n\n${lines[2]}\n`,
-    html: html(lines, { href: resetLink, label: "Set a new password" }),
-  };
+  const { html, text } = renderEmail({
+    baseUrl: originOf(resetLink),
+    preheader: "Log in, or set a new password if you've forgotten it.",
+    heading: "You already have an account",
+    paragraphs: [
+      "Someone tried to create a Vywal account with this email, but it already has one.",
+      [
+        "You can ",
+        { href: loginLink, label: "log in" },
+        " as usual. Forgot your password, or signed up with Google and want one? Set a new password with the button below.",
+      ],
+    ],
+    button: { href: resetLink, label: "Set a new password" },
+    note: "If this wasn't you, ignore this email. Nothing about your account has changed.",
+  });
+  return { to, link: resetLink, subject: "You already have a Vywal account", text, html };
 }

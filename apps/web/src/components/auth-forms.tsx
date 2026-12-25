@@ -76,10 +76,12 @@ function PasswordField({
   error,
   hint,
   labelAction,
+  placeholder,
 }: {
   name?: string;
   label?: string;
   autoComplete: "current-password" | "new-password";
+  placeholder?: string;
   error?: string;
   hint?: ReactNode;
   labelAction?: ReactNode;
@@ -100,6 +102,7 @@ function PasswordField({
           name={name}
           type={visible ? "text" : "password"}
           autoComplete={autoComplete}
+          placeholder={placeholder}
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
@@ -200,6 +203,7 @@ export function LogInForm({ action, next }: { action: Action; next: string }) {
       <TextField
         name="email"
         label="Email"
+        placeholder="you@example.com"
         type="email"
         inputMode="email"
         autoComplete="email"
@@ -210,6 +214,7 @@ export function LogInForm({ action, next }: { action: Action; next: string }) {
       />
       <PasswordField
         autoComplete="current-password"
+        placeholder="Your password"
         error={form.error("password")}
         labelAction={
           <Link href="/login?mode=forgot" className="-my-3 inline-flex min-h-11 items-center text-[13px] text-accent-700 hover:text-accent">
@@ -314,10 +319,11 @@ export function SignUpForm({
       <form action={formAction} onSubmit={form.onSubmit} onInput={form.onInput} noValidate className="flex flex-col gap-4">
         <input type="hidden" name="next" value={next} />
         <FormError message={state.error} />
-        <TextField name="name" label="Full name" autoComplete="name" defaultValue={state.name} error={form.error("name")} />
+        <TextField name="name" label="Full name" placeholder="e.g. Ada Okafor" autoComplete="name" defaultValue={state.name} error={form.error("name")} />
         <TextField
           name="email"
           label="Email"
+          placeholder="you@example.com"
           type="email"
           inputMode="email"
           autoComplete="email"
@@ -328,6 +334,7 @@ export function SignUpForm({
         />
         <PasswordField
           autoComplete="new-password"
+          placeholder="Choose a password"
           error={form.error("password")}
           hint={`At least ${PASSWORD_MIN} characters. A short phrase is easy to remember and hard to guess.`}
         />
@@ -381,6 +388,7 @@ export function ForgotPasswordForm({ action }: { action: Action }) {
         <TextField
           name="email"
           label="Email"
+          placeholder="you@example.com"
           type="email"
           inputMode="email"
           autoComplete="email"
@@ -412,6 +420,7 @@ export function ResetPasswordForm({ action, token }: { action: Action; token: st
       <PasswordField
         label="New password"
         autoComplete="new-password"
+        placeholder="Choose a new password"
         error={form.error("password")}
         hint={`At least ${PASSWORD_MIN} characters. A short phrase is easy to remember and hard to guess.`}
       />
