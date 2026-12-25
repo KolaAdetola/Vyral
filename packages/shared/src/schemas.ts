@@ -145,13 +145,58 @@ export const YOUTUBE_PRIVACY = ["public", "unlisted", "private"] as const;
 export type YouTubePrivacy = (typeof YOUTUBE_PRIVACY)[number];
 
 /**
+ * YouTube's video categories that a channel can pick (videoCategories.list, assignable ones).
+ * Optional: without one, YouTube files the video under its default.
+ */
+export const YOUTUBE_CATEGORIES = {
+  "1": "Film & Animation",
+  "2": "Autos & Vehicles",
+  "10": "Music",
+  "15": "Pets & Animals",
+  "17": "Sports",
+  "19": "Travel & Events",
+  "20": "Gaming",
+  "22": "People & Blogs",
+  "23": "Comedy",
+  "24": "Entertainment",
+  "25": "News & Politics",
+  "26": "Howto & Style",
+  "27": "Education",
+  "28": "Science & Technology",
+  "29": "Nonprofits & Activism",
+} as const;
+export type YouTubeCategoryId = keyof typeof YOUTUBE_CATEGORIES;
+const YOUTUBE_CATEGORY_IDS = Object.keys(YOUTUBE_CATEGORIES) as [YouTubeCategoryId, ...YouTubeCategoryId[]];
+
+/** YouTube's limit on all tags together, counted its way (see youtubeTagsLength). */
+export const YOUTUBE_TAGS_MAX_CHARS = 500;
+
+/** How YouTube counts tags toward 500: each tag's length, plus a comma between tags, plus quotes around a tag with a space. */
+export function youtubeTagsLength(tags: readonly string[]): number {
+  return tags.reduce((sum, t, i) => sum + t.length + (/\s/.test(t) ? 2 : 0) + (i > 0 ? 1 : 0), 0);
+}
+
+/**
  * YouTube publish options. The worker uploads as private regardless until the YouTube API audit
  * passes (YOUTUBE_AUDIT_PASSED, docs/YOUTUBE.md); the choice is stored so it applies after that.
- * madeForKids has no default (madeForKidsSchema above).
+ * madeForKids has no default (madeForKidsSchema above). Tags and category are optional.
  */
 export const youtubeOptionsSchema = z.object({
   privacyStatus: z.enum(YOUTUBE_PRIVACY).default("private"),
   madeForKids: madeForKidsSchema,
+  tags: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(1)
+        .max(100)
+        .refine((t) => !/[<>,]/.test(t), "Tags can't contain <, > or commas"),
+    )
+    .max(100)
+    .refine((tags) => youtubeTagsLength(tags) <= YOUTUBE_TAGS_MAX_CHARS, `YouTube allows up to ${YOUTUBE_TAGS_MAX_CHARS} characters of tags in total`)
+    .optional(),
+  categoryId: z.enum(YOUTUBE_CATEGORY_IDS).optional(),
 });
 export type YouTubeOptions = z.infer<typeof youtubeOptionsSchema>;
 

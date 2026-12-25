@@ -6,7 +6,16 @@
  * The request it builds is checked against the SAME createPostSchema the server runs (rule 7).
  * TikTok's own settings (privacy, consent, ...) live in ./tiktok-form.ts.
  */
-import { MADE_FOR_KIDS_REQUIRED, TEXT_LIMITS, YOUTUBE_FORBIDDEN_CHARS, createPostSchema, type YouTubePrivacy } from "@vywal/shared";
+import {
+  MADE_FOR_KIDS_REQUIRED,
+  TEXT_LIMITS,
+  YOUTUBE_FORBIDDEN_CHARS,
+  YOUTUBE_TAGS_MAX_CHARS,
+  createPostSchema,
+  youtubeTagsLength,
+  type YouTubeCategoryId,
+  type YouTubePrivacy,
+} from "@vywal/shared";
 import type { TikTokFormValues } from "./tiktok-form";
 
 export type ComposerPlatform = "YOUTUBE" | "TIKTOK";
@@ -61,6 +70,19 @@ export const countHashtags = (text: string) => (text.match(/#[\p{L}\p{N}_]+/gu) 
 const SHORTS = /#shorts(?![\p{L}\p{N}_])/iu;
 export const removeShorts = (text: string) => text.replace(/\s*#shorts(?![\p{L}\p{N}_])/giu, "").trim();
 
+/** YouTube tags from the comma-separated field: trimmed, a leading # dropped, no blanks or repeats. */
+export function parseTags(text: string): string[] {
+  const seen = new Set<string>();
+  const tags: string[] = [];
+  for (const raw of text.split(",")) {
+    const tag = raw.trim().replace(/^#+/, "").replace(/\s+/g, " ").replace(/[<>]/g, "").slice(0, 100).trim();
+    if (!tag || seen.has(tag.toLowerCase())) continue;
+    seen.add(tag.toLowerCase());
+    tags.push(tag);
+  }
+  return tags;
+}
+
 /** "Use video name": a file name without its extension. */
 export const titleFromVideoName = (name: string) => name.replace(/\.(mp4|mov)$/i, "").trim().slice(0, YT_TITLE_LIMIT);
 
@@ -111,6 +133,7 @@ export function composerIssues(input: {
   videoName?: string;
   /** YouTube's "made for kids" answer; null until the user picks one (no default). */
   youtubeMadeForKids?: boolean | null;
+  youtubeTags?: string[];
 }): Issue[] {
   const { text: t, platforms } = input;
   const yt = platforms.has("YOUTUBE");
@@ -154,6 +177,10 @@ export function composerIssues(input: {
       t.tiktok.on ? undefined : "customizeTikTok",
     );
   }
+  const tagChars = youtubeTagsLength(input.youtubeTags ?? []);
+  if (yt && tagChars > YOUTUBE_TAGS_MAX_CHARS) {
+    add("err", "YOUTUBE", "YOUTUBE", `Tags are ${chars(tagChars - YOUTUBE_TAGS_MAX_CHARS)} over YouTube's limit of ${YOUTUBE_TAGS_MAX_CHARS}. Remove some.`);
+  }
   const tags = countHashtags(ytCaption);
   if (yt && tags > YT_MAX_HASHTAGS) {
     add("warn", ytCapField, "YOUTUBE", `YouTube ignores every hashtag when there are more than ${YT_MAX_HASHTAGS}. You have ${tags}.`);
@@ -181,6 +208,9 @@ export function buildPostBody(input: {
   youtubePrivacy: YouTubePrivacy;
   /** Sent only once answered: the server refuses a YouTube target without it. */
   youtubeMadeForKids: boolean | null;
+  /** Optional; sent only when set. */
+  youtubeTags?: string[];
+  youtubeCategory?: YouTubeCategoryId | "";
   tiktok: TikTokFormValues;
 }) {
   const { text: t } = input;
@@ -198,6 +228,8 @@ export function buildPostBody(input: {
             platformOptions: {
               privacyStatus: input.youtubePrivacy,
               ...(input.youtubeMadeForKids === null ? {} : { madeForKids: input.youtubeMadeForKids }),
+              ...(input.youtubeTags?.length ? { tags: input.youtubeTags } : {}),
+              ...(input.youtubeCategory ? { categoryId: input.youtubeCategory } : {}),
             },
           }
         : {
@@ -214,4 +246,116 @@ export function buildPostBody(input: {
 export function schemaProblem(body: unknown): string | null {
   const r = createPostSchema.safeParse(body);
   return r.success ? null : (r.error.issues[0]?.message ?? "Something in this post isn't valid.");
+}
+
+// ── Calm validation ────────────────────────────────────────────────────────
+
+/** One line of the quiet checklist in "What will happen". Never red: done or not done yet. */
+export interface ChecklistItem {
+  key: string;
+  /** "Video chosen". */
+  label: string;
+  /** For the hint under Publish: "choose a video". */
+  todo: string;
+  done: boolean;
+}
+
+/**
+ * What Publish still needs, in on-screen order: a video, an account, then each selected platform's
+ * required settings. Mistakes (a caption that's too long, a forbidden character) aren't here: they
+ * show beside their field once the user has been there (see visibleIssues).
+ */
+export function composerChecklist(input: {
+  hasVideo: boolean;
+  platforms: Set<ComposerPlatform>;
+  ytTitle: string;
+  youtubeMadeForKids: boolean | null;
+  /** null while TikTok isn't selected. */
+  tiktok: null | {
+    loaded: boolean;
+    privacyChosen: boolean;
+    needsDisclosureChoice: boolean;
+    consented: boolean;
+  };
+}): ChecklistItem[] {
+  const items: ChecklistItem[] = [
+    { key: "video", label: "Video chosen", todo: "choose a video", done: input.hasVideo },
+    { key: "accounts", label: "Account chosen", todo: "pick an account", done: input.platforms.size > 0 },
+  ];
+  if (input.platforms.has("YOUTUBE")) {
+    items.push(
+      { key: "yt-title", label: "YouTube title added", todo: "add a YouTube title", done: !!input.ytTitle.trim() },
+      {
+        key: "yt-kids",
+        label: "Made for kids answered",
+        todo: "answer YouTube's made-for-kids question",
+        done: input.youtubeMadeForKids !== null,
+      },
+    );
+  }
+  const tt = input.tiktok;
+  if (tt && !tt.loaded) {
+    items.push({ key: "tt-loading", label: "TikTok settings loaded", todo: "wait for your TikTok settings", done: false });
+  } else if (tt) {
+    items.push({ key: "tt-privacy", label: "TikTok visibility chosen", todo: "choose who can view it on TikTok", done: tt.privacyChosen });
+    if (tt.needsDisclosureChoice) {
+      items.push({ key: "tt-disclosure", label: "Disclosure type chosen", todo: "choose Your brand, Branded content or both", done: false });
+    }
+    items.push({ key: "tt-consent", label: "TikTok terms agreed", todo: "agree to TikTok's terms", done: tt.consented });
+  }
+  return items;
+}
+
+/** "Choose a video and pick an account", naming at most three things, for the hint under Publish. */
+export function missingHint(items: ChecklistItem[], problems = 0): string | null {
+  const todo = items.filter((i) => !i.done).map((i) => i.todo);
+  if (todo.length === 0) {
+    return problems > 0 ? `Fix ${problems === 1 ? "the problem" : `${problems} problems`} in the form to publish.` : null;
+  }
+  const shown = todo.length > 3 ? [...todo.slice(0, 2), `${todo.length - 2} more things`] : todo;
+  const joined = shown.length === 1 ? shown[0]! : `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`;
+  return `${joined[0]!.toUpperCase()}${joined.slice(1)}.`;
+}
+
+/**
+ * Which issues to show beside their fields. Nothing on first load: a field's issues appear once the
+ * user has left it (touched), or for every field once they've tried to publish. Each issue once.
+ */
+export function visibleIssues(issues: Issue[], state: { attempted: boolean; touched: ReadonlySet<IssueField> }): Issue[] {
+  const seen = new Set<string>();
+  return issues.filter((i) => {
+    if (!state.attempted && !state.touched.has(i.field)) return false;
+    if (seen.has(i.text)) return false;
+    seen.add(i.text);
+    return true;
+  });
+}
+
+// ── Per-platform cards and "What will happen" ──────────────────────────────
+
+/** The muted one-liner in a platform card's header: what's still needed, or how it will post. */
+export function platformSummary(
+  platform: ComposerPlatform,
+  input: {
+    ytTitle: string;
+    youtubeMadeForKids: boolean | null;
+    youtubeVisibility: string;
+    /** null while TikTok's settings load. */
+    tiktokVisibility: string | null | undefined;
+    tiktokLoaded: boolean;
+  },
+): { text: string; needsAttention: boolean } {
+  if (platform === "YOUTUBE") {
+    if (!input.ytTitle.trim()) return { text: "Title not added", needsAttention: true };
+    if (input.youtubeMadeForKids === null) return { text: "Made for kids not answered", needsAttention: true };
+    return { text: `${input.youtubeVisibility}, post now`, needsAttention: false };
+  }
+  if (!input.tiktokLoaded) return { text: "Loading TikTok settings…", needsAttention: true };
+  if (!input.tiktokVisibility) return { text: "Visibility not chosen", needsAttention: true };
+  return { text: `${input.tiktokVisibility}, post now`, needsAttention: false };
+}
+
+/** "Vywal test (YouTube) · Private · now" for each selected account. */
+export function summaryLine(name: string, platform: ComposerPlatform, visibility: string | null): string {
+  return `${name} (${platform === "YOUTUBE" ? "YouTube" : "TikTok"}) · ${visibility ?? "Visibility not chosen"} · now`;
 }

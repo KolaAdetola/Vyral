@@ -26,6 +26,7 @@ The web app (`apps/web`) runs on Vercel. The worker (`apps/worker`) runs separat
 | `BILLING_ENABLED` | Leave unset (or `false`) for the closed beta. `true` enforces plan limits; set it on both web and worker |
 | `PRICE_USD_CREATOR`, `PRICE_USD_MANAGER`, `PRICE_USD_CREDIT_PACK` | Optional USD prices shown under the naira ones on /app/billing |
 | `YOUTUBE_AUDIT_PASSED` | Leave unset until the YouTube API audit passes, then `true` on both web and worker |
+| `TIKTOK_AUDIT_PASSED` | Leave unset until TikTok audits Vywal, then `true`. Until then the composer only offers "Only me" on TikTok |
 
 Sentry (optional, free Developer plan; nothing is sent while the DSNs are unset):
 

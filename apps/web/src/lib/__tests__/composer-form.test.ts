@@ -2,15 +2,21 @@ import { describe, expect, it } from "vitest";
 import {
   EMPTY_TEXT,
   buildPostBody,
+  composerChecklist,
   composerIssues,
   countHashtags,
   counter,
   customize,
   effectiveText,
+  missingHint,
+  parseTags,
+  platformSummary,
   removeShorts,
   schemaProblem,
   strictLimit,
+  summaryLine,
   titleFromVideoName,
+  visibleIssues,
   type ComposerPlatform,
   type ComposerText,
 } from "../composer-form";
@@ -167,5 +173,111 @@ describe("the publish request", () => {
     const unanswered = build(text(), null);
     expect(unanswered.targets[0]!.platformOptions).not.toHaveProperty("madeForKids");
     expect(schemaProblem(unanswered)).toBe("Say whether this video is made for kids. YouTube requires an answer.");
+  });
+});
+
+describe("calm validation", () => {
+  const empty = () =>
+    composerIssues({ text: EMPTY_TEXT, platforms: new Set(), hasVideo: false, youtubeMadeForKids: null });
+  const checklist = (over: Partial<Parameters<typeof composerChecklist>[0]> = {}) =>
+    composerChecklist({ hasVideo: false, platforms: new Set(), ytTitle: "", youtubeMadeForKids: null, tiktok: null, ...over });
+
+  it("shows no errors on first load, even though the empty form has some", () => {
+    expect(empty().some((i) => i.level === "err")).toBe(true);
+    expect(visibleIssues(empty(), { attempted: false, touched: new Set() })).toEqual([]);
+  });
+
+  it("shows a field's errors once the user leaves it, and every error after a Publish attempt", () => {
+    const yt = composerIssues({ text: EMPTY_TEXT, platforms: YT, hasVideo: false, youtubeMadeForKids: null });
+    expect(texts(visibleIssues(yt, { attempted: false, touched: new Set(["title"]) }))).toEqual([
+      "YouTube needs a title. Add a short one that says what the video is about.",
+    ]);
+    const all = visibleIssues(yt, { attempted: true, touched: new Set() });
+    expect(all.map((i) => i.field)).toEqual(["video", "title", "YOUTUBE"]);
+  });
+
+  it("shows each error once", () => {
+    const twice = [...empty(), ...empty()];
+    expect(visibleIssues(twice, { attempted: true, touched: new Set() })).toHaveLength(empty().length);
+  });
+
+  it("checklist starts with video and account, then each platform's required steps, all neutral", () => {
+    expect(checklist().map((i) => [i.label, i.done])).toEqual([
+      ["Video chosen", false],
+      ["Account chosen", false],
+    ]);
+    const both = checklist({
+      hasVideo: true,
+      platforms: BOTH,
+      ytTitle: "Hi",
+      youtubeMadeForKids: false,
+      tiktok: { loaded: true, privacyChosen: false, needsDisclosureChoice: false, consented: false },
+    });
+    expect(both.filter((i) => !i.done).map((i) => i.key)).toEqual(["tt-privacy", "tt-consent"]);
+  });
+
+  it("Publish stays disabled until every checklist step is done", () => {
+    const ready = (c: ReturnType<typeof checklist>) => c.every((i) => i.done);
+    expect(ready(checklist())).toBe(false);
+    expect(ready(checklist({ hasVideo: true, platforms: YT, ytTitle: "Hi" }))).toBe(false); // kids unanswered
+    expect(ready(checklist({ hasVideo: true, platforms: YT, ytTitle: "Hi", youtubeMadeForKids: true }))).toBe(true);
+  });
+
+  it("names what's missing under Publish", () => {
+    expect(missingHint(checklist())).toBe("Choose a video and pick an account.");
+    expect(missingHint(checklist({ hasVideo: true, platforms: YT }))).toBe(
+      "Add a YouTube title and answer YouTube's made-for-kids question.",
+    );
+    const many = checklist({ platforms: BOTH, tiktok: { loaded: true, privacyChosen: false, needsDisclosureChoice: false, consented: false } });
+    expect(missingHint(many)).toBe("Choose a video, add a YouTube title and 3 more things.");
+    expect(missingHint(checklist({ hasVideo: true, platforms: YT, ytTitle: "Hi", youtubeMadeForKids: true }))).toBeNull();
+    expect(missingHint(checklist({ hasVideo: true, platforms: YT, ytTitle: "Hi", youtubeMadeForKids: true }), 1)).toBe(
+      "Fix the problem in the form to publish.",
+    );
+  });
+});
+
+describe("YouTube tags, category and the platform cards", () => {
+  it("parses comma-separated tags: trims, drops #, blanks and repeats", () => {
+    expect(parseTags(" #jollof, street  food,, Jollof ,<b>lagos</b>")).toEqual(["jollof", "street food", "blagos/b"]);
+    expect(parseTags("")).toEqual([]);
+  });
+
+  it("flags tags over YouTube's 500 characters", () => {
+    const long = Array.from({ length: 60 }, (_, i) => `tag${String(i).padStart(6, "0")}`);
+    const list = composerIssues({ text: text(), platforms: YT, hasVideo: true, youtubeMadeForKids: false, youtubeTags: long });
+    expect(list.some((i) => i.level === "err" && i.text.startsWith("Tags are"))).toBe(true);
+  });
+
+  it("sends tags and category only when set", () => {
+    const base = {
+      requestId: "7d0c2f1e-1b2a-4c3d-9e8f-0a1b2c3d4e5f",
+      videoId: "v1",
+      text: text(),
+      accounts: [{ id: "yt1", platform: "YOUTUBE" as const }],
+      youtubePrivacy: "private" as const,
+      youtubeMadeForKids: false,
+      tiktok: EMPTY_TIKTOK_FORM,
+    };
+    expect(buildPostBody(base).targets[0]!.platformOptions).toEqual({ privacyStatus: "private", madeForKids: false });
+    const tagged = buildPostBody({ ...base, youtubeTags: ["jollof"], youtubeCategory: "26" });
+    expect(tagged.targets[0]!.platformOptions).toEqual({ privacyStatus: "private", madeForKids: false, tags: ["jollof"], categoryId: "26" });
+    expect(schemaProblem(tagged)).toBeNull();
+  });
+
+  it("summarises each card in one muted line", () => {
+    const input = { ytTitle: "", youtubeMadeForKids: null, youtubeVisibility: "Private", tiktokVisibility: null, tiktokLoaded: true };
+    expect(platformSummary("YOUTUBE", input)).toEqual({ text: "Title not added", needsAttention: true });
+    expect(platformSummary("YOUTUBE", { ...input, ytTitle: "Hi" }).text).toBe("Made for kids not answered");
+    expect(platformSummary("YOUTUBE", { ...input, ytTitle: "Hi", youtubeMadeForKids: false })).toEqual({ text: "Private, post now", needsAttention: false });
+    expect(platformSummary("TIKTOK", input)).toEqual({ text: "Visibility not chosen", needsAttention: true });
+    expect(platformSummary("TIKTOK", { ...input, tiktokVisibility: "Only me" }).text).toBe("Only me, post now");
+    expect(platformSummary("TIKTOK", { ...input, tiktokLoaded: false }).text).toBe("Loading TikTok settings…");
+  });
+
+  it("writes one 'What will happen' line per account", () => {
+    expect(summaryLine("Vywal test", "YOUTUBE", "Private")).toBe("Vywal test (YouTube) · Private · now");
+    expect(summaryLine("Kupeed", "TIKTOK", "Only me")).toBe("Kupeed (TikTok) · Only me · now");
+    expect(summaryLine("Kupeed", "TIKTOK", null)).toBe("Kupeed (TikTok) · Visibility not chosen · now");
   });
 });
