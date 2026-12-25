@@ -194,6 +194,8 @@ model Workspace {
   metrics        Metric[]
   subscription   Subscription?
   notifications  Notification[]
+  hashtagSets    HashtagSet[]
+  recentHashtags RecentHashtag[]
 
   @@map("workspaces")
 }
@@ -406,4 +408,37 @@ model Notification {
   @@index([workspaceId])
   @@index([userId, readAt])
   @@map("notifications")
+}
+
+// ───────────────────── Hashtag helper ─────────────────────
+
+// Hashtag sets a workspace saved in the composer ("Campus life"). Tags are stored without "#".
+// At most 20 sets of 30 tags each (packages/shared/src/hashtags.ts), enforced by the API.
+model HashtagSet {
+  id          String   @id @default(cuid())
+  workspaceId String   @map("workspace_id")
+  name        String
+  tags        String[]
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, name])
+  @@map("hashtag_sets")
+}
+
+// The hashtags a workspace posted with most recently, for the composer's "Recent" row.
+// One row per tag (tagKey is the lower-cased tag); only the newest 10 are kept.
+model RecentHashtag {
+  id          String   @id @default(cuid())
+  workspaceId String   @map("workspace_id")
+  tag         String
+  tagKey      String   @map("tag_key")
+  usedAt      DateTime @default(now()) @map("used_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, tagKey])
+  @@index([workspaceId, usedAt])
+  @@map("recent_hashtags")
 }

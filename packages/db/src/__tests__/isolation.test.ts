@@ -176,6 +176,28 @@ describe.skipIf(!url)("workspaceDb isolation (real database)", () => {
     expect(await db.workspaceDb(ids.wsB).metric.count({ where: { postTargetId: ids.targetB } })).toBe(1);
   });
 
+  it("A cannot read, rename, delete or add to B's hashtag sets and recent hashtags", async () => {
+    const setB = await db.prisma.hashtagSet.create({ data: { workspaceId: ids.wsB, name: "Campus life", tags: ["campus", "unilag"] } });
+    await db.prisma.recentHashtag.create({ data: { workspaceId: ids.wsB, tag: "Lagos", tagKey: "lagos" } });
+    const a = db.workspaceDb(ids.wsA);
+    expect(await a.hashtagSet.findMany()).toEqual([]);
+    expect(await a.hashtagSet.findFirst({ where: { id: setB.id } })).toBeNull();
+    expect(await a.recentHashtag.findMany()).toEqual([]);
+    expect((await a.hashtagSet.updateMany({ where: { id: setB.id }, data: { name: "hijacked" } })).count).toBe(0);
+    expect((await a.hashtagSet.deleteMany({ where: { id: setB.id } })).count).toBe(0);
+    expect((await a.recentHashtag.deleteMany({})).count).toBe(0);
+    // An upsert of the same tag lands in A's own row, never on B's.
+    await a.recentHashtag.upsert({
+      where: { workspaceId_tagKey: { workspaceId: ids.wsB, tagKey: "lagos" } },
+      create: { workspaceId: ids.wsB, tag: "lagos", tagKey: "lagos" },
+      update: { usedAt: new Date(0) },
+    });
+    const b = db.workspaceDb(ids.wsB);
+    expect(await b.hashtagSet.findFirst({ where: { id: setB.id } })).toMatchObject({ name: "Campus life" });
+    expect((await b.recentHashtag.findFirst({ where: { tagKey: "lagos" } }))?.usedAt.getTime()).not.toBe(0);
+    expect(await a.recentHashtag.count()).toBe(1);
+  });
+
   it("B can still see its own rows", async () => {
     const b = db.workspaceDb(ids.wsB);
     expect(await b.postTarget.findFirst({ where: { id: ids.targetB } })).not.toBeNull();
