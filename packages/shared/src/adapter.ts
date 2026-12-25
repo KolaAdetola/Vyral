@@ -1,4 +1,4 @@
-import type { PlatformError, PlatformErrorType } from "./errors";
+import { PlatformError, type PlatformErrorType } from "./errors";
 
 export const PLATFORMS = ["YOUTUBE", "TIKTOK", "INSTAGRAM"] as const;
 export type Platform = (typeof PLATFORMS)[number];
@@ -131,6 +131,12 @@ export type AdapterRegistry = Partial<Record<Platform, PlatformAdapter>>;
 
 export function getAdapter(registry: AdapterRegistry, platform: Platform): PlatformAdapter {
   const adapter = registry[platform];
-  if (!adapter) throw new Error(`No adapter registered for ${platform}`);
+  if (!adapter) {
+    // The worker was started without this platform's settings (it logs which ones at startup).
+    throw new PlatformError("UNKNOWN", "Vywal can't post to this platform right now. Try again later.", {
+      platformCode: "adapter_not_configured",
+      platformMessage: `No adapter registered for ${platform}`,
+    });
+  }
   return adapter;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { PlatformError, type PlatformAdapter } from "@vywal/shared";
+import { mapTikTokError } from "@vywal/shared/server";
 import { MAX_PUBLISH_ATTEMPTS, handlePublish, type PublishDeps } from "../jobs/publish";
 import type { PublishStore, PublishTargetRecord } from "../jobs/publish-store";
 
@@ -68,6 +69,7 @@ function setup(
   adapter = fakeAdapter(async () => ({ externalPostId: "vid1", externalPostUrl: "https://youtu.be/vid1" })),
   billingEnabled = false,
   plan?: PlanAnswer,
+  overrides: Partial<PublishDeps> = {},
 ) {
   const { storeFor, stores } = fakeStores(targets, plan);
   const logs: unknown[] = [];
@@ -84,6 +86,7 @@ function setup(
     now: () => NOW,
     reportError: vi.fn(),
     billingEnabled,
+    ...overrides,
   };
   return { run: handlePublish(deps), stores, adapter, logs, reportError: deps.reportError as ReturnType<typeof vi.fn> };
 }
@@ -121,7 +124,7 @@ describe("handlePublish", () => {
     });
     const { run, stores } = setup({ A: [record()] }, adapter);
     await expect(run(job("A"))).rejects.toThrow(/RATE_LIMITED/);
-    expect(stores.A!.markError).toHaveBeenCalledWith("target_a", "QUEUED", "RATE_LIMITED", "slow down");
+    expect(stores.A!.markError).toHaveBeenCalledWith("target_a", "QUEUED", "RATE_LIMITED", "slow down", null);
   });
 
   it("fails without rethrowing when retries are used up", async () => {
@@ -130,7 +133,7 @@ describe("handlePublish", () => {
     });
     const { run, stores } = setup({ A: [record({ attempts: MAX_PUBLISH_ATTEMPTS - 1 })] }, adapter);
     await expect(run(job("A"))).resolves.toBeUndefined();
-    expect(stores.A!.markError).toHaveBeenCalledWith("target_a", "FAILED", "PLATFORM_DOWN", "down");
+    expect(stores.A!.markError).toHaveBeenCalledWith("target_a", "FAILED", "PLATFORM_DOWN", "down", null);
   });
 
   it("fails fast on invalid media", async () => {
@@ -139,7 +142,7 @@ describe("handlePublish", () => {
     });
     const { run, stores } = setup({ A: [record()] }, adapter);
     await expect(run(job("A"))).resolves.toBeUndefined();
-    expect(stores.A!.markError).toHaveBeenCalledWith("target_a", "FAILED", "INVALID_MEDIA", "bad file");
+    expect(stores.A!.markError).toHaveBeenCalledWith("target_a", "FAILED", "INVALID_MEDIA", "bad file", null);
     expect(adapter.publish).toHaveBeenCalledTimes(1);
   });
 
@@ -177,7 +180,7 @@ describe("handlePublish", () => {
     const { run, stores } = setup({ A: [record()] }, adapter);
     await run(job("A"));
     expect(stores.A!.markAccountExpired).toHaveBeenCalledWith("acct_a");
-    expect(stores.A!.markError).toHaveBeenCalledWith("target_a", "FAILED", "AUTH_EXPIRED", "revoked");
+    expect(stores.A!.markError).toHaveBeenCalledWith("target_a", "FAILED", "AUTH_EXPIRED", "revoked", null);
   });
 
   it("never logs a token", async () => {
@@ -263,7 +266,7 @@ describe("handlePublish: deleted video", () => {
     await run(job("A"));
     expect(adapter.publish).not.toHaveBeenCalled();
     expect(stores.A!.markPosting).not.toHaveBeenCalled();
-    expect(stores.A!.markError).toHaveBeenCalledWith("target_a", "FAILED", "INVALID_MEDIA", expect.stringContaining("deleted from your library"));
+    expect(stores.A!.markError).toHaveBeenCalledWith("target_a", "FAILED", "INVALID_MEDIA", expect.stringContaining("deleted from your library"), "video_deleted");
   });
 });
 
@@ -288,12 +291,81 @@ describe("handlePublish: plan limits", () => {
     await run(job("A"));
     expect(adapter.publish).not.toHaveBeenCalled();
     expect(stores.A!.markPosting).not.toHaveBeenCalled();
-    expect(stores.A!.markError).toHaveBeenCalledWith("target_a", "FAILED", "UNKNOWN", expect.stringContaining("Upgrade or buy credits"));
+    expect(stores.A!.markError).toHaveBeenCalledWith("target_a", "FAILED", "UNKNOWN", expect.stringContaining("Upgrade or buy credits"), "plan_limit");
   });
 
   it("a post a credit paid for is published", async () => {
     const { run, stores } = setup({ A: [record()] }, undefined, true, answer("FREE", 40, true));
     await run(job("A"));
     expect(stores.A!.markPublished).toHaveBeenCalled();
+  });
+});
+
+describe("handlePublish: error codes (stored on the target, logged without tokens)", () => {
+  const TIKTOK_TOKEN = "act.TIKTOK-ACCESS-SECRET-123456";
+  const lastFailLog = (logs: unknown[]) => logs.filter((l) => (l as { msg: string }).msg === "publish: failed").pop() as Record<string, unknown>;
+
+  it("stores TikTok's code and logs it with TikTok's message, redacting token-shaped text", async () => {
+    const adapter = fakeAdapter(async () => {
+      throw mapTikTokError("unaudited_client_can_only_post_to_private_accounts", {
+        httpStatus: 403,
+        platformMessage: `Unaudited apps post privately. Bearer ${TIKTOK_TOKEN} | log_id 2026122513044801`,
+      });
+    });
+    const { run, stores, logs } = setup({ A: [record()] }, adapter);
+    await run(job("A"));
+    expect(stores.A!.markError).toHaveBeenCalledWith(
+      "target_a",
+      "FAILED",
+      "INVALID_MEDIA",
+      expect.stringContaining("Only me"),
+      "unaudited_client_can_only_post_to_private_accounts",
+    );
+    const log = lastFailLog(logs);
+    expect(log.platformCode).toBe("unaudited_client_can_only_post_to_private_accounts");
+    expect(log.platformMessage).toContain("log_id 2026122513044801");
+    expect(JSON.stringify(logs)).not.toContain(TIKTOK_TOKEN);
+  });
+
+  it("a token that won't decrypt fails with token_decrypt_failed and nothing reaches the platform", async () => {
+    const { run, stores, adapter, logs } = setup({ A: [record()] }, undefined, false, undefined, {
+      decrypt: () => {
+        throw new Error("Unsupported state or unable to authenticate data");
+      },
+    });
+    await run(job("A"));
+    expect(adapter.publish).not.toHaveBeenCalled();
+    expect(stores.A!.markError).toHaveBeenCalledWith("target_a", "FAILED", "UNKNOWN", expect.stringContaining("Reconnect"), "token_decrypt_failed");
+    expect(lastFailLog(logs).platformCode).toBe("token_decrypt_failed");
+  });
+
+  it("a storage URL that can't be signed fails with storage_sign_failed", async () => {
+    const { run, stores, adapter } = setup({ A: [record()] }, undefined, false, undefined, {
+      signVideoUrl: async () => {
+        throw new Error("R2_ACCOUNT_ID is not set");
+      },
+    });
+    await run(job("A"));
+    expect(adapter.publish).not.toHaveBeenCalled();
+    expect(stores.A!.markError).toHaveBeenCalledWith("target_a", "FAILED", "UNKNOWN", expect.stringContaining("storage"), "storage_sign_failed");
+  });
+
+  it("a platform the worker has no settings for fails with adapter_not_configured", async () => {
+    const tiktok = record();
+    tiktok.account.platform = "TIKTOK";
+    const { run, stores } = setup({ A: [tiktok] });
+    await run(job("A"));
+    expect(stores.A!.markError).toHaveBeenCalledWith("target_a", "FAILED", "UNKNOWN", expect.any(String), "adapter_not_configured");
+  });
+
+  it("anything unexpected is stored by its error name, never its message", async () => {
+    const signed = "https://r2.example/v.mp4?X-Amz-Signature=SIGNED-SECRET";
+    const adapter = fakeAdapter(async () => {
+      throw new TypeError(`Failed to parse URL from ${signed}`);
+    });
+    const { run, stores, logs } = setup({ A: [record()] }, adapter);
+    await run(job("A"));
+    expect(stores.A!.markError).toHaveBeenCalledWith("target_a", "FAILED", "UNKNOWN", expect.any(String), "unexpected_TypeError");
+    expect(JSON.stringify(logs)).not.toContain("SIGNED-SECRET");
   });
 });

@@ -47,6 +47,8 @@ export interface PublishStore extends AccountStore {
     status: Extract<PostTargetStatus, "QUEUED" | "FAILED">,
     errorType: PlatformErrorType,
     errorMessage: string,
+    /** The platform's error code (PlatformError.platformCode), or null. Never a token. */
+    errorCode: string | null,
   ): Promise<void>;
 }
 
@@ -112,7 +114,7 @@ export function prismaPublishStore(workspaceId: string): PublishStore {
     async markPosting(postTargetId) {
       await db.postTarget.update({
         where: { id: postTargetId },
-        data: { status: "POSTING", platformStatus: null, attempts: { increment: 1 }, errorType: null, errorMessage: null },
+        data: { status: "POSTING", platformStatus: null, attempts: { increment: 1 }, errorType: null, errorMessage: null, errorCode: null },
       });
     },
     async setProgress(postTargetId, stage, externalPostId) {
@@ -127,8 +129,11 @@ export function prismaPublishStore(workspaceId: string): PublishStore {
         data: { status: "PUBLISHED", platformStatus: null, externalPostId, externalPostUrl, publishedAt: new Date() },
       });
     },
-    async markError(postTargetId, status, errorType, errorMessage) {
-      await db.postTarget.update({ where: { id: postTargetId }, data: { status, platformStatus: null, errorType, errorMessage } });
+    async markError(postTargetId, status, errorType, errorMessage, errorCode) {
+      await db.postTarget.update({
+        where: { id: postTargetId },
+        data: { status, platformStatus: null, errorType, errorMessage, errorCode },
+      });
     },
     async saveTokens(accountId, tokens) {
       await db.socialAccount.update({ where: { id: accountId }, data: { ...tokens, status: "ACTIVE" } });

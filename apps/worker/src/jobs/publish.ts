@@ -50,6 +50,18 @@ export interface PublishDeps {
   enqueueMetrics?(data: MetricsJobData, opts: JobOptions): Promise<unknown>;
 }
 
+/** Sign the storage URL, or fail with a code (usually missing R2 settings on this service). */
+async function signedVideoUrl(deps: PublishDeps, r2Key: string): Promise<string> {
+  try {
+    return await deps.signVideoUrl(r2Key);
+  } catch (cause) {
+    throw new PlatformError("UNKNOWN", "Vywal couldn't open this video in storage. Try again later.", {
+      platformCode: "storage_sign_failed",
+      cause,
+    });
+  }
+}
+
 export function handlePublish(deps: PublishDeps) {
   const now = deps.now ?? (() => new Date());
 
@@ -66,7 +78,7 @@ export function handlePublish(deps: PublishDeps) {
     }
     if (target.videoDeleted && target.status !== "PUBLISHED") {
       // A retry after the video was deleted from the library: fail clearly, no platform call.
-      await store.markError(postTargetId, "FAILED", "INVALID_MEDIA", "This video was deleted from your library. Upload it again to post it.");
+      await store.markError(postTargetId, "FAILED", "INVALID_MEDIA", "This video was deleted from your library. Upload it again to post it.", "video_deleted");
       deps.log.warn("publish: video deleted", ctx);
       return;
     }
@@ -85,7 +97,7 @@ export function handlePublish(deps: PublishDeps) {
           { billingEnabled: true },
         );
         if (!decision.ok) {
-          await store.markError(postTargetId, "FAILED", "UNKNOWN", decision.reason);
+          await store.markError(postTargetId, "FAILED", "UNKNOWN", decision.reason, "plan_limit");
           deps.log.warn("publish: over the plan limit", ctx);
           return;
         }
@@ -118,7 +130,7 @@ export function handlePublish(deps: PublishDeps) {
           caption: target.caption,
           platformOptions: target.platformOptions,
         },
-        video: { ...target.video, signedUrl: await deps.signVideoUrl(target.video.r2Key) },
+        video: { ...target.video, signedUrl: await signedVideoUrl(deps, target.video.r2Key) },
       };
 
       // An access token can be revoked before its expiry: the session refreshes once and retries once.
@@ -142,12 +154,15 @@ export function handlePublish(deps: PublishDeps) {
     } catch (e) {
       const err = toPlatformError(e);
       const willRetry = err.retryable && attempt < MAX_PUBLISH_ATTEMPTS;
-      await store.markError(postTargetId, willRetry ? "QUEUED" : "FAILED", err.type, err.message);
+      await store.markError(postTargetId, willRetry ? "QUEUED" : "FAILED", err.type, err.message, err.platformCode ?? null);
+      // The platform's code and its own (redacted) message: never tokens or bodies (rule 2).
       deps.log.warn("publish: failed", {
         ...ctx,
         attempt,
+        platform: target.account.platform,
         errorType: err.type,
         platformCode: err.platformCode,
+        platformMessage: err.platformMessage,
         willRetry,
       });
       if (err.type === "UNKNOWN" && !willRetry) {

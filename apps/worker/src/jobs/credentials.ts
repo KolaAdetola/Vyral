@@ -4,7 +4,7 @@
  * (tokens can be revoked before they expire). Shared by the publish and metrics jobs.
  * Tokens are never logged (CLAUDE.md rule 2).
  */
-import { toPlatformError, type AccountCredentials, type PlatformAdapter } from "@vywal/shared";
+import { PlatformError, toPlatformError, type AccountCredentials, type PlatformAdapter } from "@vywal/shared";
 
 /** Refresh when the access token expires within this window. */
 export const REFRESH_SKEW_MS = 60_000;
@@ -31,12 +31,27 @@ export interface CredentialDeps {
   now(): Date;
 }
 
+/**
+ * Decrypt a stored token, or fail with a code. A failure here almost always means this service's
+ * TOKEN_ENCRYPTION_KEY differs from the web app's. The cause is kept off the error's message.
+ */
+function decryptStored(deps: CredentialDeps, stored: string): string {
+  try {
+    return deps.decrypt(stored);
+  } catch (cause) {
+    throw new PlatformError("UNKNOWN", "Vywal couldn't read this account's saved connection. Reconnect the account and try again.", {
+      platformCode: "token_decrypt_failed",
+      cause,
+    });
+  }
+}
+
 export function accountSession(deps: CredentialDeps, store: AccountStore, adapter: PlatformAdapter, account: StoredAccount) {
   let credentials: AccountCredentials = {
     socialAccountId: account.id,
     externalAccountId: account.externalAccountId,
-    accessToken: deps.decrypt(account.encryptedAccessToken),
-    refreshToken: account.encryptedRefreshToken ? deps.decrypt(account.encryptedRefreshToken) : undefined,
+    accessToken: decryptStored(deps, account.encryptedAccessToken),
+    refreshToken: account.encryptedRefreshToken ? decryptStored(deps, account.encryptedRefreshToken) : undefined,
     expiresAt: account.tokenExpiresAt?.toISOString(),
   };
   let refreshed = false;
