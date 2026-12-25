@@ -133,6 +133,18 @@ describe.skipIf(!url)("workspaceDb isolation (real database)", () => {
     expect(target?.status).toBe("QUEUED");
   });
 
+  it("A cannot overwrite B's account name or avatar (the TikTok profile refresh path)", async () => {
+    const a = db.workspaceDb(ids.wsA);
+    await expect(
+      a.socialAccount.update({
+        where: { id: ids.accountB },
+        data: { displayName: "hijacked", avatarUrl: "https://evil.test/a.png", profileRefreshedAt: new Date() },
+      }),
+    ).rejects.toThrow();
+    const account = await db.prisma.socialAccount.findUnique({ where: { id: ids.accountB } });
+    expect(account).toMatchObject({ displayName: "B channel", avatarUrl: null, profileRefreshedAt: null });
+  });
+
   it("create is forced into A even if B's id is passed", async () => {
     const a = db.workspaceDb(ids.wsA);
     const v = await a.video.create({

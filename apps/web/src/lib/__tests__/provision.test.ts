@@ -5,15 +5,21 @@ import { provisionUser } from "../provision";
 
 /** In-memory stand-in for the four tables the transaction touches. */
 function fakeDb() {
-  const users: { id: string; email: string; name?: string | null }[] = [];
+  const users: { id: string; email: string; name?: string | null; passwordHash?: string | null; emailVerified?: Date | null }[] = [];
   const authAccounts: Record<string, unknown>[] = [];
   const memberships: { userId: string; workspaceId: string; role: string }[] = [];
   const workspaces: { id: string; name: string }[] = [];
   const tx = {
     user: {
-      upsert: async ({ where, create }: any) => {
-        let u = users.find((x) => x.email === where.email);
-        if (!u) users.push((u = { id: `u${users.length + 1}`, ...create }));
+      findUnique: async ({ where }: any) => users.find((x) => x.email === where.email) ?? null,
+      create: async ({ data }: any) => {
+        const u = { id: `u${users.length + 1}`, ...data };
+        users.push(u);
+        return u;
+      },
+      update: async ({ where, data }: any) => {
+        const u = users.find((x) => x.id === where.id)!;
+        for (const [k, v] of Object.entries(data)) if (v !== undefined) (u as any)[k] = v;
         return u;
       },
     },
@@ -59,6 +65,25 @@ describe("provisionUser (first Google sign-in)", () => {
     expect(f.users).toHaveLength(1);
     expect(f.authAccounts).toHaveLength(1);
     expect(f.workspaces).toHaveLength(0);
+  });
+
+  it("takes over an unverified email+password account: verifies it and clears that password", async () => {
+    const f = fakeDb();
+    // Someone registered this email with a password but never opened the verify link.
+    f.users.push({ id: "u_pre", email: "ada@example.com", name: "Not Ada", passwordHash: "$argon2id$attacker", emailVerified: null });
+    const now = new Date("2026-12-25T12:00:00Z");
+    const id = await provisionUser(f.db, identity, now);
+    expect(id).toBe("u_pre");
+    expect(f.users[0]).toMatchObject({ passwordHash: null, emailVerified: now, name: "Ada Obi" });
+  });
+
+  it("keeps a verified account's password when the same person adds Google", async () => {
+    const f = fakeDb();
+    const verified = new Date("2026-12-01T00:00:00Z");
+    f.users.push({ id: "u_pw", email: "ada@example.com", passwordHash: "$argon2id$mine", emailVerified: verified });
+    await provisionUser(f.db, identity);
+    expect(f.users[0]).toMatchObject({ passwordHash: "$argon2id$mine", emailVerified: verified });
+    expect(f.authAccounts).toHaveLength(1);
   });
 
   it("stores no Google tokens on the AuthAccount", async () => {
