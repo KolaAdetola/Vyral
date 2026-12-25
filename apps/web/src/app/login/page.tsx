@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { signIn } from "@/lib/auth";
 import { devLoginEnabled, googleSignInConfigured } from "@/lib/auth";
-import { Wordmark } from "@/components/brand";
+import { HomeLink } from "@/components/brand";
 import { Alert, Button, Input, Label, PlatformMark, Skeleton } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Log in · Vywal" };
@@ -95,13 +95,13 @@ async function SignInOptions({ searchParams }: { searchParams: Promise<Record<st
   );
 }
 
-/** design/source/app.dc.html sign-up: brand panel on desktop, the form on its own on phones. Google only for the MVP. */
+/** design/source/app.dc.html sign-up: brand panel beside the form on desktop; on phones the form first, then a compact panel. */
 export default function LoginPage(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   return (
-    <div className="flex flex-1">
-      <div className="hidden flex-1 flex-col justify-between bg-field p-12 text-paper md:flex">
-        <Wordmark size="lg" />
-        <div className="flex max-w-[440px] flex-col gap-5">
+    <div className="flex flex-1 flex-col md:flex-row">
+      <div className="hidden flex-1 flex-col bg-field p-12 text-paper md:flex">
+        <HomeLink size="lg" className="self-start" />
+        <div className="my-auto flex max-w-[440px] flex-col gap-5">
           <h2 className="text-[56px] leading-none tracking-[-0.02em]">
             Upload once.
             <br />
@@ -124,13 +124,10 @@ export default function LoginPage(props: { searchParams: Promise<Record<string, 
             <span className="opacity-70">Instagram next</span>
           </div>
         </div>
-        <div className="text-[13px] opacity-60">Prices in ₦ and $</div>
       </div>
 
       <div className="flex flex-1 flex-col px-5 py-6">
-        <div className="md:hidden">
-          <Wordmark />
-        </div>
+        <HomeLink className="self-start md:hidden" />
         <main className="my-auto flex w-full max-w-[400px] flex-col gap-[18px] self-center py-7">
           <div>
             <h1 className="mb-1 text-[34px]">Log in or create your account</h1>
@@ -152,6 +149,24 @@ export default function LoginPage(props: { searchParams: Promise<Record<string, 
           </p>
         </main>
       </div>
+
+      <section aria-label="About Vywal" className="flex flex-col gap-3 bg-field px-5 pt-7 pb-9 text-paper md:hidden">
+        <p className="font-heading text-[30px] leading-none font-semibold tracking-[-0.02em]">
+          Upload once. Post everywhere. Track it all.
+        </p>
+        <p className="text-[15px] opacity-85">Publish one video to YouTube and TikTok, then see how each post performs.</p>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <span className="inline-flex items-center gap-2">
+            <PlatformMark platform="YOUTUBE" size={20} />
+            YouTube
+          </span>
+          <span className="inline-flex items-center gap-2">
+            <PlatformMark platform="TIKTOK" size={20} />
+            TikTok
+          </span>
+          <span className="opacity-70">Instagram next</span>
+        </div>
+      </section>
     </div>
   );
 }

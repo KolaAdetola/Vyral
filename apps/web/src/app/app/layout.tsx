@@ -7,7 +7,7 @@ import { getCurrentContext } from "@/lib/context";
 import { getWorkspaceUsage } from "@/lib/billing";
 import { UsageChip, UsageMeter } from "@/components/usage-meter";
 import { BottomNav, BottomNavLinks, SideNav, SideNavLinks } from "@/components/app-nav";
-import { Wordmark } from "@/components/brand";
+import { HomeLink } from "@/components/brand";
 import { Avatar, buttonClass, Corners, PLATFORM, Skeleton, type PlatformKey } from "@/components/ui";
 
 async function doSignOut() {
@@ -116,9 +116,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex flex-1">
       <aside className="sticky top-0 hidden h-dvh w-[232px] shrink-0 flex-col gap-1 border-r border-divider px-3.5 py-5 md:flex">
-        <Link href="/app" aria-label="Vywal library" className="px-2 pb-[18px] text-foreground no-underline">
-          <Wordmark />
-        </Link>
+        <HomeLink className="mx-0.5 mb-2.5 self-start" />
         <Link href="/app/posts/new" className={buttonClass("primary", "mb-3.5 w-full")}>
           <Corners />
           <Plus size={18} aria-hidden />
