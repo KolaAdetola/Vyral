@@ -40,7 +40,9 @@ export function resendDriver(apiKey: string, from: string, fetchImpl: typeof fet
       const res = await fetchImpl("https://api.resend.com/emails", {
         method: "POST",
         headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ from, to: [to], subject, text, html }),
+        // A fresh X-Entity-Ref-ID per email stops Gmail folding a new link into the old thread,
+        // where it's easy to open the expired one.
+        body: JSON.stringify({ from, to: [to], subject, text, html, headers: { "X-Entity-Ref-ID": crypto.randomUUID() } }),
         signal: AbortSignal.timeout(10_000),
       });
       // Status only: the response body can echo the recipient and the message.
