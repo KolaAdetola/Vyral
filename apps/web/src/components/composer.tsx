@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * "New post" from design/source/app.dc.html: Accounts, Shared content and Per platform on the
- * left; Video and "What will happen" (with Publish) on the right. On phones it is one column, in
- * the order video, accounts, shared content, per platform, publish.
+ * "New post" from design/source/app.dc.html. Top to bottom, which is also the keyboard order:
+ * Video, Shared content, Accounts, Per platform, then "What will happen" with Publish. On wide
+ * screens the video and "What will happen" sit on the left (the latter sticky, so Publish stays in
+ * view) and the form sections on the right; on phones it's one column in the same order.
  *
  * YouTube and TikTok share a title and caption; each can be customized in its own tab. The rules
  * (counters, "Must fix" / "Heads up" issues, the request body) live in lib/composer-form.ts.
@@ -16,7 +17,6 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
-  Briefcase,
   Check,
   CircleAlert,
   CircleCheck,
@@ -318,10 +318,6 @@ export function Composer({
       </Link>
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1.5">
         <h1>New post</h1>
-        <span className="inline-flex items-center gap-1.5 text-[13px] text-muted">
-          <Briefcase size={15} aria-hidden />
-          {workspaceName}
-        </span>
       </div>
       {firstUpload && videos.length === 0 ? <Kicker className="mt-1">Step 3 of 3 · First upload</Kicker> : null}
     </div>
@@ -343,7 +339,7 @@ export function Composer({
 
   /* ───────────── Video ───────────── */
   const videoSection = (
-    <Card as="section" aria-label="Video" className="order-1 md:order-none">
+    <Card as="section" aria-label="Video" className="lg:col-start-1 lg:row-start-1">
       {video ? (
         <>
           <h4>Video</h4>
@@ -383,7 +379,7 @@ export function Composer({
   /* ───────────── Accounts ───────────── */
   const groups = PLATFORMS.map((p) => ({ platform: p, list: accounts.filter((a) => a.platform === p) })).filter((g) => g.list.length);
   const accountsSection = (
-    <Card as="section" aria-labelledby="accounts-h" className="order-2 md:order-none">
+    <Card as="section" aria-labelledby="accounts-h">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h4 id="accounts-h">Accounts</h4>
         <span aria-live="polite" className="text-[13px] font-semibold">
@@ -419,7 +415,7 @@ export function Composer({
                 <span className="font-normal">· one TikTok account per post</span>
               ) : null}
             </div>
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {g.list.map((a) => (
                 <AccountChoice key={a.id} account={a} on={selected.includes(a.id)} onToggle={() => toggle(a)} />
               ))}
@@ -447,7 +443,6 @@ export function Composer({
       as="section"
       title="Shared content"
       description="Changes here update every platform that isn't customized."
-      className="order-3 md:order-none"
     >
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -491,7 +486,6 @@ export function Composer({
       as="section"
       title="Per platform"
       description="Each platform uses the shared text unless you customize it."
-      className="order-4 md:order-none"
     >
       {!activeTab ? (
         <p className="text-sm text-muted">Select an account above to adjust its platform&apos;s caption and settings.</p>
@@ -583,7 +577,7 @@ export function Composer({
 
   /* ───────────── What will happen ───────────── */
   const summarySection = (
-    <Card as="section" aria-labelledby="summary-h" className="order-5 md:order-none">
+    <Card as="section" aria-labelledby="summary-h" className="lg:sticky lg:top-4 lg:col-start-1 lg:row-span-2 lg:row-start-2 lg:self-start">
       <h4 id="summary-h">What will happen</h4>
       {picked.length === 0 ? (
         <p className="text-sm text-muted">Nothing selected yet. Pick an account.</p>
@@ -701,16 +695,17 @@ export function Composer({
   return (
     <>
       {header}
-      <div ref={rootRef} className="flex flex-col gap-6 md:grid md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] md:items-start">
-        <div className="contents md:flex md:min-w-0 md:flex-col md:gap-6">
-          {accountsSection}
+      <div
+        ref={rootRef}
+        className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:grid-rows-[auto_auto_1fr] lg:items-start"
+      >
+        {videoSection}
+        <div className="flex min-w-0 flex-col gap-6 lg:col-start-2 lg:row-span-3 lg:row-start-1">
           {sharedSection}
+          {accountsSection}
           {platformSection}
         </div>
-        <div className="contents md:sticky md:top-4 md:flex md:min-w-0 md:flex-col md:gap-6">
-          {videoSection}
-          {summarySection}
-        </div>
+        {summarySection}
       </div>
     </>
   );
@@ -719,7 +714,13 @@ export function Composer({
 function AccountChoice({ account: a, on, onToggle }: { account: ComposerAccount; on: boolean; onToggle: () => void }) {
   const usable = a.status === "ACTIVE";
   return (
-    <div className={cx("flex items-center border", on ? "border-accent bg-accent/9" : "border-divider", usable ? "" : "border-dashed")}>
+    <div
+      className={cx(
+        "flex items-center border transition-colors motion-reduce:transition-none",
+        on ? "border-accent bg-accent/10 shadow-[inset_0_0_0_1px_var(--color-accent)]" : "border-divider hover:border-foreground/40",
+        usable ? "" : "border-dashed",
+      )}
+    >
       <button
         type="button"
         role="checkbox"
@@ -741,13 +742,19 @@ function AccountChoice({ account: a, on, onToggle }: { account: ComposerAccount;
         <span className={usable ? "" : "opacity-50"}>
           <Avatar src={a.avatarUrl} name={a.displayName} size={36} platform={a.platform} />
         </span>
-        <span className="flex min-w-0 flex-col leading-snug">
+        <span className="flex min-w-0 flex-1 flex-col leading-snug">
           <span className="truncate font-medium">{a.displayName}</span>
-          <span className={cx("inline-flex items-center gap-1 text-xs", usable ? "text-muted" : "text-err")}>
+          <span className={cx("inline-flex items-center gap-1 text-xs", usable ? "text-foreground/75" : "text-err")}>
             {usable ? <CircleCheck size={13} aria-hidden /> : <CircleAlert size={13} aria-hidden />}
             {usable ? "Connected" : "Needs reconnect"}
           </span>
         </span>
+        {on ? (
+          <span aria-hidden className="ml-auto inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-accent-700">
+            <CircleCheck size={16} />
+            Selected
+          </span>
+        ) : null}
       </button>
       {!usable ? (
         <ConnectButton
