@@ -57,7 +57,7 @@ Phase 0 and the publish spike come first because they are the riskiest path.
 - [x] Metrics job for both platforms. Snapshots are taken at 1 h, 6 h, 1, 3, 7, 14 and 30 days after a post goes live, plus Refresh at most every 15 min. Posts list, post detail and Stats screens. TikTok has counts for public posts only (`video.list`), so it shows none until the audit.
 
 ### 6. Launch readiness
-- [ ] Privacy policy and terms on the live site, visible without opening a menu (pages written to match what Vywal stores, with the Google, YouTube and TikTok disclosures, linked in the footer of the landing and legal pages and on log in; still needs the domain, `CONTACT_EMAIL` and a legal check)
+- [ ] Privacy policy and terms on the live site, visible without opening a menu (pages written to match what Vywal stores, with the Google, YouTube and TikTok disclosures, linked in the footer of the landing and legal pages and on log in; contact email set in `apps/web/src/lib/site.ts`; still needs a legal check)
 - [x] Account and data deletion flow (Settings > Delete account: revokes YouTube and TikTok access, deletes the workspace, its videos, posts and stats, and the video files; in a shared workspace the user only leaves)
 - [ ] Sentry, security review (token encryption, isolation tests, permissions). Sentry is wired into the web app (browser and server) and the worker, with every event scrubbed; it needs a Sentry project and the DSNs set. First security review done (docs/SECURITY.md): headers, request size caps, GCM tag length and default-deny workspace scoping fixed; follow-ups listed there
 - [ ] Mobile responsive and accessibility pass

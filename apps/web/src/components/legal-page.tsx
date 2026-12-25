@@ -1,8 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { HomeLink } from "@/components/brand";
+import { LegalToc } from "./legal-toc";
 import { SiteFooter } from "./site-footer";
-import { Badge, Kicker, cx } from "@/components/ui";
+import { Kicker, cx } from "@/components/ui";
 
 export interface LegalSection {
   id: string;
@@ -17,7 +18,7 @@ const DOCS = [
 
 /**
  * design/source/legal.dc.html: sticky header, title block, "On this page" list and numbered
- * sections. The wording comes from the legal draft, not the design; Kola pastes the final text.
+ * sections. The wording comes from Kola's final text, not the design.
  */
 export function LegalPage({
   current,
@@ -32,22 +33,6 @@ export function LegalPage({
   intro: ReactNode;
   sections: LegalSection[];
 }) {
-  const toc = (
-    <ol className="py-2">
-      {sections.map((s, i) => (
-        <li key={s.id}>
-          <a
-            href={`#${s.id}`}
-            className="flex min-h-10 items-center gap-2.5 px-4 py-1 text-[15px] text-foreground no-underline hover:text-accent"
-          >
-            <span className="w-5 font-mono text-xs text-muted">{String(i + 1).padStart(2, "0")}</span>
-            {s.title}
-          </a>
-        </li>
-      ))}
-    </ol>
-  );
-
   return (
     <div className="text-base leading-[1.55]">
       <header className="sticky top-0 z-10 border-b border-divider bg-background">
@@ -74,24 +59,12 @@ export function LegalPage({
           <Kicker className="tracking-[0.12em]">Legal</Kicker>
           <h1 className="text-[44px] leading-none md:text-[64px]">{title}</h1>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
-            <span>Last updated {updated}</span>
-            <Badge>Draft for legal review</Badge>
+            <span>Last updated: {updated}</span>
           </div>
           <p className="max-w-[680px] text-lg text-pretty">{intro}</p>
         </div>
 
-        <nav aria-label="On this page" className="w-full border border-divider md:sticky md:top-[88px] md:w-[260px] md:flex-none">
-          <details className="group md:hidden">
-            <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between px-4 font-heading text-lg font-semibold">
-              On this page
-              <span aria-hidden className="text-muted group-open:rotate-180">
-                ▾
-              </span>
-            </summary>
-            <div className="border-t border-divider">{toc}</div>
-          </details>
-          <div className="hidden md:block">{toc}</div>
-        </nav>
+        <LegalToc sections={sections.map(({ id, title }) => ({ id, title }))} />
 
         <article className="flex min-w-0 max-w-[700px] flex-[1_1_520px] flex-col gap-10 text-[17px] leading-[1.7]">
           {sections.map((s, i) => (
