@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@node-rs/argon2": "^2.2.2",
     "@sentry/nextjs": "11.27.0",
     "@vywal/db": "workspace:*",
     "@vywal/shared": "workspace:*",

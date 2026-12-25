@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Wordmark } from "@/components/brand";
+import { HomeLink } from "@/components/brand";
+import { SiteFooter } from "./site-footer";
 import { Badge, Kicker, cx } from "@/components/ui";
 
 export interface LegalSection {
@@ -51,9 +52,7 @@ export function LegalPage({
     <div className="text-base leading-[1.55]">
       <header className="sticky top-0 z-10 border-b border-divider bg-background">
         <nav aria-label="Main" className="mx-auto flex h-16 max-w-[1184px] items-center gap-4 px-4 md:px-8">
-          <Link href="/" aria-label="Vywal home" className="mr-auto text-foreground no-underline">
-            <Wordmark />
-          </Link>
+          <HomeLink className="mr-auto" />
           {DOCS.map((d) => (
             <Link
               key={d.href}
@@ -108,6 +107,7 @@ export function LegalPage({
           ))}
         </article>
       </main>
+      <SiteFooter />
     </div>
   );
 }

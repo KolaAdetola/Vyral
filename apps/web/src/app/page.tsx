@@ -22,7 +22,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { VIDEO_LIMITS } from "@vywal/shared";
-import { Wordmark } from "@/components/brand";
+import { HomeLink } from "@/components/brand";
+import { SiteFooter } from "@/components/site-footer";
 import { Badge, Corners, Kicker, PlatformMark, buttonClass } from "@/components/ui";
 
 /*
@@ -127,9 +128,7 @@ export default function Landing() {
     <div className="text-base leading-[1.55]">
       <header className="sticky top-0 z-20 border-b border-divider bg-background">
         <nav aria-label="Main" className="mx-auto flex h-[60px] max-w-[1184px] items-center gap-5 px-4 md:h-[72px] md:px-8">
-          <Link href="/" aria-label="Vywal home" className="mr-auto text-foreground no-underline">
-            <Wordmark />
-          </Link>
+          <HomeLink className="mr-auto" />
           {[
             ["How it works", "#how"],
             ["Features", "#features"],
@@ -351,6 +350,7 @@ export default function Landing() {
           </div>
         </section>
       </main>
+      <SiteFooter />
     </div>
   );
 }

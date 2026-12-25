@@ -6,6 +6,7 @@ import { workspaceDb, type SocialAccountStatus } from "@vywal/db";
 import { getApiContext, getCurrentContext, hasRole } from "@/lib/context";
 import { disconnectAccount } from "@/lib/accounts";
 import { fmtDate } from "@/lib/format";
+import { refreshStaleTikTokProfilesWithin } from "@/lib/tiktok-profile";
 import { ConnectButton, DisconnectButton } from "@/components/account-actions";
 import { Alert, Avatar, Badge, ButtonLink, Corners, EmptyState, Kicker, PageHeader, PLATFORM, PlatformMark, Skeleton, type PlatformKey, type Tone } from "@/components/ui";
 import type { LucideIcon } from "lucide-react";
@@ -22,6 +23,7 @@ function errorMessage(code: string, platform: string): string {
     exchange: `${name} didn't accept the connection. Try again.`,
     config: `${name} isn't set up on this server yet (missing ${name} app settings).`,
     forbidden: "Only editors and admins can connect accounts.",
+    unverified: "Verify your email before you connect accounts. Check your inbox for the link, then try again.",
     expired: "The connect link expired. Try again.",
     used: "That connect link was already used. Try again.",
     no_channel: "That Google account has no YouTube channel. Create one on YouTube, then connect again.",
@@ -82,6 +84,8 @@ async function AccountList({ notice }: { notice: ReactNode }) {
   const ctx = await getCurrentContext();
   const canEdit = hasRole(ctx, "EDITOR");
   const db = workspaceDb(ctx.workspaceId);
+  // TikTok avatar URLs expire: re-read stale names and avatars first (capped at 3 s, never throws).
+  await refreshStaleTikTokProfilesWithin(ctx);
   const [accounts, everUploaded] = await Promise.all([
     db.socialAccount.findMany({
       where: { status: { not: "DISCONNECTED" } },

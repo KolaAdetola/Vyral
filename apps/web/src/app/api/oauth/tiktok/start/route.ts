@@ -3,6 +3,7 @@ import { isProduction } from "@vywal/shared/server";
 import { getApiContext, hasRole } from "@/lib/context";
 import { TIKTOK_STATE_COOKIE, OAUTH_STATE_TTL_MS } from "@/lib/oauth-state";
 import { ConnectError } from "@/lib/connect-error";
+import { emailIsVerified } from "@/lib/email-verified";
 import { startTikTokConnect } from "@/lib/tiktok-connect";
 
 /** GET /api/oauth/tiktok/start: begin connecting TikTok for the signed-in workspace. */
@@ -10,6 +11,7 @@ export async function GET(request: NextRequest) {
   const ctx = await getApiContext();
   if (!ctx) return NextResponse.redirect(new URL("/login?next=/app/accounts", request.url));
   if (!hasRole(ctx, "EDITOR")) return NextResponse.redirect(new URL("/app/accounts?error=forbidden", request.url));
+  if (!(await emailIsVerified(ctx.userId))) return NextResponse.redirect(new URL("/app/accounts?error=unverified", request.url));
 
   try {
     const { state, url } = await startTikTokConnect(ctx);

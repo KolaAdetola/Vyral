@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { prisma } from "@vywal/db";
-import { Wordmark } from "@/components/brand";
+import { HomeLink } from "@/components/brand";
 import { Kicker, Skeleton } from "@/components/ui";
 import { WorkspaceForm } from "@/components/workspace-form";
 import { auth } from "@/lib/auth";
@@ -26,7 +26,7 @@ async function Gate() {
 export default function WelcomePage() {
   return (
     <div className="flex flex-1 flex-col px-5 py-6">
-      <Wordmark />
+      <HomeLink className="self-start" />
       <main className="my-auto flex w-full max-w-[460px] flex-col gap-5 self-center py-7">
         <div aria-hidden className="grid grid-cols-3 gap-1.5">
           <span className="h-[3px] bg-accent" />

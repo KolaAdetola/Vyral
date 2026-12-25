@@ -13,6 +13,7 @@ import type {
   TextareaHTMLAttributes,
 } from "react";
 import { Check, CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert, type LucideIcon } from "lucide-react";
+import { AvatarFace } from "./avatar-face";
 
 export function cx(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(" ");
@@ -273,16 +274,12 @@ export function PlatformMark({ platform, size = 20, className }: { platform: Pla
   );
 }
 
-export const initials = (name: string) =>
-  name
-    .replace(/^@/, "")
-    .split(/[\s._-]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join("") || "?";
+export { initials } from "./initials";
 
-/** Square avatar: the platform picture when there is one, otherwise initials. */
+/**
+ * Square avatar, the one used for every YouTube and TikTok account (and workspaces): the platform
+ * picture when there is one and it loads, otherwise initials on an accent tint (AvatarFace).
+ */
 export function Avatar({
   src,
   name,
@@ -296,18 +293,7 @@ export function Avatar({
 }) {
   return (
     <span className="relative inline-flex shrink-0" style={{ width: size, height: size }}>
-      {src ? (
-        // eslint-disable-next-line @next/next/no-img-element -- platform CDN avatars; no remote image config needed
-        <img src={src} alt="" width={size} height={size} className="size-full object-cover" />
-      ) : (
-        <span
-          aria-hidden
-          className="inline-flex size-full items-center justify-center bg-accent-100 font-semibold text-accent-800"
-          style={{ fontSize: Math.round(size * 0.36) }}
-        >
-          {initials(name)}
-        </span>
-      )}
+      <AvatarFace src={src} name={name} size={size} />
       {platform ? (
         <span className="absolute -right-[5px] -bottom-[5px] inline-flex shadow-[0_0_0_2px_var(--color-background)]">
           <PlatformMark platform={platform} size={16} />

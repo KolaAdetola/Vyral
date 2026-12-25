@@ -26,7 +26,7 @@ Headings use Barlow Condensed 600, body uses Barlow (Google Fonts, load with `ne
 
 ## Screens to build, in order
 
-1. Sign-in (Google) and first workspace creation. Sign-up with email and verify screens exist in the design but are deferred: Google sign-in only for the MVP.
+1. Sign-in (Google, or email and password with the design's sign-up and verify screens; log in and forgot password follow the same tokens) and first workspace creation.
 2. Library and Upload (multipart resumable upload, 200 MB, 60 s).
 3. Connected accounts (connect, disconnect confirm, reconnect on AUTH_EXPIRED).
 4. New post (composer) with per-platform customize panels.
