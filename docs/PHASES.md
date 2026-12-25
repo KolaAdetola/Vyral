@@ -6,7 +6,7 @@ Kola is building alone until the MVP. Femi's original lane (infra, auth, workspa
 
 | Feature | MVP | Comes back |
 | --- | --- | --- |
-| Auth | Google sign-in only (Auth.js, JWT sessions) | Email/password with verification and reset after MVP |
+| Auth | Google sign-in, plus email and password with verify and reset links (Auth.js, JWT sessions; emails via Resend, or printed to the console in no-cost mode) | Magic links, 2FA |
 | Workspaces | One workspace, created on a first-run screen (`/welcome`) after the first sign-in; all queries still go through `workspaceDb()` | Switcher, invites and the roles UI after MVP |
 | Post status | Simple list with retry | Richer status screen |
 | Stats | Basic per-post views/likes/comments | Analytics dashboard (Phase 2) |

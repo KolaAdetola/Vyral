@@ -88,8 +88,10 @@ model User {
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
-  authAccounts  AuthAccount[]
-  memberships   Membership[]
+  authAccounts            AuthAccount[]
+  emailVerificationTokens EmailVerificationToken[]
+  passwordResetTokens     PasswordResetToken[]
+  memberships             Membership[]
   videos        Video[]        @relation("VideoUploader")
   posts         Post[]         @relation("PostCreator")
   notifications Notification[]
@@ -118,7 +120,7 @@ model AuthAccount {
   @@map("auth_accounts")
 }
 
-// Email verification and password reset tokens.
+// Auth.js adapter table. Unused: email sign-in uses the two token tables below instead.
 model VerificationToken {
   identifier String
   token      String   @unique
@@ -126,6 +128,48 @@ model VerificationToken {
 
   @@unique([identifier, token])
   @@map("verification_tokens")
+}
+
+// Email and password sign-in (apps/web/src/lib/password-auth.ts). Both token tables store only the
+// SHA-256 of the token; the token itself exists only in the email. Single use: usedAt is set when
+// it is redeemed. Verify links last 24 hours, reset links 1 hour.
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("email_verification_tokens")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+// Fixed-window attempt counters for log in, sign up and password reset (lib/rate-limit.ts).
+// The key is the SHA-256 of action + IP or email, so no IP address or email is stored here.
+model AuthRateLimit {
+  key         String   @id
+  windowStart DateTime @map("window_start")
+  count       Int      @default(0)
+
+  @@index([windowStart])
+  @@map("auth_rate_limits")
 }
 
 // ───────────────────── Tenancy ─────────────────────

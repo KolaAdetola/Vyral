@@ -23,6 +23,7 @@ function errorMessage(code: string, platform: string): string {
     exchange: `${name} didn't accept the connection. Try again.`,
     config: `${name} isn't set up on this server yet (missing ${name} app settings).`,
     forbidden: "Only editors and admins can connect accounts.",
+    unverified: "Verify your email before you connect accounts. Check your inbox for the link, then try again.",
     expired: "The connect link expired. Try again.",
     used: "That connect link was already used. Try again.",
     no_channel: "That Google account has no YouTube channel. Create one on YouTube, then connect again.",

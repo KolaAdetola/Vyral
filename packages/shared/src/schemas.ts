@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { PLATFORMS } from "./adapter";
 import { TEXT_LIMITS, UPLOAD, VIDEO_LIMITS } from "./limits";
+import { isCommonPassword, PASSWORD_MAX, PASSWORD_MIN } from "./passwords";
 
 /** Shared client + server validation. Never trust the client: the API re-runs these. */
 
@@ -227,3 +228,45 @@ export const createWorkspaceSchema = z.object({
   purpose: z.enum(WORKSPACE_PURPOSES),
 });
 export type CreateWorkspaceInput = z.infer<typeof createWorkspaceSchema>;
+
+// ── Email and password sign-in ──────────────────────────────────────────────
+// Checked in the browser for inline errors and again on the server. The server never says whether
+// an email has an account: these only check the shape of what was typed.
+
+export const NAME_MAX = 80;
+
+export const emailSchema = z
+  .string({ required_error: "Enter your email address." })
+  .trim()
+  .toLowerCase()
+  .min(1, "Enter your email address.")
+  .max(254, "That email address is too long.")
+  .email("Enter a valid email address, like name@example.com.");
+
+/** A password being chosen (sign up, reset). Logging in uses only `min(1)`, so old rules never lock anyone out. */
+export const newPasswordSchema = z
+  .string({ required_error: "Choose a password." })
+  .min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters.`)
+  .max(PASSWORD_MAX, `Use ${PASSWORD_MAX} characters or fewer.`)
+  .refine((p) => !isCommonPassword(p), "That password is too easy to guess. Try a longer phrase.");
+
+export const signUpSchema = z.object({
+  name: z.string().trim().min(1, "Enter your name.").max(NAME_MAX, `Keep your name to ${NAME_MAX} characters or fewer.`),
+  email: emailSchema,
+  password: newPasswordSchema,
+});
+export type SignUpInput = z.infer<typeof signUpSchema>;
+
+export const logInSchema = z.object({
+  email: emailSchema,
+  password: z.string({ required_error: "Enter your password." }).min(1, "Enter your password.").max(PASSWORD_MAX),
+});
+export type LogInInput = z.infer<typeof logInSchema>;
+
+export const forgotPasswordSchema = z.object({ email: emailSchema });
+
+/** The token from the reset link: 32 random bytes, base64url (43 characters). */
+export const authTokenSchema = z.string().regex(/^[\w-]{43}$/, "This link isn't valid.");
+
+export const resetPasswordSchema = z.object({ token: authTokenSchema, password: newPasswordSchema });
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;

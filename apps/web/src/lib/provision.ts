@@ -19,14 +19,23 @@ export interface SignInIdentity {
 
 type Db = Pick<PrismaClient, "$transaction">;
 
-export async function provisionUser(db: Db, identity: SignInIdentity): Promise<string> {
+export async function provisionUser(db: Db, identity: SignInIdentity, now = new Date()): Promise<string> {
   const email = identity.email.trim().toLowerCase();
   return db.$transaction(async (tx) => {
-    const user = await tx.user.upsert({
-      where: { email },
-      update: { name: identity.name ?? undefined, image: identity.image ?? undefined },
-      create: { email, name: identity.name, image: identity.image, emailVerified: new Date() },
-    });
+    const existing = await tx.user.findUnique({ where: { email }, select: { id: true, emailVerified: true } });
+    const user = existing
+      ? await tx.user.update({
+          where: { id: existing.id },
+          data: {
+            name: identity.name ?? undefined,
+            image: identity.image ?? undefined,
+            // An unverified email+password account with this address was made by someone who never
+            // proved they own the inbox. Google just proved it, so the inbox owner takes the account
+            // and that password stops working (no pre-registered account can be hijacked this way).
+            ...(existing.emailVerified ? {} : { emailVerified: now, passwordHash: null }),
+          },
+        })
+      : await tx.user.create({ data: { email, name: identity.name, image: identity.image, emailVerified: now } });
     await tx.authAccount.upsert({
       where: {
         provider_providerAccountId: {
