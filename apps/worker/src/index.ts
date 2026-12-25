@@ -46,7 +46,12 @@ async function startJobs() {
   const drivers = mockModeInfo();
   if (drivers.active) log.warn("worker: MOCK MODE", { storage: drivers.storage, platforms: drivers.platforms });
   queue = new PgBossQueue();
-  const adapters = createAdapters(process.env, undefined, (msg) => log.warn(`worker: ${msg}`));
+  const adapters = createAdapters(
+    process.env,
+    undefined,
+    (msg) => log.warn(`worker: ${msg}`),
+    (msg, fields) => log.info(`worker: ${msg}`, fields),
+  );
   const storage = getStorage();
   await queue.work<PublishJobData>(
     QUEUES.publish,
