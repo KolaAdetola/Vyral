@@ -34,7 +34,10 @@ import {
   PLAN_LIMIT_ERROR,
   YOUTUBE_CATEGORIES,
   YOUTUBE_PRIVACY,
+  YOUTUBE_HASHTAGS_MAX,
   YOUTUBE_TAGS_MAX_CHARS,
+  countHashtagsInText,
+  withHiddenTags,
   youtubeTagsLength,
   type YouTubeCategoryId,
   type YouTubePrivacy,
@@ -51,6 +54,8 @@ import {
 } from "@/lib/tiktok-form";
 import { draftKey, isEmptyDraft, parseDraft, serializeDraft, type ComposerDraft } from "@/lib/composer-draft";
 import { LEGAL_CONTACT_EMAIL } from "@/lib/site";
+import type { HashtagSetView } from "@/lib/hashtag-store";
+import { HashtagField } from "./hashtag-field";
 import {
   EMPTY_TEXT,
   MADE_FOR_KIDS_HELP_URL,
@@ -64,6 +69,8 @@ import {
   counter,
   customize,
   effectiveText,
+  finalText,
+  hashtagCounter,
   missingHint,
   parseTags,
   platformSummary,
@@ -182,6 +189,8 @@ export function Composer({
   userId,
   usage,
   billingEnabled = false,
+  hashtagSets = [],
+  recentHashtags = [],
 }: {
   videos: ComposerVideo[];
   accounts: ComposerAccount[];
@@ -200,6 +209,9 @@ export function Composer({
   usage?: { used: number; limit: number | null };
   /** BILLING_ENABLED: without it there are no plan links to follow. */
   billingEnabled?: boolean;
+  /** The workspace's saved hashtag sets and recent hashtags. */
+  hashtagSets?: HashtagSetView[];
+  recentHashtags?: string[];
 }) {
   const [videos, setVideos] = useState(initialVideos);
   const [videoId, setVideoId] = useState(initialVideos.some((v) => v.id === initialVideoId) ? initialVideoId! : "");
@@ -208,6 +220,12 @@ export function Composer({
   const [ytPrivacy, setYtPrivacy] = useState<YouTubePrivacy>(() => defaultYtPrivacy(youtubePrivateOnly));
   const [ytTags, setYtTags] = useState(""); // comma-separated, as typed
   const [ytCategory, setYtCategory] = useState<YouTubeCategoryId | "">("");
+  // Hashtag chips: added to the end of each platform's caption when posting, never on their own.
+  const [hashtags, setHashtags] = useState<string[]>([]);
+  // "Also add as hidden tags": off unless the user turns it on.
+  const [ytHiddenTags, setYtHiddenTags] = useState(false);
+  const [sets, setSets] = useState(hashtagSets);
+  const [recent, setRecent] = useState(recentHashtags);
   // No default: this is the creator's own declaration to YouTube.
   const [ytKids, setYtKids] = useState<boolean | null>(null);
   // Each platform card opens by itself while something in it is required; after that the user decides.
@@ -241,15 +259,18 @@ export function Composer({
   const info = creator?.kind === "ready" ? creator.info : null;
 
   const eff = effectiveText(text);
-  const ttView = ttAccount && info ? viewTikTokForm(ttValues, info, eff.ttCaption, video?.durationSec ?? null, { privateOnly: tiktokPrivateOnly }) : null;
+  const fin = finalText(text, hashtags);
+  const ttView = ttAccount && info ? viewTikTokForm(ttValues, info, fin.ttCaption, video?.durationSec ?? null, { privateOnly: tiktokPrivateOnly }) : null;
   const ttChecklist = !ttAccount
     ? []
     : ttView
       ? tiktokSettingsChecklist(ttValues, ttView)
       : [creator?.kind === "error" ? "Your TikTok settings didn't load. See the TikTok card." : "Wait for your TikTok settings to load."];
   const videoName = video && /\.(mp4|mov)$/i.test(video.label) ? video.label : undefined;
-  const tags = parseTags(ytTags);
-  const issues = composerIssues({ text, platforms, hasVideo: !!video, videoName, youtubeMadeForKids: ytKids, youtubeTags: tags });
+  const ownTags = parseTags(ytTags);
+  const hidden = ytHiddenTags && hashtags.length ? withHiddenTags(ownTags, hashtags) : { tags: ownTags, dropped: [] as string[] };
+  const tags = hidden.tags;
+  const issues = composerIssues({ text, platforms, hasVideo: !!video, videoName, youtubeMadeForKids: ytKids, youtubeTags: tags, hashtags });
   const errors = issues.filter((i) => i.level === "err");
   const body = video
     ? buildPostBody({
@@ -262,6 +283,7 @@ export function Composer({
         youtubeTags: tags,
         youtubeCategory: ytCategory,
         tiktok: ttValues,
+        hashtags,
       })
     : null;
   // The server's own schema as a last check, once nothing more specific is left to say.
@@ -362,6 +384,8 @@ export function Composer({
       setYtKids(d.ytKids);
       setYtTags(d.ytTags);
       setYtCategory(d.ytCategory);
+      setHashtags(d.hashtags);
+      setYtHiddenTags(d.ytHiddenTags);
       setTtForm(d.tiktok);
       setSavedAs(serializeDraft(d));
       setSaveState("restored");
@@ -380,6 +404,8 @@ export function Composer({
     ytKids,
     ytTags,
     ytCategory,
+    hashtags,
+    ytHiddenTags,
     tiktok: ttForm,
   };
   const serialized = serializeDraft(draft);
@@ -433,6 +459,12 @@ export function Composer({
       const { postId } = await postJson<{ postId: string }>("/api/posts", { ...body, requestId: id });
       clearDraft();
       setPostId(postId);
+      if (hashtags.length) {
+        // Only for the Recent row: a failure here doesn't matter to the post.
+        postJson<{ recent: string[] }>("/api/hashtags/recent", { tags: hashtags })
+          .then((r) => setRecent(r.recent))
+          .catch(() => {});
+      }
     } catch (e) {
       const err = e as Error & { errorType?: string };
       // Name the platform when the message does, so Reconnect opens the right one.
@@ -457,6 +489,8 @@ export function Composer({
     setYtPrivacy(defaultYtPrivacy(youtubePrivateOnly));
     setYtTags("");
     setYtCategory("");
+    setHashtags([]);
+    setYtHiddenTags(false);
     setOpenCards({});
     setYtKids(null);
     setTtForm({ accountId: null, values: EMPTY_TIKTOK_FORM });
@@ -634,6 +668,16 @@ export function Composer({
         </div>
         {at("caption")}
       </div>
+      <HashtagField
+        tags={hashtags}
+        onChange={(next) => {
+          setSubmitError(null);
+          setHashtags(next);
+        }}
+        sets={sets}
+        onSetsChange={setSets}
+        recent={recent}
+      />
     </Card>
   );
 
@@ -691,13 +735,21 @@ export function Composer({
                     setYtCategory(v);
                   }}
                   privateOnly={youtubePrivateOnly}
+                  hashtags={hashtags}
+                  hiddenTags={ytHiddenTags}
+                  setHiddenTags={(v) => {
+                    setSubmitError(null);
+                    setYtHiddenTags(v);
+                  }}
+                  sentTags={tags}
+                  droppedTags={hidden.dropped}
                   issues={at("YOUTUBE")}
                   onLeave={() => touch("YOUTUBE")}
                   describedBy={describedBy("YOUTUBE")}
                 />
               ) : (
                 <div className="flex flex-col gap-4">
-                  <TikTokText text={text} edit={edit} issues={at("TIKTOK")} onLeave={() => touch("TIKTOK")} />
+                  <TikTokText text={text} edit={edit} hashtags={hashtags} issues={at("TIKTOK")} onLeave={() => touch("TIKTOK")} />
                   {creator?.kind === "loading" ? (
                     <div className="flex flex-col gap-3" aria-busy="true">
                       <Spinner label="Loading your TikTok settings" />
@@ -919,6 +971,11 @@ function YouTubePanel({
   category,
   setCategory,
   privateOnly,
+  hashtags,
+  hiddenTags,
+  setHiddenTags,
+  sentTags,
+  droppedTags,
   issues,
   onLeave,
   describedBy,
@@ -934,16 +991,26 @@ function YouTubePanel({
   category: YouTubeCategoryId | "";
   setCategory: (v: YouTubeCategoryId | "") => void;
   privateOnly: boolean;
+  hashtags: string[];
+  hiddenTags: boolean;
+  setHiddenTags: (v: boolean) => void;
+  /** The tags YouTube will get: the user's own, plus the hashtag words when hidden tags are on. */
+  sentTags: string[];
+  /** Hashtag words that didn't fit in the 500 characters. */
+  droppedTags: string[];
   issues: ReactNode;
   /** The user left a YouTube field: its issues may show now. */
   onLeave: () => void;
   describedBy?: string;
 }) {
-  const ids = { sw: useId(), title: useId(), caption: useId(), vis: useId(), kids: useId(), tags: useId(), cat: useId() };
+  const ids = { sw: useId(), title: useId(), caption: useId(), vis: useId(), kids: useId(), tags: useId(), cat: useId(), hidden: useId() };
   const { ytTitle, ytCaption } = effectiveText(text);
+  const finalCaption = finalText(text, hashtags).ytCaption;
   const titleCount = counter(ytTitle.length, YT_TITLE_LIMIT);
   const capCount = counter(ytCaption.length, YT_CAPTION_LIMIT);
-  const tagCount = counter(youtubeTagsLength(parseTags(tags)), YOUTUBE_TAGS_MAX_CHARS);
+  const finalCount = counter(finalCaption.length, YT_CAPTION_LIMIT);
+  const tagCount = counter(youtubeTagsLength(sentTags), YOUTUBE_TAGS_MAX_CHARS);
+  const hashtagTotal = countHashtagsInText(finalCaption);
   const on = text.youtube.on;
   const options = privateOnly ? (["private"] as const) : YOUTUBE_PRIVACY;
   return (
@@ -992,6 +1059,17 @@ function YouTubePanel({
           ]}
         />
       )}
+      {hashtags.length ? (
+        <HashtagPreview
+          label="Description YouTube gets"
+          text={finalCaption}
+          counts={[
+            ["", finalCount],
+            ["", hashtagCounter(hashtagTotal, YOUTUBE_HASHTAGS_MAX)],
+          ]}
+          note={`YouTube allows up to ${YOUTUBE_HASHTAGS_MAX} hashtags and ignores all of them if there are more. The hashtags go in the description, not the title.`}
+        />
+      ) : null}
       <div className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <Label htmlFor={ids.tags}>Tags (optional)</Label>
@@ -1008,6 +1086,21 @@ function YouTubePanel({
         <p id={`${ids.tags}-hint`} className="text-[13px] text-muted">
           Separate tags with commas. They help YouTube understand the video; viewers don&apos;t see them.
         </p>
+        {hashtags.length ? (
+          <Checkbox
+            id={ids.hidden}
+            label="Also add as hidden tags"
+            hint={
+              hiddenTags
+                ? droppedTags.length
+                  ? `Added what fits in 500 characters. Left out: ${droppedTags.join(", ")}.`
+                  : `Adds the hashtag words to the tags above, without the #.`
+                : "Copies the hashtag words into Tags, without the #. Off unless you turn it on."
+            }
+            checked={hiddenTags}
+            onChange={setHiddenTags}
+          />
+        ) : null}
       </div>
       <div className="flex flex-col gap-1.5">
         <span id={ids.vis} className="text-sm font-medium">
@@ -1146,17 +1239,20 @@ function PlatformCard({
 function TikTokText({
   text,
   edit,
+  hashtags,
   issues,
   onLeave,
 }: {
   text: ComposerText;
   edit: (t: ComposerText) => void;
+  hashtags: string[];
   issues: ReactNode;
   onLeave: () => void;
 }) {
   const ids = { sw: useId(), caption: useId() };
   const on = text.tiktok.on;
   const capCount = counter(effectiveText(text).ttCaption.length, TT_CAPTION_LIMIT);
+  const finalCaption = finalText(text, hashtags).ttCaption;
   return (
     <>
       <PanelStatus on={on} text={`${on ? "Customized for TikTok" : "Using the shared caption"} · TikTok has no title`} />
@@ -1183,8 +1279,27 @@ function TikTokText({
       ) : (
         <SharedPreview lines={[text.caption || "(no caption yet)"]} counts={[["Caption", capCount]]} />
       )}
+      {hashtags.length ? (
+        <HashtagPreview label="Caption TikTok gets" text={finalCaption} counts={[["", counter(finalCaption.length, TT_CAPTION_LIMIT)]]} />
+      ) : null}
       {issues}
     </>
+  );
+}
+
+/** The exact caption a platform will get once the hashtag chips are added, with its counters. */
+function HashtagPreview({ label, text, counts, note }: { label: string; text: string; counts: [string, ReturnType<typeof counter>][]; note?: string }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-xs text-foreground/70">{label}</span>
+      <p className="max-h-40 overflow-y-auto border border-divider px-3 py-2.5 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</p>
+      <span className="flex flex-wrap gap-x-4 text-xs">
+        {counts.map(([l, c], i) => (
+          <Count key={i} c={c} label={l || undefined} />
+        ))}
+      </span>
+      {note ? <p className="text-[13px] text-muted">{note}</p> : null}
+    </div>
   );
 }
 

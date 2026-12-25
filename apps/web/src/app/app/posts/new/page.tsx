@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { prisma, workspaceDb } from "@vywal/db";
 import { getWorkspaceUsage } from "@/lib/billing";
 import { getCurrentContext } from "@/lib/context";
+import { loadHashtags } from "@/lib/hashtag-store";
 import { fmtDate, fmtSize } from "@/lib/format";
 import { stripExtension } from "@/lib/library-view";
 import { Composer } from "@/components/composer";
@@ -16,7 +17,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 async function ComposerLoader({ searchParams }: { searchParams: SearchParams }) {
   const [ctx, params] = await Promise.all([getCurrentContext(), searchParams]);
   const db = workspaceDb(ctx.workspaceId);
-  const [videos, accounts, workspace, everUploaded, usage] = await Promise.all([
+  const [videos, accounts, workspace, everUploaded, usage, hashtagData] = await Promise.all([
     db.video.findMany({
       where: { status: "READY" },
       orderBy: { createdAt: "desc" },
@@ -32,6 +33,7 @@ async function ComposerLoader({ searchParams }: { searchParams: SearchParams }) 
     prisma.workspace.findUnique({ where: { id: ctx.workspaceId }, select: { name: true } }),
     db.video.count({ take: 1 }),
     getWorkspaceUsage(ctx),
+    loadHashtags(db),
   ]);
   return (
     <Composer
@@ -39,6 +41,8 @@ async function ComposerLoader({ searchParams }: { searchParams: SearchParams }) 
       userId={ctx.userId}
       usage={{ used: usage.used, limit: usage.limit }}
       billingEnabled={usage.billingEnabled}
+      hashtagSets={hashtagData.sets}
+      recentHashtags={hashtagData.recent}
       workspaceName={workspace?.name ?? "Workspace"}
       initialVideoId={typeof params.video === "string" ? params.video : undefined}
       firstUpload={everUploaded === 0}

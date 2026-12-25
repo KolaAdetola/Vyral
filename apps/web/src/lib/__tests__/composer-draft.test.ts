@@ -12,6 +12,8 @@ const draft = (over: Partial<ComposerDraft> = {}): ComposerDraft => ({
   ytKids: false,
   ytTags: "jollof, street food",
   ytCategory: "26",
+  hashtags: ["jollof", "Lagos"],
+  ytHiddenTags: true,
   tiktok: { accountId: "tt1", values: { ...EMPTY_TIKTOK_FORM, privacyLevel: "SELF_ONLY", allowComment: true, userConsented: true } },
   ...over,
 });
@@ -54,10 +56,26 @@ describe("composer draft", () => {
   });
 
   it("knows an untouched form is empty, and keys drafts per workspace and user", () => {
-    const blank: ComposerDraft = { ...draft(), videoId: "", text: EMPTY_TEXT, selected: [], ytKids: null, ytTags: "", ytCategory: "" };
+    const blank: ComposerDraft = { ...draft(), videoId: "", text: EMPTY_TEXT, selected: [], ytKids: null, ytTags: "", ytCategory: "", hashtags: [] };
     expect(isEmptyDraft(blank)).toBe(true);
     expect(isEmptyDraft(draft())).toBe(false);
     expect(draftKey("ws1", "u1")).not.toBe(draftKey("ws2", "u1"));
     expect(draftKey("ws1", "u1")).not.toBe(draftKey("ws1", "u2"));
+  });
+
+  it("restores the hashtag chips and the hidden-tags choice", () => {
+    const back = parseDraft(serializeDraft(draft()), known)!;
+    expect(back.hashtags).toEqual(["jollof", "Lagos"]);
+    expect(back.ytHiddenTags).toBe(true);
+    expect(isEmptyDraft({ ...draft(), videoId: "", text: EMPTY_TEXT, selected: [], ytKids: null, ytTags: "", ytCategory: "" })).toBe(false);
+  });
+
+  it("reads a draft saved before hashtags existed, and cleans edited chips", () => {
+    const old = JSON.parse(serializeDraft(draft()));
+    delete old.hashtags;
+    delete old.ytHiddenTags;
+    expect(parseDraft(JSON.stringify(old), known)).toMatchObject({ hashtags: [], ytHiddenTags: false });
+    const edited = { ...JSON.parse(serializeDraft(draft())), hashtags: ["#lagos", "Lagos!", "🔥", "food"] };
+    expect(parseDraft(JSON.stringify(edited), known)!.hashtags).toEqual(["lagos", "food"]);
   });
 });
