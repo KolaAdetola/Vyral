@@ -66,6 +66,7 @@ import {
 } from "@/lib/composer-form";
 import { fmtDuration } from "@/lib/format";
 import { ConnectButton } from "@/components/account-actions";
+import { ComposerVideo } from "@/components/composer-video";
 import { PostStatus } from "@/components/post-status";
 import { TikTokSettings, type Creator } from "@/components/tiktok-panel";
 import { VideoUpload, type UploadedVideo } from "@/components/video-upload";
@@ -344,28 +345,10 @@ export function Composer({
   const videoSection = (
     <Card as="section" aria-label="Video" className="order-1 md:order-none">
       {video ? (
-        <div className="flex flex-wrap items-start gap-3.5">
-          {/* A plain preview of the user's own file: no watermark or overlay added by Vywal */}
-          <video
-            key={video.id}
-            src={`/api/videos/${video.id}/preview`}
-            controls
-            playsInline
-            preload="metadata"
-            aria-label="Video preview"
-            className="aspect-9/16 w-[140px] shrink-0 border border-divider bg-black object-contain"
-          />
-          <div className="flex min-w-0 flex-[1_1_140px] flex-col gap-1">
-            <div className="font-heading text-xl leading-tight font-semibold [overflow-wrap:anywhere]">{video.label}</div>
-            <div className="text-[13px] text-muted">
-              {fmtDuration(video.durationSec)}
-              {video.sizeText ? ` · ${video.sizeText}` : ""}
-            </div>
-            <button type="button" onClick={() => setVideoId("")} className={buttonClass("ghost", "-ml-1.5 self-start")}>
-              Change video
-            </button>
-          </div>
-        </div>
+        <>
+          <h4>Video</h4>
+          <ComposerVideo video={video} onReplace={() => setVideoId("")} />
+        </>
       ) : (
         <>
           <h4>Video</h4>
