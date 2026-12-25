@@ -13,7 +13,7 @@
  * there is no sticky mobile publish bar), and nothing is sent to TikTok or queued until Publish.
  */
 import Link from "next/link";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   Briefcase,
@@ -46,14 +46,18 @@ import {
   YT_PRIVACY_LABELS,
   YT_TITLE_LIMIT,
   buildPostBody,
+  composerChecklist,
   composerIssues,
   counter,
   customize,
   effectiveText,
+  missingHint,
   removeShorts,
   schemaProblem,
   strictLimit,
   titleFromVideoName,
+  visibleIssues,
+  type ChecklistItem,
   type ComposerPlatform,
   type ComposerText,
   type Issue,
@@ -71,6 +75,7 @@ import {
   Button,
   Card,
   Checkbox,
+  Corners,
   Input,
   Kicker,
   Label,
@@ -170,6 +175,11 @@ export function Composer({
   const [postId, setPostId] = useState<string | null>(null);
   // One id per Publish sequence: a double tap or a retried request returns the same post.
   const [requestId, setRequestId] = useState(newRequestId);
+  // Calm validation: nothing is red until the user leaves a field or tries to publish.
+  const [attempted, setAttempted] = useState(false);
+  const [touched, setTouched] = useState<ReadonlySet<IssueField>>(() => new Set());
+  const [attemptTick, setAttemptTick] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   const video = videos.find((v) => v.id === videoId) ?? null;
   const picked = selected.map((id) => accounts.find((a) => a.id === id)).filter((a): a is ComposerAccount => !!a);
@@ -189,7 +199,6 @@ export function Composer({
   const videoName = video && /\.(mp4|mov)$/i.test(video.label) ? video.label : undefined;
   const issues = composerIssues({ text, platforms, hasVideo: !!video, videoName, youtubeMadeForKids: ytKids });
   const errors = issues.filter((i) => i.level === "err");
-  const warnings = issues.filter((i) => i.level === "warn");
   const body = video
     ? buildPostBody({
         requestId,
@@ -204,7 +213,33 @@ export function Composer({
   // The server's own schema as a last check, once nothing more specific is left to say.
   const leftover = errors.length === 0 && ttChecklist.length === 0 && body ? schemaProblem(body) : null;
   const openIssues = [...errors.map((i) => i.text), ...ttChecklist, ...(leftover ? [leftover] : [])];
-  const canPublish = openIssues.length === 0 && !!body && !submitting && (!ttAccount || !!ttView?.canPublish);
+  const checklist = composerChecklist({
+    hasVideo: !!video,
+    platforms,
+    ytTitle: eff.ytTitle,
+    youtubeMadeForKids: ytKids,
+    tiktok: ttAccount
+      ? {
+          loaded: !!ttView,
+          privacyChosen: !!ttValues.privacyLevel,
+          needsDisclosureChoice: !!ttView?.needsDisclosureChoice,
+          consented: ttValues.userConsented,
+        }
+      : null,
+  });
+  const ready = checklist.every((i) => i.done) && openIssues.length === 0 && !!body && (!ttAccount || !!ttView?.canPublish);
+  const canPublish = ready && !submitting;
+  // Problems that aren't a missing step (a caption over the limit, a forbidden character, ...).
+  const problems = errors.filter((i) => i.field !== "video" && i.field !== "accounts").length + (ttView?.errors.length ?? 0) + (leftover ? 1 : 0);
+  const hint = submitting ? null : missingHint(checklist, problems);
+  const shown = visibleIssues(issues, { attempted, touched });
+  const touch = (field: IssueField) => setTouched((prev) => (prev.has(field) ? prev : new Set(prev).add(field)));
+
+  // After a Publish attempt, take the user to the first thing to fix.
+  useEffect(() => {
+    if (!attemptTick) return;
+    rootRef.current?.querySelector<HTMLElement>("[data-issues]")?.focus();
+  }, [attemptTick]);
   const activeTab = platforms.has(tab) ? tab : PLATFORMS.find((p) => platforms.has(p)) ?? null;
 
   function edit(next: ComposerText) {
@@ -241,7 +276,12 @@ export function Composer({
   }
 
   async function publish() {
-    if (!canPublish || !body) return;
+    if (submitting) return;
+    if (!canPublish || !body) {
+      setAttempted(true);
+      setAttemptTick((n) => n + 1);
+      return;
+    }
     setSubmitting(true);
     setSubmitError(null);
     try {
@@ -265,6 +305,8 @@ export function Composer({
     setYtKids(null);
     setTtForm({ accountId: null, values: EMPTY_TIKTOK_FORM });
     setRequestId(newRequestId());
+    setAttempted(false);
+    setTouched(new Set());
   }
 
   const header = (
@@ -293,7 +335,10 @@ export function Composer({
     );
   }
 
-  const at = (field: IssueField) => <IssueList issues={issues.filter((i) => i.field === field)} onFix={fix} />;
+  const at = (field: IssueField) => <IssueList id={`${field}-issues`} issues={shown.filter((i) => i.field === field)} onFix={fix} />;
+  const describedBy = (field: IssueField, ...ids: string[]) =>
+    [...ids, shown.some((i) => i.field === field) ? `${field}-issues` : null].filter(Boolean).join(" ") || undefined;
+  const invalid = (field: IssueField) => shown.some((i) => i.field === field && i.level === "err");
 
   /* ───────────── Video ───────────── */
   const videoSection = (
@@ -327,7 +372,13 @@ export function Composer({
           {videos.length > 0 ? (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="video-select">From library</Label>
-              <Select id="video-select" value="" onChange={(e) => setVideoId(e.target.value)}>
+              <Select
+                id="video-select"
+                value=""
+                onChange={(e) => setVideoId(e.target.value)}
+                aria-invalid={invalid("video") || undefined}
+                aria-describedby={describedBy("video")}
+              >
                 <option value="" disabled>
                   Choose a video
                 </option>
@@ -340,6 +391,7 @@ export function Composer({
             </div>
           ) : null}
           <VideoUpload onUploaded={addUploaded} compact />
+          {at("video")}
         </>
       )}
     </Card>
@@ -370,7 +422,13 @@ export function Composer({
         </div>
       ) : (
         groups.map((g) => (
-          <div key={g.platform} role="group" aria-label={`${NAME[g.platform]} accounts`} className="flex flex-col gap-2">
+          <div
+            key={g.platform}
+            role="group"
+            aria-label={`${NAME[g.platform]} accounts`}
+            aria-describedby={describedBy("accounts")}
+            className="flex flex-col gap-2"
+          >
             <div className="flex items-center gap-2 text-[13px] font-semibold text-muted">
               <PlatformMark platform={g.platform} size={16} />
               {NAME[g.platform]}
@@ -417,9 +475,10 @@ export function Composer({
           id="title"
           value={text.title}
           onChange={(e) => edit({ ...text, title: e.target.value })}
+          onBlur={() => touch("title")}
           placeholder="What is the video about?"
-          aria-invalid={issues.some((i) => i.field === "title" && i.level === "err")}
-          aria-describedby="title-count"
+          aria-invalid={invalid("title") || undefined}
+          aria-describedby={describedBy("title", "title-count")}
         />
         {at("title")}
       </div>
@@ -429,9 +488,10 @@ export function Composer({
           id="caption"
           value={text.caption}
           onChange={(e) => edit({ ...text, caption: e.target.value })}
+          onBlur={() => touch("caption")}
           placeholder="Say something about the video. Hashtags work on both platforms."
-          aria-invalid={issues.some((i) => i.field === "caption" && i.level === "err")}
-          aria-describedby="caption-count"
+          aria-invalid={invalid("caption") || undefined}
+          aria-describedby={describedBy("caption", "caption-count")}
         />
         <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs">
           <Count c={capCount} id="caption-count" />
@@ -457,7 +517,7 @@ export function Composer({
           <div role="tablist" aria-label="Platforms" className="flex gap-1 overflow-x-auto border-b border-divider">
             {PLATFORMS.filter((p) => platforms.has(p)).map((p) => {
               const on = p === activeTab;
-              const toFix = issues.filter((i) => i.platform === p && i.level === "err").length + (p === "TIKTOK" ? ttChecklist.length : 0);
+              const toFix = attempted ? shown.filter((i) => i.platform === p && i.level === "err").length : 0;
               const custom = p === "YOUTUBE" ? text.youtube.on : text.tiktok.on;
               return (
                 <button
@@ -499,10 +559,12 @@ export function Composer({
               }}
               privateOnly={youtubePrivateOnly}
               issues={at("YOUTUBE")}
+              onLeave={() => touch("YOUTUBE")}
+              describedBy={describedBy("YOUTUBE")}
             />
           ) : (
             <div role="tabpanel" id="panel-TIKTOK" aria-labelledby="tab-TIKTOK" className="flex flex-col gap-4">
-              <TikTokText text={text} edit={edit} issues={at("TIKTOK")} />
+              <TikTokText text={text} edit={edit} issues={at("TIKTOK")} onLeave={() => touch("TIKTOK")} />
               {creator?.kind === "loading" ? (
                 <div className="flex flex-col gap-3" aria-busy="true">
                   <Spinner label="Loading your TikTok settings" />
@@ -537,11 +599,6 @@ export function Composer({
   );
 
   /* ───────────── What will happen ───────────── */
-  const reason = openIssues.length
-    ? `Fix ${openIssues.length} issue${openIssues.length > 1 ? "s" : ""} to publish.`
-    : warnings.length
-      ? `${warnings.length} warning${warnings.length > 1 ? "s" : ""}, but you can still publish.`
-      : "Each account posts separately. If one fails, the others still go out.";
   const summarySection = (
     <Card as="section" aria-labelledby="summary-h" className="order-5 md:order-none">
       <h4 id="summary-h">What will happen</h4>
@@ -553,6 +610,7 @@ export function Composer({
             const yt = a.platform === "YOUTUBE";
             const own = issues.filter((i) => i.platform === a.platform);
             const bad = own.some((i) => i.level === "err") || (!yt && ttChecklist.length > 0);
+            const warned = own.some((i) => i.level === "warn");
             const caption = yt ? eff.ytCaption : eff.ttCaption;
             const ttPrivacy = ttValues.privacyLevel ? PRIVACY_LABELS[ttValues.privacyLevel] ?? ttValues.privacyLevel : null;
             const meta = yt
@@ -572,14 +630,9 @@ export function Composer({
                       {NAME[a.platform]} · {meta}
                     </span>
                   </span>
-                  <span
-                    className={cx(
-                      "inline-flex items-center gap-1 text-xs font-semibold",
-                      bad ? "text-err" : own.length ? "text-warn" : "text-ok",
-                    )}
-                  >
-                    {bad ? <CircleAlert size={16} aria-hidden /> : own.length ? <TriangleAlert size={16} aria-hidden /> : <CircleCheck size={16} aria-hidden />}
-                    {bad ? "Not ready" : own.length ? "Ready, with a warning" : "Ready"}
+                  <span className={cx("inline-flex items-center gap-1 text-xs font-semibold", bad ? "text-muted" : "text-ok")}>
+                    {bad ? null : <CircleCheck size={16} aria-hidden />}
+                    {bad ? "Not ready yet" : warned ? "Ready, see the note" : "Ready"}
                   </span>
                 </div>
                 {yt ? <div className="text-sm font-semibold [overflow-wrap:anywhere]">{eff.ytTitle || "(no title)"}</div> : null}
@@ -600,21 +653,7 @@ export function Composer({
         </ul>
       )}
 
-      {openIssues.length > 0 ? (
-        <div className="border border-divider">
-          <div className="border-b border-divider px-3 py-2 text-[11px] tracking-[0.08em] text-muted uppercase">
-            Open issues · {openIssues.length}
-          </div>
-          <ul>
-            {openIssues.map((item) => (
-              <li key={item} className="flex min-h-11 items-center gap-2 border-b border-hairline px-3 py-2 text-[13px] last:border-b-0">
-                <CircleAlert size={16} aria-hidden className="shrink-0 text-err" />
-                <span className="text-pretty">{item}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      <Checklist items={checklist} />
 
       {submitError ? (
         <Alert
@@ -666,25 +705,20 @@ export function Composer({
           }
         />
       ) : null}
-      <Button type="button" onClick={publish} disabled={!canPublish} className="min-h-[52px] w-full text-[17px]">
-        {submitting ? <LoaderCircle size={18} aria-hidden className="animate-spin" /> : null}
-        {submitting
-          ? "Starting…"
-          : picked.length
-            ? `Publish to ${picked.length} account${picked.length > 1 ? "s" : ""}`
-            : "Publish"}
-      </Button>
-      <div className={cx("flex items-start gap-1.5 text-[13px]", openIssues.length ? "text-err" : "text-muted")}>
-        {openIssues.length ? <CircleAlert size={15} aria-hidden className="mt-0.5 shrink-0" /> : <Info size={15} aria-hidden className="mt-0.5 shrink-0" />}
-        <span className="text-pretty">{reason}</span>
-      </div>
+      <PublishButton
+        ready={canPublish}
+        submitting={submitting}
+        hint={hint}
+        onClick={publish}
+        label={picked.length ? `Publish to ${picked.length} account${picked.length > 1 ? "s" : ""}` : "Publish"}
+      />
     </Card>
   );
 
   return (
     <>
       {header}
-      <div className="flex flex-col gap-6 md:grid md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] md:items-start">
+      <div ref={rootRef} className="flex flex-col gap-6 md:grid md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] md:items-start">
         <div className="contents md:flex md:min-w-0 md:flex-col md:gap-6">
           {accountsSection}
           {sharedSection}
@@ -754,6 +788,8 @@ function YouTubePanel({
   setMadeForKids,
   privateOnly,
   issues,
+  onLeave,
+  describedBy,
 }: {
   text: ComposerText;
   edit: (t: ComposerText) => void;
@@ -763,6 +799,9 @@ function YouTubePanel({
   setMadeForKids: (v: boolean) => void;
   privateOnly: boolean;
   issues: ReactNode;
+  /** The user left a YouTube field: its issues may show now. */
+  onLeave: () => void;
+  describedBy?: string;
 }) {
   const ids = { sw: useId(), title: useId(), caption: useId(), vis: useId(), kids: useId() };
   const { ytTitle, ytCaption } = effectiveText(text);
@@ -780,14 +819,26 @@ function YouTubePanel({
               <Label htmlFor={ids.title}>YouTube title</Label>
               <Count c={titleCount} />
             </div>
-            <Input id={ids.title} value={text.youtube.title} onChange={(e) => edit({ ...text, youtube: { ...text.youtube, title: e.target.value } })} />
+            <Input
+              id={ids.title}
+              value={text.youtube.title}
+              onChange={(e) => edit({ ...text, youtube: { ...text.youtube, title: e.target.value } })}
+              onBlur={onLeave}
+              aria-describedby={describedBy}
+            />
           </div>
           <div className="flex flex-col gap-1.5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <Label htmlFor={ids.caption}>YouTube caption</Label>
               <Count c={capCount} />
             </div>
-            <Textarea id={ids.caption} value={text.youtube.caption} onChange={(e) => edit({ ...text, youtube: { ...text.youtube, caption: e.target.value } })} />
+            <Textarea
+              id={ids.caption}
+              value={text.youtube.caption}
+              onChange={(e) => edit({ ...text, youtube: { ...text.youtube, caption: e.target.value } })}
+              onBlur={onLeave}
+              aria-describedby={describedBy}
+            />
           </div>
           <button type="button" onClick={() => edit(customize(text, "YOUTUBE", false))} className={buttonClass("ghost", "-ml-1.5 self-start")}>
             <RotateCcw size={16} aria-hidden />
@@ -831,7 +882,7 @@ function YouTubePanel({
         ) : null}
       </div>
       {/* Required, with no default: the creator's own declaration to YouTube (COPPA). */}
-      <fieldset className="flex flex-col gap-1.5" aria-describedby={`${ids.kids}-hint`}>
+      <fieldset className="flex flex-col gap-1.5" aria-describedby={[`${ids.kids}-hint`, describedBy].filter(Boolean).join(" ")} onBlur={onLeave}>
         <legend className="mb-1 text-sm font-medium">Is this video made for kids? (required)</legend>
         {(
           [
@@ -863,7 +914,17 @@ function YouTubePanel({
   );
 }
 
-function TikTokText({ text, edit, issues }: { text: ComposerText; edit: (t: ComposerText) => void; issues: ReactNode }) {
+function TikTokText({
+  text,
+  edit,
+  issues,
+  onLeave,
+}: {
+  text: ComposerText;
+  edit: (t: ComposerText) => void;
+  issues: ReactNode;
+  onLeave: () => void;
+}) {
   const ids = { sw: useId(), caption: useId() };
   const on = text.tiktok.on;
   const capCount = counter(effectiveText(text).ttCaption.length, TT_CAPTION_LIMIT);
@@ -878,7 +939,12 @@ function TikTokText({ text, edit, issues }: { text: ComposerText; edit: (t: Comp
               <Label htmlFor={ids.caption}>TikTok caption</Label>
               <Count c={capCount} />
             </div>
-            <Textarea id={ids.caption} value={text.tiktok.caption} onChange={(e) => edit({ ...text, tiktok: { ...text.tiktok, caption: e.target.value } })} />
+            <Textarea
+              id={ids.caption}
+              value={text.tiktok.caption}
+              onChange={(e) => edit({ ...text, tiktok: { ...text.tiktok, caption: e.target.value } })}
+              onBlur={onLeave}
+            />
           </div>
           <button type="button" onClick={() => edit(customize(text, "TIKTOK", false))} className={buttonClass("ghost", "-ml-1.5 self-start")}>
             <RotateCcw size={16} aria-hidden />
@@ -943,18 +1009,21 @@ const FIX_LABEL: Record<IssueFix, string> = {
   removeShorts: "Remove #Shorts",
 };
 
-/** The design's inline "Must fix" / "Heads up" notes, with a one-tap fix where there is one. */
-function IssueList({ issues, onFix }: { issues: Issue[]; onFix: (f: IssueFix) => void }) {
+/**
+ * The design's inline "Must fix" / "Heads up" notes beside their field, with a one-tap fix where
+ * there is one. Fields point at it with aria-describedby; after a Publish attempt the first list
+ * on the page takes focus, so it is read out and scrolled into view.
+ */
+function IssueList({ id, issues, onFix }: { id: string; issues: Issue[]; onFix: (f: IssueFix) => void }) {
   if (!issues.length) return null;
   return (
-    <div className="flex flex-col gap-1.5">
+    <div id={id} data-issues tabIndex={-1} className="flex flex-col gap-1.5 outline-offset-2">
       {issues.map((i) => {
         const err = i.level === "err";
         const Icon = err ? CircleAlert : TriangleAlert;
         return (
           <div
             key={i.text}
-            role={err ? "alert" : "status"}
             className={cx("flex flex-wrap items-center gap-x-2.5 gap-y-2 px-3 py-2.5 text-sm", err ? "bg-err-bg" : "bg-warn-bg")}
           >
             <Icon size={18} aria-hidden className={cx("shrink-0", err ? "text-err" : "text-warn")} />
@@ -969,6 +1038,82 @@ function IssueList({ issues, onFix }: { issues: Issue[]; onFix: (f: IssueFix) =>
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** The quiet list in "What will happen": grey ticks for what's done, empty rings for what isn't. */
+function Checklist({ items }: { items: ChecklistItem[] }) {
+  const left = items.filter((i) => !i.done).length;
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="sr-only" aria-live="polite">
+        {left ? `${left} step${left > 1 ? "s" : ""} left before you can publish.` : "Ready to publish."}
+      </p>
+      <ul className="flex flex-col">
+        {items.map((i) => (
+          <li key={i.key} className="flex min-h-8 items-center gap-2 text-[13px]">
+            {i.done ? (
+              <CircleCheck size={16} aria-hidden className="shrink-0 text-foreground/70" />
+            ) : (
+              <span aria-hidden className="size-4 shrink-0 rounded-full border-[1.5px] border-muted/70" />
+            )}
+            <span className={i.done ? "text-foreground/85" : "text-muted"}>
+              {i.label}
+              <span className="sr-only">{i.done ? ", done" : ", not done yet"}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * Publish. Until the post is ready it looks disabled (outline, still 3:1 against the panel) but
+ * stays focusable and clickable: a click then shows what to fix beside each field. The hint under
+ * it says what's missing, and is its accessible description and tooltip.
+ */
+function PublishButton({
+  ready,
+  submitting,
+  hint,
+  label,
+  onClick,
+}: {
+  ready: boolean;
+  submitting: boolean;
+  hint: string | null;
+  label: string;
+  onClick: () => void;
+}) {
+  const hintId = useId();
+  return (
+    <div className="flex flex-col gap-1.5">
+      <button
+        type="button"
+        onClick={onClick}
+        aria-disabled={!ready || undefined}
+        aria-describedby={hint ? hintId : undefined}
+        title={!ready && hint ? hint : undefined}
+        className={cx(
+          "blueprint inline-flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-1.5 border px-4",
+          "font-heading text-[17px] leading-tight font-semibold",
+          ready
+            ? "border-accent bg-accent text-background hover:bg-accent-600 active:bg-accent-700"
+            : "border-accent-400 bg-transparent text-foreground/80 hover:bg-accent/6",
+          submitting && "cursor-progress",
+        )}
+      >
+        <Corners />
+        {submitting ? <LoaderCircle size={18} aria-hidden className="animate-spin motion-reduce:animate-none" /> : null}
+        {submitting ? "Starting…" : label}
+      </button>
+      {hint ? (
+        <p id={hintId} className="text-[13px] text-pretty text-muted">
+          {hint}
+        </p>
+      ) : null}
     </div>
   );
 }

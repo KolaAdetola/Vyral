@@ -215,3 +215,86 @@ export function schemaProblem(body: unknown): string | null {
   const r = createPostSchema.safeParse(body);
   return r.success ? null : (r.error.issues[0]?.message ?? "Something in this post isn't valid.");
 }
+
+// ── Calm validation ────────────────────────────────────────────────────────
+
+/** One line of the quiet checklist in "What will happen". Never red: done or not done yet. */
+export interface ChecklistItem {
+  key: string;
+  /** "Video chosen". */
+  label: string;
+  /** For the hint under Publish: "choose a video". */
+  todo: string;
+  done: boolean;
+}
+
+/**
+ * What Publish still needs, in on-screen order: a video, an account, then each selected platform's
+ * required settings. Mistakes (a caption that's too long, a forbidden character) aren't here: they
+ * show beside their field once the user has been there (see visibleIssues).
+ */
+export function composerChecklist(input: {
+  hasVideo: boolean;
+  platforms: Set<ComposerPlatform>;
+  ytTitle: string;
+  youtubeMadeForKids: boolean | null;
+  /** null while TikTok isn't selected. */
+  tiktok: null | {
+    loaded: boolean;
+    privacyChosen: boolean;
+    needsDisclosureChoice: boolean;
+    consented: boolean;
+  };
+}): ChecklistItem[] {
+  const items: ChecklistItem[] = [
+    { key: "video", label: "Video chosen", todo: "choose a video", done: input.hasVideo },
+    { key: "accounts", label: "Account chosen", todo: "pick an account", done: input.platforms.size > 0 },
+  ];
+  if (input.platforms.has("YOUTUBE")) {
+    items.push(
+      { key: "yt-title", label: "YouTube title added", todo: "add a YouTube title", done: !!input.ytTitle.trim() },
+      {
+        key: "yt-kids",
+        label: "Made for kids answered",
+        todo: "answer YouTube's made-for-kids question",
+        done: input.youtubeMadeForKids !== null,
+      },
+    );
+  }
+  const tt = input.tiktok;
+  if (tt && !tt.loaded) {
+    items.push({ key: "tt-loading", label: "TikTok settings loaded", todo: "wait for your TikTok settings", done: false });
+  } else if (tt) {
+    items.push({ key: "tt-privacy", label: "TikTok visibility chosen", todo: "choose who can view it on TikTok", done: tt.privacyChosen });
+    if (tt.needsDisclosureChoice) {
+      items.push({ key: "tt-disclosure", label: "Disclosure type chosen", todo: "choose Your brand, Branded content or both", done: false });
+    }
+    items.push({ key: "tt-consent", label: "TikTok terms agreed", todo: "agree to TikTok's terms", done: tt.consented });
+  }
+  return items;
+}
+
+/** "Choose a video and pick an account", naming at most three things, for the hint under Publish. */
+export function missingHint(items: ChecklistItem[], problems = 0): string | null {
+  const todo = items.filter((i) => !i.done).map((i) => i.todo);
+  if (todo.length === 0) {
+    return problems > 0 ? `Fix ${problems === 1 ? "the problem" : `${problems} problems`} in the form to publish.` : null;
+  }
+  const shown = todo.length > 3 ? [...todo.slice(0, 2), `${todo.length - 2} more things`] : todo;
+  const joined = shown.length === 1 ? shown[0]! : `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`;
+  return `${joined[0]!.toUpperCase()}${joined.slice(1)}.`;
+}
+
+/**
+ * Which issues to show beside their fields. Nothing on first load: a field's issues appear once the
+ * user has left it (touched), or for every field once they've tried to publish. Each issue once.
+ */
+export function visibleIssues(issues: Issue[], state: { attempted: boolean; touched: ReadonlySet<IssueField> }): Issue[] {
+  const seen = new Set<string>();
+  return issues.filter((i) => {
+    if (!state.attempted && !state.touched.has(i.field)) return false;
+    if (seen.has(i.text)) return false;
+    seen.add(i.text);
+    return true;
+  });
+}
