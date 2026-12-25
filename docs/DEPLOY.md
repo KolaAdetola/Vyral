@@ -1,6 +1,6 @@
-# Deploying the web app (Vercel)
+# Deploying (Vercel web, Render worker)
 
-The web app (`apps/web`) runs on Vercel. The worker runs separately on Render (not covered here yet). `main` deploys automatically; production is a manual promote (see CLAUDE.md).
+The web app (`apps/web`) runs on Vercel. The worker (`apps/worker`) runs separately on Render; see [Worker (Render)](#worker-render). `main` deploys automatically; production is a manual promote (see CLAUDE.md).
 
 ## One-time setup
 
@@ -54,3 +54,36 @@ On the consent screen, add the domain under authorised domains and set the priva
 Migrations are not run by the Vercel build. Apply them with `pnpm db:migrate` (dev) or `prisma migrate deploy` against the target database before merging a PR that adds one.
 
 Use a separate Supabase project for the live site once real users sign up, so local development (seed users, mock accounts) never writes to it.
+
+## Worker (Render)
+
+A Render **Web Service** from the repo root (leave **Root Directory** blank).
+
+| Setting | Value |
+| --- | --- |
+| Build Command | `pnpm install --frozen-lockfile && pnpm --filter @vywal/worker build` |
+| Start Command | `NODE_ENV=production pnpm --filter @vywal/worker start` |
+| Health Check Path | `/health` |
+| Node | 22 or newer (`engines` in the root `package.json`; set `NODE_VERSION` if Render picks an older one) |
+
+- `build` generates the Prisma client and typechecks; it emits nothing. `start` runs the TypeScript with `tsx`, as `dev` does, because `@vywal/db` and `@vywal/shared` ship as TypeScript source.
+- Set `NODE_ENV=production` in the Start Command, not as a Render environment variable: during the build it would make pnpm skip devDependencies, and `prisma generate` and `tsc` need them.
+- If the build says `pnpm: command not found`, put `corepack enable && ` in front of the Build Command (the root `packageManager` pins pnpm).
+- The worker listens on `PORT`, which Render sets. `/health` answers `ok` even when the job runner failed to start (so the service doesn't crash-loop): after a deploy, check the log for `worker: listening for publish and metrics jobs`. A missing setting is logged as `worker: failed to start jobs: ...`.
+- Free instances sleep after about 15 idle minutes; cron-job.org pings `/health` (see `docs/TECH_DOC.md`).
+
+Worker environment variables:
+
+| Variable | |
+| --- | --- |
+| `DATABASE_URL`, `DIRECT_URL` | Required. Same database as the web app. pg-boss uses `DIRECT_URL` (port 5432) |
+| `TOKEN_ENCRYPTION_KEY` | Required. The same key as the web app, or stored tokens can't be decrypted |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Required (storage defaults to R2) |
+| `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` | Required for YouTube jobs |
+| `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `TIKTOK_REDIRECT_URI` | Required for TikTok jobs (all three, same values as the web app) |
+| `TIKTOK_USE_PKCE` | Optional; same as the web app |
+| `YOUTUBE_AUDIT_PASSED`, `BILLING_ENABLED` | Optional; match the web app |
+| `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | Optional |
+| `STORAGE_DRIVER`, `PLATFORM_DRIVER` | Optional; leave unset (`r2`, `real`). `local` and `mock` refuse to run in production |
+
+At least one platform must be configured or the job runner won't start. Not used by the worker: `YOUTUBE_REDIRECT_URI`, the `AUTH_*` variables, `APP_URL`, `LOCAL_STORAGE_DIR`, `STORAGE_SIGNING_SECRET`.
