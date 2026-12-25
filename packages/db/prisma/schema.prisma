@@ -200,6 +200,9 @@ model SocialAccount {
   externalAccountId     String              @map("external_account_id")
   displayName           String              @map("display_name")
   avatarUrl             String?             @map("avatar_url")
+  // When displayName and avatarUrl were last read from the platform. TikTok's avatar URLs are signed
+  // and expire, so the web app re-reads them when this is over 24 hours old (lib/tiktok-profile.ts).
+  profileRefreshedAt    DateTime?           @map("profile_refreshed_at")
   encryptedAccessToken  String              @map("encrypted_access_token") @db.Text
   encryptedRefreshToken String?             @map("encrypted_refresh_token") @db.Text
   tokenExpiresAt        DateTime?           @map("token_expires_at")

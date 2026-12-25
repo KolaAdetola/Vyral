@@ -78,7 +78,9 @@ export async function completeTikTokConnect(
       scopes: tokens.scope ? tokens.scope.split(",") : [...TIKTOK_SCOPES],
       status: "ACTIVE" as const,
       displayName: user.displayName || "TikTok account",
+      // Signed URL that expires: refreshed after 24 hours by tiktok-profile.ts.
       avatarUrl: user.avatarUrl ?? null,
+      profileRefreshedAt: now,
     };
     const account = await db.socialAccount.upsert({
       where: {
