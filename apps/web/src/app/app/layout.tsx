@@ -131,11 +131,14 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <Suspense fallback={<Skeleton className="size-11 min-[760px]:w-32" />}>
             <Profile />
           </Suspense>
-          <MobileDrawer>
-            <Suspense fallback={<Skeleton className="h-[104px]" />}>
-              <SidebarUsage />
-            </Suspense>
-          </MobileDrawer>
+          {/* The drawer reads the URL, unknown while /app/posts/[id] prerenders: it needs its own Suspense. */}
+          <Suspense fallback={<Skeleton className="size-11 shrink-0 min-[760px]:hidden" />}>
+            <MobileDrawer>
+              <Suspense fallback={<Skeleton className="h-[104px]" />}>
+                <SidebarUsage />
+              </Suspense>
+            </MobileDrawer>
+          </Suspense>
         </header>
         <Suspense fallback={null}>
           <AccountBanner />
