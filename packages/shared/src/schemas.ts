@@ -315,3 +315,23 @@ export const authTokenSchema = z.string().regex(/^[\w-]{43}$/, "This link isn't 
 
 export const resetPasswordSchema = z.object({ token: authTokenSchema, password: newPasswordSchema });
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+
+/* ───────────── Stats post picker ───────────── */
+
+/** Posts per page in the Stats picker; "Load more" fetches the next page. */
+export const STATS_POSTS_PAGE = 30;
+export const STATS_SEARCH_MAX = 100;
+
+/** GET /api/stats/posts query: a title search, the page to continue from, and whether to include removed posts. */
+export const statsPostsQuerySchema = z
+  .object({
+    q: z.string().trim().max(STATS_SEARCH_MAX, `Keep the search to ${STATS_SEARCH_MAX} characters.`).default(""),
+    cursor: z.string().regex(/^[\w-]{1,40}$/, "That page link isn't valid.").optional(),
+    removed: z.enum(["0", "1"]).default("0"),
+  })
+  .strict();
+export type StatsPostsQuery = z.infer<typeof statsPostsQuerySchema>;
+
+/** POST /api/posts/:id/archive: remove the post from Vywal (true) or restore it (false). */
+export const archivePostSchema = z.object({ archived: z.boolean({ required_error: "Say whether to remove or restore the post." }) }).strict();
+export type ArchivePostInput = z.infer<typeof archivePostSchema>;
