@@ -12,6 +12,10 @@ export interface MetricsTargetRecord {
   status: PostTargetStatus;
   externalPostId: string | null;
   publishedAt: Date | null;
+  /** The post was removed from Vywal: nothing more to measure. */
+  archived: boolean;
+  /** When a check found the video gone from the platform; null while it is there. */
+  removedOnPlatformAt: Date | null;
   account: StoredAccount & {
     platform: "YOUTUBE" | "TIKTOK" | "INSTAGRAM";
     status: "ACTIVE" | "EXPIRED" | "REVOKED" | "DISCONNECTED";
@@ -23,13 +27,21 @@ export interface MetricsStore extends AccountStore {
   loadTarget(postTargetId: string): Promise<MetricsTargetRecord | null>;
   /** A new snapshot row. Never an update. */
   insertMetric(postTargetId: string, metrics: Metrics, fetchedAt: Date): Promise<void>;
+  /**
+   * A successful check (with or without numbers). `removedOnPlatformAt`: a date marks the video
+   * gone, null clears that mark, undefined leaves it as it is.
+   */
+  markChecked(postTargetId: string, checkedAt: Date, removedOnPlatformAt: Date | null | undefined): Promise<void>;
 }
 
 export function prismaMetricsStore(workspaceId: string): MetricsStore {
   const db = workspaceDb(workspaceId);
   return {
     async loadTarget(postTargetId) {
-      const t = await db.postTarget.findFirst({ where: { id: postTargetId }, include: { socialAccount: true } });
+      const t = await db.postTarget.findFirst({
+        where: { id: postTargetId },
+        include: { socialAccount: true, post: { select: { archivedAt: true } } },
+      });
       // Defence in depth: the account must belong to the same workspace as the target.
       if (!t || t.socialAccount.workspaceId !== workspaceId) return null;
       const a = t.socialAccount;
@@ -38,6 +50,8 @@ export function prismaMetricsStore(workspaceId: string): MetricsStore {
         status: t.status,
         externalPostId: t.externalPostId,
         publishedAt: t.publishedAt,
+        archived: Boolean(t.archivedAt ?? t.post.archivedAt),
+        removedOnPlatformAt: t.removedOnPlatformAt,
         account: {
           id: a.id,
           platform: a.platform,
@@ -60,6 +74,12 @@ export function prismaMetricsStore(workspaceId: string): MetricsStore {
           comments: clampInt(m.comments),
           shares: clampInt(m.shares),
         },
+      });
+    },
+    async markChecked(postTargetId, checkedAt, removedOnPlatformAt) {
+      await db.postTarget.updateMany({
+        where: { id: postTargetId },
+        data: { statsCheckedAt: checkedAt, ...(removedOnPlatformAt !== undefined ? { removedOnPlatformAt } : {}) },
       });
     },
     async saveTokens(accountId, tokens) {

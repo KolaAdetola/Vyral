@@ -1,5 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { deltaToday, fmtCount, fmtWhen, noStatsReason, parseFilter, postCategory, postTitle, sparkPoints, type Snapshot } from "../stats-view";
+import {
+  REMOVE_CONFIRM,
+  TIKTOK_DELETED_NOTE,
+  checkedLine,
+  deltaToday,
+  fmtCount,
+  fmtWhen,
+  isCounted,
+  lastChecked,
+  livePlatforms,
+  noStatsReason,
+  parseFilter,
+  postCategory,
+  postTitle,
+  sparkPoints,
+  statsPostStatus,
+  statsTotals,
+  type Snapshot,
+} from "../stats-view";
 
 const NOW = new Date("2026-12-15T12:00:00Z");
 const h = (hours: number) => new Date(NOW.getTime() - hours * 3600_000);
@@ -55,5 +73,57 @@ describe("stats", () => {
     expect(noStatsReason("TIKTOK", "v_pub_file~1", h(5), NOW)).toMatch(/only shares numbers for public videos/);
     expect(noStatsReason("YOUTUBE", "vid", h(0.2), NOW)).toBe("Numbers appear about an hour after a post goes live.");
     expect(noStatsReason("YOUTUBE", "vid", h(3), NOW)).toMatch(/checks again soon/);
+  });
+});
+
+describe("Stats post picker, removal and last checked", () => {
+  const NOW = new Date("2026-12-27T12:00:00Z");
+  const ago = (min: number) => new Date(NOW.getTime() - min * 60_000);
+  const snap = (at: Date, views: number) => ({ fetchedAt: at, views, likes: 1, comments: 0, shares: 0 });
+
+  it("says when Vywal last checked, inside a sentence", () => {
+    expect(checkedLine(null, NOW)).toBe("Not checked yet. Platforms can lag up to 48 hours.");
+    expect(checkedLine(ago(0), NOW)).toBe("Last checked just now. Platforms can lag up to 48 hours.");
+    expect(checkedLine(ago(2), NOW)).toBe("Last checked 2 min ago. Platforms can lag up to 48 hours.");
+    expect(checkedLine(new Date("2026-12-14T09:00:00Z"), NOW)).toBe("Last checked on 14 Dec. Platforms can lag up to 48 hours.");
+  });
+
+  it("last checked is the newest check of any account, falling back to its newest snapshot", () => {
+    expect(lastChecked([])).toBeNull();
+    expect(lastChecked([{ statsCheckedAt: null, metrics: [snap(ago(30), 5)] }, { statsCheckedAt: ago(2), metrics: [] }])).toEqual(ago(2));
+    expect(lastChecked([{ statsCheckedAt: null, metrics: [snap(ago(90), 1), snap(ago(30), 5)] }])).toEqual(ago(30));
+  });
+
+  it("totals leave out a video removed on its platform", () => {
+    const yt = { removedOnPlatformAt: ago(5), metrics: [snap(ago(60), 1000)] };
+    const tt = { removedOnPlatformAt: null, metrics: [snap(ago(60), 40), snap(ago(5), 50)] };
+    expect(statsTotals([yt, tt])).toEqual({ views: 50, likes: 1, comments: 0, shares: 0 });
+    expect(statsTotals([yt])).toBeNull();
+    expect(isCounted(yt)).toBe(false);
+  });
+
+  const target = (platform: "YOUTUBE" | "TIKTOK", status = "PUBLISHED", removedOnPlatformAt: Date | null = null) => ({
+    platform,
+    status,
+    removedOnPlatformAt,
+  });
+
+  it("lists each live platform once, YouTube first", () => {
+    const p = { archivedAt: null, targets: [target("TIKTOK"), target("YOUTUBE"), target("YOUTUBE"), target("TIKTOK", "FAILED")] };
+    expect(livePlatforms(p)).toEqual(["YOUTUBE", "TIKTOK"]);
+  });
+
+  it("names where a post stands", () => {
+    expect(statsPostStatus({ archivedAt: null, targets: [target("YOUTUBE"), target("TIKTOK")] })).toEqual({ label: "Published", tone: "ok" });
+    expect(statsPostStatus({ archivedAt: null, targets: [target("YOUTUBE"), target("TIKTOK", "FAILED")] }).label).toBe("Partly published");
+    expect(statsPostStatus({ archivedAt: null, targets: [target("YOUTUBE", "PUBLISHED", ago(5))] })).toEqual({ label: "Removed on YouTube", tone: "muted" });
+    // Still live somewhere: not "removed".
+    expect(statsPostStatus({ archivedAt: null, targets: [target("YOUTUBE", "PUBLISHED", ago(5)), target("TIKTOK")] }).label).toBe("Published");
+    expect(statsPostStatus({ archivedAt: ago(1), targets: [target("YOUTUBE")] })).toEqual({ label: "Removed from Vywal", tone: "muted" });
+  });
+
+  it("uses the exact confirm wording", () => {
+    expect(REMOVE_CONFIRM).toBe("This removes the post from Vywal only. The video stays on YouTube or TikTok until you delete it there.");
+    expect(TIKTOK_DELETED_NOTE).toBe("TikTok doesn't tell Vywal when a video is deleted. Use Remove to tidy this list.");
   });
 });

@@ -1,22 +1,27 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { ChartLine, ExternalLink, Eye, Heart, MessageCircle, Share2, type LucideIcon } from "lucide-react";
-import { getCurrentContext } from "@/lib/context";
-import { getPostStats, listPublishedPosts } from "@/lib/post-list";
+import { ChartLine, ExternalLink, Eye, Heart, Info, MessageCircle, Share2, type LucideIcon } from "lucide-react";
+import { getCurrentContext, hasRole } from "@/lib/context";
+import { defaultStatsPostId, getPostStats, getStatsPostRow, listStatsPosts } from "@/lib/post-list";
 import { platformName } from "@/lib/post-view";
 import {
   METRIC_KEYS,
+  TIKTOK_DELETED_NOTE,
+  checkedLine,
   deltaToday,
   fmtCount,
   fmtWhen,
+  lastChecked,
   noStatsReason,
-  postTitle,
   sparkPoints,
+  statsTotals,
+  whenInSentence,
   type MetricKey,
 } from "@/lib/stats-view";
 import { RefreshStatsButton } from "@/components/post-actions";
-import { Avatar, EmptyState, PageHeader, PlatformMark, Skeleton, buttonClass, cx, type PlatformKey } from "@/components/ui";
+import { StatsPostPicker } from "@/components/stats-post-picker";
+import { Avatar, EmptyState, PageHeader, PlatformMark, Skeleton, buttonClass, type PlatformKey } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Stats · Vywal" };
 
@@ -29,63 +34,82 @@ const CARDS: Record<MetricKey, { label: string; icon: LucideIcon }> = {
   shares: { label: "Shares", icon: Share2 },
 };
 
-/** design/source/app.dc.html "Stats": one post at a time, totals, then each account's numbers. */
+/**
+ * design/source/app.dc.html "Stats": one post at a time, totals, then each account's numbers. The
+ * post is picked in a combobox (the design's row of cards didn't scale past a few posts).
+ */
 async function StatsBody({ searchParams }: { searchParams: SearchParams }) {
   const [ctx, params] = await Promise.all([getCurrentContext(), searchParams]);
-  const posts = await listPublishedPosts(ctx);
+  const showRemoved = params.removed === "1";
+  const requested = typeof params.post === "string" ? params.post : null;
   const now = new Date();
 
-  if (posts.length === 0) {
+  // ?post=id when it is this workspace's, else the newest post with numbers.
+  let picked = requested ? await getStatsPostRow(ctx, requested) : null;
+  if (!picked) {
+    const id = (await defaultStatsPostId(ctx)) ?? (showRemoved ? (await listStatsPosts(ctx, { includeRemoved: true }, 1)).items[0]?.id : null);
+    picked = id ? await getStatsPostRow(ctx, id) : null;
+  }
+
+  if (!picked) {
+    const hasRemoved = !showRemoved && (await listStatsPosts(ctx, { includeRemoved: true }, 1)).items.length > 0;
     return (
       <>
         <PageHeader title="Stats" description="Views, likes, comments and shares for each post." />
-        <EmptyState icon={ChartLine} title="No stats yet">
-          Numbers appear about an hour after a post goes live.
+        <EmptyState
+          icon={ChartLine}
+          title="No stats yet"
+          action={
+            hasRemoved ? (
+              <Link href="/app/stats?removed=1" className={buttonClass("secondary")}>
+                Show removed posts
+              </Link>
+            ) : undefined
+          }
+        >
+          {hasRemoved ? "Every post here was removed from Vywal." : "Numbers appear about an hour after a post goes live."}
         </EmptyState>
       </>
     );
   }
 
-  const picked = posts.find((p) => p.id === params.post) ?? posts[0]!;
-  const targets = await getPostStats(ctx, picked.id);
-  const latest = targets.map((t) => t.metrics.at(-1)).filter((m) => !!m);
-  const updated = latest.reduce<Date | null>((a, m) => (!a || m.fetchedAt > a ? m.fetchedAt : a), null);
-  const totals = METRIC_KEYS.map((k) => ({ key: k, value: latest.reduce((sum, m) => sum + m[k], 0) }));
+  const [targets, firstPage] = await Promise.all([
+    getPostStats(ctx, picked.id),
+    listStatsPosts(ctx, { includeRemoved: showRemoved }),
+  ]);
+  const checked = lastChecked(targets);
+  const totals = statsTotals(targets);
 
   return (
     <>
       <PageHeader
         title="Stats"
-        description={`${updated ? `Last updated ${fmtWhen(updated, now).toLowerCase()}.` : "Not checked yet."} Platforms can lag up to 48 hours.`}
-        action={<RefreshStatsButton postId={picked.id} />}
+        description={checkedLine(checked, now)}
+        action={picked.archived ? undefined : <RefreshStatsButton postId={picked.id} checkedAt={checked?.toISOString() ?? null} />}
       />
 
-      <nav aria-label="Choose a post" className="flex gap-2 overflow-x-auto pb-1">
-        {posts.map((p) => {
-          const on = p.id === picked.id;
-          return (
-            <Link
-              key={p.id}
-              href={`/app/stats?post=${p.id}`}
-              aria-current={on ? "page" : undefined}
-              className={cx(
-                "flex min-h-14 w-[220px] shrink-0 flex-col justify-center border px-3 py-2 leading-snug text-foreground no-underline",
-                on ? "border-accent bg-accent/9" : "border-divider hover:bg-foreground/4",
-              )}
-            >
-              <span className="truncate text-sm font-medium">{postTitle(p.sharedTitle, p.sharedCaption)}</span>
-              <span className="text-xs text-muted">{fmtWhen(p.createdAt, now)}</span>
-            </Link>
-          );
-        })}
-      </nav>
+      <StatsPostPicker
+        selected={picked}
+        selectedWhen={fmtWhen(new Date(picked.createdAt), now)}
+        initial={firstPage}
+        showRemoved={showRemoved}
+        canEdit={hasRole(ctx, "EDITOR")}
+      />
 
-      {latest.length > 0 ? (
+      {picked.archived ? (
+        <p className="flex items-start gap-2 text-sm text-muted">
+          <Info size={16} aria-hidden className="mt-0.5 shrink-0" />
+          This post was removed from Vywal, so it isn&apos;t in Posts or Library and isn&apos;t checked any more. Restore it
+          from the menu next to the post.
+        </p>
+      ) : null}
+
+      {totals ? (
         <dl className="grid grid-cols-2 gap-px border border-divider bg-divider sm:grid-cols-4">
-          {totals.map((t) => (
-            <div key={t.key} className="flex flex-col gap-0.5 bg-background p-3">
-              <dt className="text-xs text-muted">{CARDS[t.key].label}</dt>
-              <dd className="font-heading text-2xl font-semibold tabular-nums">{fmtCount(t.value)}</dd>
+          {METRIC_KEYS.map((k) => (
+            <div key={k} className="flex flex-col gap-0.5 bg-background p-3">
+              <dt className="text-xs text-muted">{CARDS[k].label}</dt>
+              <dd className="font-heading text-2xl font-semibold tabular-nums">{fmtCount(totals[k])}</dd>
             </div>
           ))}
         </dl>
@@ -95,6 +119,7 @@ async function StatsBody({ searchParams }: { searchParams: SearchParams }) {
         const platform = t.socialAccount.platform as PlatformKey;
         const name = platformName(platform);
         const last = t.metrics.at(-1);
+        const removed = t.removedOnPlatformAt;
         return (
           <section key={t.id} aria-label={`${name} · ${t.socialAccount.displayName}`} className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2.5">
@@ -106,14 +131,21 @@ async function StatsBody({ searchParams }: { searchParams: SearchParams }) {
                 </span>
                 <span className="truncate text-[13px] text-muted">{t.socialAccount.displayName}</span>
               </span>
-              {t.externalPostUrl ? (
+              {removed ? (
+                <span className="border border-divider px-2 py-1 text-[13px] text-muted">Removed on {name}</span>
+              ) : t.externalPostUrl ? (
                 <a href={t.externalPostUrl} target="_blank" rel="noreferrer" className={buttonClass("ghost")}>
                   View post
                   <ExternalLink size={14} aria-hidden />
                 </a>
               ) : null}
             </div>
-            {!last ? (
+            {removed ? (
+              <p className="border border-dashed border-divider p-4 text-sm text-pretty text-muted">
+                {name} no longer has this video (checked {whenInSentence(removed, now)}), so it isn&apos;t counted in the
+                totals. If it comes back, its numbers will too.
+              </p>
+            ) : !last ? (
               <p className="border border-dashed border-divider p-4 text-sm text-muted">
                 {noStatsReason(platform, t.externalPostId, t.publishedAt, now)}
               </p>
@@ -158,6 +190,12 @@ async function StatsBody({ searchParams }: { searchParams: SearchParams }) {
                 })}
               </div>
             )}
+            {platform === "TIKTOK" ? (
+              <p className="flex items-start gap-2 text-[13px] text-muted">
+                <Info size={15} aria-hidden className="mt-0.5 shrink-0" />
+                {TIKTOK_DELETED_NOTE}
+              </p>
+            ) : null}
           </section>
         );
       })}

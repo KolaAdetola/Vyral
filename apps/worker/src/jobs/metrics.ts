@@ -5,6 +5,11 @@
  * Snapshots follow METRICS_SCHEDULE_MS from the moment the post went live. Each scheduled job
  * queues the NEXT one before fetching, so a failed fetch costs one snapshot, never the rest. A
  * one-off refresh (no `step`) queues nothing.
+ *
+ * Removed on the platform: the YouTube adapter throws on every network, auth and API error, and
+ * returns null only when videos.list answered successfully without the video. So for YouTube a null
+ * marks the target removed; numbers coming back clear it. TikTok returns null for private posts, so
+ * nothing is inferred there. An error never marks anything.
  */
 import {
   METRICS_JOB_OPTIONS,
@@ -44,6 +49,11 @@ export function handleMetrics(deps: MetricsDeps) {
       deps.log.info("metrics: target not measurable, stopping", ctx);
       return;
     }
+    if (target.archived) {
+      // Removed from Vywal: no more snapshots (a manual Refresh after Restore measures it again).
+      deps.log.info("metrics: post removed from Vywal, stopping", ctx);
+      return;
+    }
 
     if (step !== undefined) {
       const next = step + 1;
@@ -75,10 +85,14 @@ export function handleMetrics(deps: MetricsDeps) {
       const externalPostId = target.externalPostId;
       const metrics = await session.call((account) => adapter.fetchMetrics(account, externalPostId));
       if (!metrics) {
-        deps.log.info("metrics: platform has no stats for this post", ctx);
+        const gone = target.account.platform === "YOUTUBE";
+        // Keep the first time it was seen gone.
+        await store.markChecked(postTargetId, now(), gone ? (target.removedOnPlatformAt ?? now()) : undefined);
+        deps.log.info(gone ? "metrics: video no longer on YouTube" : "metrics: platform has no stats for this post", ctx);
         return;
       }
       await store.insertMetric(postTargetId, metrics, now());
+      await store.markChecked(postTargetId, now(), null);
       deps.log.info("metrics: saved", ctx);
     } catch (e) {
       const err = toPlatformError(e);

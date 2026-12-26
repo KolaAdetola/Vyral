@@ -97,3 +97,80 @@ export function noStatsReason(platform: string, externalPostId: string | null, p
   }
   return "No numbers yet. Vywal checks again soon.";
 }
+
+/* ───────────── Stats post picker, removal and "last checked" ───────────── */
+
+export type StatsPlatform = "YOUTUBE" | "TIKTOK" | "INSTAGRAM";
+const PLATFORM_ORDER: StatsPlatform[] = ["YOUTUBE", "TIKTOK", "INSTAGRAM"];
+const PLATFORM_LABEL: Record<StatsPlatform, string> = { YOUTUBE: "YouTube", TIKTOK: "TikTok", INSTAGRAM: "Instagram" };
+
+/** The confirm text for "Remove from Vywal", word for word. */
+export const REMOVE_CONFIRM =
+  "This removes the post from Vywal only. The video stays on YouTube or TikTok until you delete it there.";
+export const TIKTOK_DELETED_NOTE = "TikTok doesn't tell Vywal when a video is deleted. Use Remove to tidy this list.";
+export const LAG_NOTE = "Platforms can lag up to 48 hours.";
+
+/** fmtWhen inside a sentence: "just now", "2 min ago", "3 h ago", "on 14 Dec". */
+export function whenInSentence(d: Date, now: Date): string {
+  const s = fmtWhen(d, now);
+  if (s === "Just now") return "just now";
+  return s.endsWith(" ago") ? s : `on ${s}`;
+}
+
+/** The Stats subtitle: when Vywal last checked this post, and the platforms' lag. */
+export function checkedLine(checkedAt: Date | null, now: Date): string {
+  return checkedAt ? `Last checked ${whenInSentence(checkedAt, now)}. ${LAG_NOTE}` : `Not checked yet. ${LAG_NOTE}`;
+}
+
+export interface StatsTargetLike {
+  platform: StatsPlatform;
+  removedOnPlatformAt: Date | null;
+  statsCheckedAt: Date | null;
+  metrics: Snapshot[];
+}
+
+/** The latest successful check of any account: its recorded time, else its newest snapshot. */
+export function lastChecked(targets: Pick<StatsTargetLike, "statsCheckedAt" | "metrics">[]): Date | null {
+  let best: Date | null = null;
+  for (const t of targets) {
+    const at = t.statsCheckedAt ?? t.metrics.at(-1)?.fetchedAt ?? null;
+    if (at && (!best || at > best)) best = at;
+  }
+  return best;
+}
+
+/** A video removed on its platform is left out of the totals. */
+export const isCounted = (t: Pick<StatsTargetLike, "removedOnPlatformAt">) => !t.removedOnPlatformAt;
+
+/** Totals across the accounts still counted, from each one's latest snapshot. Null when none has numbers. */
+export function statsTotals(targets: Pick<StatsTargetLike, "removedOnPlatformAt" | "metrics">[]): Record<MetricKey, number> | null {
+  const latest = targets.filter(isCounted).map((t) => t.metrics.at(-1)).filter((m): m is Snapshot => !!m);
+  if (latest.length === 0) return null;
+  return Object.fromEntries(METRIC_KEYS.map((k) => [k, latest.reduce((sum, m) => sum + m[k], 0)])) as Record<MetricKey, number>;
+}
+
+export interface StatsPostLike {
+  archivedAt: Date | null;
+  targets: { status: string; platform: StatsPlatform; removedOnPlatformAt: Date | null }[];
+}
+
+/** Platforms the post went live on, in a fixed order, once each. */
+export function livePlatforms(p: StatsPostLike): StatsPlatform[] {
+  const on = new Set(p.targets.filter((t) => t.status === "PUBLISHED").map((t) => t.platform));
+  return PLATFORM_ORDER.filter((x) => on.has(x));
+}
+
+export type StatsPostTone = "ok" | "warn" | "muted";
+
+/** One word or two for the picker row: where the post stands now. */
+export function statsPostStatus(p: StatsPostLike): { label: string; tone: StatsPostTone } {
+  if (p.archivedAt) return { label: "Removed from Vywal", tone: "muted" };
+  const published = p.targets.filter((t) => t.status === "PUBLISHED");
+  const gone = published.filter((t) => t.removedOnPlatformAt);
+  if (published.length > 0 && gone.length === published.length) {
+    const names = PLATFORM_ORDER.filter((x) => gone.some((t) => t.platform === x)).map((x) => PLATFORM_LABEL[x]);
+    return { label: `Removed on ${names.join(" and ")}`, tone: "muted" };
+  }
+  if (p.targets.some((t) => t.status === "FAILED")) return { label: "Partly published", tone: "warn" };
+  return { label: "Published", tone: "ok" };
+}

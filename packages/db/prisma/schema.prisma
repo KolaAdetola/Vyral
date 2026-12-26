@@ -92,9 +92,9 @@ model User {
   emailVerificationTokens EmailVerificationToken[]
   passwordResetTokens     PasswordResetToken[]
   memberships             Membership[]
-  videos        Video[]        @relation("VideoUploader")
-  posts         Post[]         @relation("PostCreator")
-  notifications Notification[]
+  videos                  Video[]                  @relation("VideoUploader")
+  posts                   Post[]                   @relation("PostCreator")
+  notifications           Notification[]
 
   @@map("users")
 }
@@ -175,15 +175,15 @@ model AuthRateLimit {
 // ───────────────────── Tenancy ─────────────────────
 
 model Workspace {
-  id                 String   @id @default(cuid())
+  id                 String            @id @default(cuid())
   name               String
   // Limits for each plan live in packages/shared/src/plans.ts.
-  plan               Plan     @default(FREE)
+  plan               Plan              @default(FREE)
   // Prepaid posts from credit packs. Never expire; used only after the monthly allowance.
-  creditBalance      Int      @default(0) @map("credit_balance")
+  creditBalance      Int               @default(0) @map("credit_balance")
   purpose            WorkspacePurpose?
-  paystackCustomerId String?  @map("paystack_customer_id")
-  createdAt          DateTime @default(now()) @map("created_at")
+  paystackCustomerId String?           @map("paystack_customer_id")
+  createdAt          DateTime          @default(now()) @map("created_at")
 
   memberships    Membership[]
   oauthStates    OAuthState[]
@@ -302,6 +302,9 @@ model Post {
   // Usage is counted per calendar month from this table (plans.ts). True when a credit paid for
   // this post because the monthly allowance was used up; such posts don't count towards it.
   paidWithCredit  Boolean   @default(false) @map("paid_with_credit")
+  // "Remove from Vywal": hidden from Posts, Library and Stats, but kept for audit and still counted
+  // in plan usage. Null while the post is shown. Its targets carry the same timestamp.
+  archivedAt      DateTime? @map("archived_at")
   createdAt       DateTime  @default(now()) @map("created_at")
 
   workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -312,38 +315,46 @@ model Post {
   @@unique([workspaceId, clientRequestId])
   @@index([workspaceId])
   @@index([workspaceId, createdAt])
+  @@index([workspaceId, archivedAt])
   @@index([videoId])
   @@map("posts")
 }
 
 // One post to one account. One queue job per target so one platform failing never blocks the others.
 model PostTarget {
-  id              String             @id @default(cuid())
-  workspaceId     String             @map("workspace_id")
-  postId          String             @map("post_id")
-  socialAccountId String             @map("social_account_id")
-  captionOverride String?            @map("caption_override") @db.Text
-  titleOverride   String?            @map("title_override")
+  id                  String             @id @default(cuid())
+  workspaceId         String             @map("workspace_id")
+  postId              String             @map("post_id")
+  socialAccountId     String             @map("social_account_id")
+  captionOverride     String?            @map("caption_override") @db.Text
+  titleOverride       String?            @map("title_override")
   // Per-platform publish options, validated by Zod in packages/shared.
   // TikTok: { privacyLevel, disableComment, disableDuet, disableStitch, commercialContent, ... }
-  platformOptions Json?              @map("platform_options")
-  status          PostTargetStatus   @default(QUEUED)
+  platformOptions     Json?              @map("platform_options")
+  status              PostTargetStatus   @default(QUEUED)
   // Detail while status is POSTING: UPLOADING or PROCESSING. The status itself stays one of the
   // four values above (CLAUDE.md rule 5); this only lets the UI say which step it's on.
-  platformStatus  String?            @map("platform_status")
+  platformStatus      String?            @map("platform_status")
   // Stable per target so a retry can never double-post.
-  idempotencyKey  String             @unique @default(cuid()) @map("idempotency_key")
-  externalPostId  String?            @map("external_post_id")
-  externalPostUrl String?            @map("external_post_url")
-  errorType       PlatformErrorType? @map("error_type")
-  errorMessage    String?            @map("error_message") @db.Text
+  idempotencyKey      String             @unique @default(cuid()) @map("idempotency_key")
+  externalPostId      String?            @map("external_post_id")
+  externalPostUrl     String?            @map("external_post_url")
+  errorType           PlatformErrorType? @map("error_type")
+  errorMessage        String?            @map("error_message") @db.Text
   // The platform's own error code (e.g. TikTok's scope_not_authorized), or one of ours such as
   // token_decrypt_failed. For support and logs; errorMessage is what the user sees. Never a token.
-  errorCode       String?            @map("error_code")
-  attempts        Int                @default(0)
-  publishedAt     DateTime?          @map("published_at")
-  createdAt       DateTime           @default(now()) @map("created_at")
-  updatedAt       DateTime           @updatedAt @map("updated_at")
+  errorCode           String?            @map("error_code")
+  attempts            Int                @default(0)
+  publishedAt         DateTime?          @map("published_at")
+  // Set with the post's archivedAt when it is removed from Vywal.
+  archivedAt          DateTime?          @map("archived_at")
+  // When a successful stats check found the video gone from the platform (YouTube only: a
+  // videos.list answer without this id). Never set on an error. Cleared if numbers come back.
+  removedOnPlatformAt DateTime?          @map("removed_on_platform_at")
+  // The last successful stats check, with or without numbers ("Last checked" on Stats).
+  statsCheckedAt      DateTime?          @map("stats_checked_at")
+  createdAt           DateTime           @default(now()) @map("created_at")
+  updatedAt           DateTime           @updatedAt @map("updated_at")
 
   workspace     Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   post          Post          @relation(fields: [postId], references: [id], onDelete: Cascade)

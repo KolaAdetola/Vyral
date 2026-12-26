@@ -28,8 +28,9 @@ export async function listLibrary(ctx: WorkspaceContext): Promise<LibraryItem[]>
       sizeBytes: true,
       createdAt: true,
       thumbnailKey: true,
-      posts: { orderBy: { createdAt: "desc" }, take: 1, select: { sharedTitle: true } },
-      _count: { select: { posts: { where: { targets: { some: { status: "PUBLISHED" } } } } } },
+      // Posts removed from Vywal don't name the video or mark it posted.
+      posts: { where: { archivedAt: null }, orderBy: { createdAt: "desc" }, take: 1, select: { sharedTitle: true } },
+      _count: { select: { posts: { where: { archivedAt: null, targets: { some: { status: "PUBLISHED" } } } } } },
     },
   });
   return rows.map((r) =>
