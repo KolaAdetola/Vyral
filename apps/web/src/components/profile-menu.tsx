@@ -5,25 +5,16 @@
  * Settings and Log out. Keyboard and close rules live in lib/profile-menu-state.ts.
  */
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useId, useReducer, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useReducer, useRef, type KeyboardEvent } from "react";
 import { ChevronDown, CreditCard, LogOut, Settings } from "lucide-react";
 import { CLOSED, menuReducer, type MenuAction, type MenuState } from "@/lib/profile-menu-state";
 import { Avatar, cx } from "@/components/ui";
+import { useDismiss } from "@/components/use-dismiss";
 
 const ITEMS = 3;
 
-/** A round frame for the shared Avatar (its own face is square, like workspace and channel tiles). */
-function RoundAvatar({ name, src, size }: { name: string; src?: string | null; size: number }) {
-  return (
-    <span className="inline-flex shrink-0 overflow-hidden rounded-full">
-      <Avatar name={name} src={src} size={size} />
-    </span>
-  );
-}
-
 const itemClass = cx(
-  "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-[8px] px-2.5 text-left text-[15px] no-underline",
+  "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-control px-2.5 text-left text-[15px] no-underline",
   "hover:bg-foreground/6 focus-visible:bg-foreground/6 focus-visible:outline-offset-0",
 );
 
@@ -33,7 +24,6 @@ export function ProfileMenu({
   image,
   planName,
   signOutAction,
-  mobileExtra,
 }: {
   name: string;
   email: string;
@@ -41,8 +31,6 @@ export function ProfileMenu({
   /** The workspace's plan ("Free"), or null to hide the tag. */
   planName: string | null;
   signOutAction: () => Promise<void>;
-  /** Shown inside the menu on phones only, where the top bar has nothing but this tile. */
-  mobileExtra?: ReactNode;
 }) {
   const ids = { menu: useId(), tile: useId() };
   const rootRef = useRef<HTMLDivElement>(null);
@@ -62,24 +50,11 @@ export function ProfileMenu({
     else if (state.focus === "tile") tileRef.current?.focus();
   }, [state]);
 
-  // A click or tap anywhere else closes it, leaving focus where the user put it.
-  useEffect(() => {
-    if (!state.open) return;
-    const onDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) dispatch({ type: "outside" });
-    };
-    document.addEventListener("pointerdown", onDown);
-    return () => document.removeEventListener("pointerdown", onDown);
-  }, [state.open]);
-
-  // Going to another page (for example with the browser's back button) closes it.
-  const path = usePathname();
-  const lastPath = useRef(path);
-  useEffect(() => {
-    if (lastPath.current === path) return;
-    lastPath.current = path;
-    dispatch({ type: "navigated" });
-  }, [path]);
+  // A click or tap elsewhere closes it, leaving focus where the user put it; so does a page change.
+  useDismiss(state.open, rootRef, {
+    onOutside: () => dispatch({ type: "outside" }),
+    onNavigate: () => dispatch({ type: "navigated" }),
+  });
 
   function onItemKey(e: KeyboardEvent) {
     if (["ArrowDown", "ArrowUp", "Home", "End", "Escape"].includes(e.key)) e.preventDefault();
@@ -95,7 +70,8 @@ export function ProfileMenu({
   });
 
   return (
-    <div ref={rootRef} className="relative">
+    // On phones the menu hangs from the top bar's right edge (the drawer button sits right of this tile).
+    <div ref={rootRef} className="relative max-[759px]:static">
       <button
         ref={tileRef}
         id={ids.tile}
@@ -112,18 +88,19 @@ export function ProfileMenu({
           } else if (e.key === "Escape") dispatch({ type: "tileKey", key: e.key });
         }}
         className={cx(
-          "flex min-h-11 cursor-pointer items-center gap-2 rounded-[10px] border py-1 pr-2 pl-1 transition-colors duration-150",
+          "flex min-h-11 min-w-11 cursor-pointer items-center gap-2 rounded-control border p-1 transition-colors duration-150 min-[760px]:pr-2",
           "hover:border-foreground/45 hover:bg-foreground/4",
           state.open ? "border-accent bg-foreground/4" : "border-divider",
         )}
       >
-        <RoundAvatar name={name} src={image} size={34} />
-        <span className="max-w-[9rem] truncate text-sm font-semibold">{firstName}</span>
+        <Avatar name={name} src={image} size={34} />
+        {/* Phones show the avatar alone. */}
+        <span className="max-w-[9rem] truncate text-sm font-semibold max-[759px]:hidden">{firstName}</span>
         <ChevronDown
           size={16}
           aria-hidden
           className={cx(
-            "shrink-0 text-muted transition-transform duration-200 ease-out motion-reduce:transition-none",
+            "shrink-0 text-muted transition-transform duration-200 ease-out motion-reduce:transition-none max-[759px]:hidden",
             state.open && "rotate-180",
           )}
         />
@@ -136,22 +113,17 @@ export function ProfileMenu({
           role="menu"
           aria-labelledby={ids.tile}
           className={cx(
-            "absolute top-full right-0 z-50 mt-2 w-[270px] max-w-[calc(100vw-2rem)]",
-            "rounded-[12px] border border-divider bg-surface p-2 shadow-lg",
+            "absolute top-full right-0 z-50 mt-2 w-[270px] max-w-[calc(100vw-2rem)] max-[759px]:right-4",
+            "rounded-control border border-divider bg-surface p-2 shadow-lg",
           )}
         >
           <div role="none" className="flex items-center gap-3 px-2 pt-1.5 pb-3">
-            <RoundAvatar name={name} src={image} size={40} />
+            <Avatar name={name} src={image} size={40} />
             <span className="flex min-w-0 flex-col leading-tight">
               <span className="truncate font-semibold">{name}</span>
               {email ? <span className="truncate text-sm text-muted">{email}</span> : null}
             </span>
           </div>
-          {mobileExtra ? (
-            <div role="none" className="px-1 pb-2 min-[760px]:hidden">
-              {mobileExtra}
-            </div>
-          ) : null}
           <hr role="none" className="-mx-2 border-divider" />
           <div role="none" className="flex flex-col gap-0.5 py-1.5">
             <Link
@@ -163,7 +135,7 @@ export function ProfileMenu({
               <CreditCard size={18} aria-hidden className="text-muted" />
               <span className="flex-1">Plan &amp; billing</span>
               {planName ? (
-                <span className="rounded-[6px] border border-divider px-1.5 py-0.5 text-xs text-muted">{planName}</span>
+                <span className="rounded-control border border-divider px-1.5 py-0.5 text-xs text-muted">{planName}</span>
               ) : null}
             </Link>
             <Link
