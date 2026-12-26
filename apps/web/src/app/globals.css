@@ -61,6 +61,9 @@
   --spacing-step-6: 20.4px;
   --spacing-step-8: 27.2px;
 
+  /* Controls are square: buttons, fields, menus, tiles, cards and avatars in the app shell all use
+     rounded-control, so the corner is set here once. */
+  --radius-control: 0px;
   --radius-sm: 2px;
   --radius-md: 4px;
   --radius-lg: 7px;

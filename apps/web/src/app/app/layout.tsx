@@ -8,9 +8,11 @@ import { getWorkspaceUsage } from "@/lib/billing";
 import { signOutAction } from "@/lib/sign-out";
 import { PostsLeftCard } from "@/components/posts-left-card";
 import { ProfileMenu } from "@/components/profile-menu";
+import { WorkspaceMenu } from "@/components/workspace-menu";
+import { MobileDrawer } from "@/components/mobile-drawer";
 import { BottomNav, BottomNavLinks, SideNav, SideNavLinks } from "@/components/app-nav";
 import { HomeLink } from "@/components/brand";
-import { Avatar, buttonClass, PLATFORM, Skeleton, type PlatformKey } from "@/components/ui";
+import { buttonClass, PLATFORM, Skeleton, type PlatformKey } from "@/components/ui";
 
 const ROLE_LABEL = { ADMIN: "Admin", EDITOR: "Editor", VIEWER: "Viewer" } as const;
 
@@ -47,21 +49,13 @@ async function SidebarUsage() {
   return <PostsLeftCard usage={await loadUsage()} />;
 }
 
-/** The design's workspace block in the header (no switcher yet: one workspace per user in the MVP). */
-async function WorkspaceBadge() {
+/** The workspace tile and its menu, first thing in the top bar at every width. */
+async function Workspace() {
   const s = await loadShell();
-  return (
-    <div className="flex min-h-11 min-w-0 items-center gap-2.5 border border-divider py-1 pr-2.5 pl-1">
-      <Avatar name={s.workspaceName} size={34} />
-      <span className="flex min-w-0 flex-col leading-tight">
-        <span className="max-w-[170px] truncate text-sm font-semibold">{s.workspaceName}</span>
-        <span className="text-xs text-muted">{s.role}</span>
-      </span>
-    </div>
-  );
+  return <WorkspaceMenu name={s.workspaceName} role={s.role} />;
 }
 
-/** The profile tile and menu. On phones the menu also carries the workspace and posts left. */
+/** The profile tile and menu: name and chevron on desktop, the avatar alone on phones. */
 async function Profile() {
   const [s, usage] = await Promise.all([loadShell(), loadUsage()]);
   return (
@@ -71,18 +65,6 @@ async function Profile() {
       image={s.image}
       planName={usage.plan.name}
       signOutAction={signOutAction}
-      mobileExtra={
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2.5 px-1">
-            <Avatar name={s.workspaceName} size={28} />
-            <span className="flex min-w-0 flex-col leading-tight">
-              <span className="truncate text-sm font-semibold">{s.workspaceName}</span>
-              <span className="text-xs text-muted">{s.role}</span>
-            </span>
-          </div>
-          <PostsLeftCard usage={usage} />
-        </div>
-      }
     />
   );
 }
@@ -129,22 +111,33 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-[60px] shrink-0 items-center gap-3 border-b border-divider bg-background px-4 min-[760px]:h-[76px] md:px-8">
-          <div className="hidden min-w-0 min-[760px]:block">
-            <Suspense fallback={<Skeleton className="h-11 w-44" />}>
-              <WorkspaceBadge />
+        {/* Phones: workspace | + New, profile avatar, drawer button. Desktop: workspace | New post, profile. */}
+        <header className="sticky top-0 z-30 flex h-[60px] shrink-0 items-center gap-2 border-b border-divider bg-background px-4 min-[760px]:h-[76px] min-[760px]:gap-3 md:px-8">
+          <div className="flex min-w-0 flex-1">
+            <Suspense fallback={<Skeleton className="size-11 min-[380px]:w-44" />}>
+              <Workspace />
             </Suspense>
           </div>
-          <div className="flex-1" />
-          {/* Phones have New in the bottom bar, so the top bar there shows only the profile tile. */}
-          <div className="hidden min-[760px]:block">
-            <Link href="/app/posts/new" className={buttonClass("primary", "rounded-[10px]")}>
-              <Plus size={18} aria-hidden />
+          <Link
+            href="/app/posts/new"
+            aria-label="New post"
+            className={buttonClass("primary", "max-[759px]:size-11 max-[759px]:shrink-0 max-[759px]:px-0")}
+          >
+            <Plus size={18} aria-hidden />
+            <span aria-hidden className="max-[759px]:hidden">
               New post
-            </Link>
-          </div>
-          <Suspense fallback={<Skeleton className="h-11 w-32" />}>
+            </span>
+          </Link>
+          <Suspense fallback={<Skeleton className="size-11 min-[760px]:w-32" />}>
             <Profile />
+          </Suspense>
+          {/* The drawer reads the URL, unknown while /app/posts/[id] prerenders: it needs its own Suspense. */}
+          <Suspense fallback={<Skeleton className="size-11 shrink-0 min-[760px]:hidden" />}>
+            <MobileDrawer>
+              <Suspense fallback={<Skeleton className="h-[104px]" />}>
+                <SidebarUsage />
+              </Suspense>
+            </MobileDrawer>
           </Suspense>
         </header>
         <Suspense fallback={null}>

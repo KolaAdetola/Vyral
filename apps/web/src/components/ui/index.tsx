@@ -43,7 +43,7 @@ const VARIANTS: Record<Variant, string> = {
 
 export const buttonClass = (variant: Variant = "primary", extra?: string) =>
   cx(
-    "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 border py-step-2 px-[calc(var(--spacing-step-3)*1.2)]",
+    "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-control border py-step-2 px-[calc(var(--spacing-step-3)*1.2)]",
     "font-heading text-[15px] font-semibold leading-tight no-underline",
     "disabled:cursor-not-allowed disabled:opacity-45 aria-disabled:cursor-not-allowed aria-disabled:opacity-45",
     VARIANTS[variant],
@@ -293,7 +293,10 @@ export function Avatar({
 }) {
   return (
     <span className="relative inline-flex shrink-0" style={{ width: size, height: size }}>
-      <AvatarFace src={src} name={name} size={size} />
+      {/* Square crop: images are cut to the frame, and the initials fill the same square. */}
+      <span className="inline-flex size-full overflow-hidden rounded-control">
+        <AvatarFace src={src} name={name} size={size} />
+      </span>
       {platform ? (
         <span className="absolute -right-[5px] -bottom-[5px] inline-flex shadow-[0_0_0_2px_var(--color-background)]">
           <PlatformMark platform={platform} size={16} />
@@ -306,7 +309,7 @@ export function Avatar({
 // ── Form fields ────────────────────────────────────────────────────────────
 
 const fieldClass = cx(
-  "w-full min-h-11 border border-divider bg-field px-2.5 py-1.5 text-[15px] text-foreground caret-accent",
+  "w-full min-h-11 rounded-control border border-divider bg-field px-2.5 py-1.5 text-[15px] text-foreground caret-accent",
   "placeholder:text-muted hover:border-foreground/45 focus-visible:border-accent focus-visible:outline-offset-0",
   "disabled:cursor-not-allowed disabled:opacity-50",
 );
