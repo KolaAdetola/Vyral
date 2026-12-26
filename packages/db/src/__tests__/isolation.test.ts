@@ -176,6 +176,28 @@ describe.skipIf(!url)("workspaceDb isolation (real database)", () => {
     expect(await db.workspaceDb(ids.wsB).metric.count({ where: { postTargetId: ids.targetB } })).toBe(1);
   });
 
+  it("A cannot remove B's post from Vywal, restore it, or mark it removed on the platform", async () => {
+    const a = db.workspaceDb(ids.wsA);
+    const at = new Date();
+    expect((await a.post.updateMany({ where: { id: ids.postB }, data: { archivedAt: at } })).count).toBe(0);
+    expect((await a.postTarget.updateMany({ where: { postId: ids.postB }, data: { archivedAt: at } })).count).toBe(0);
+    expect(
+      (await a.postTarget.updateMany({ where: { id: ids.targetB }, data: { removedOnPlatformAt: at, statsCheckedAt: at } })).count,
+    ).toBe(0);
+    const b = await db.prisma.postTarget.findUnique({ where: { id: ids.targetB }, include: { post: true } });
+    expect(b).toMatchObject({ archivedAt: null, removedOnPlatformAt: null, statsCheckedAt: null, post: { archivedAt: null } });
+  });
+
+  it("removed posts are invisible to the picker's filter, in their own workspace too", async () => {
+    const b = db.workspaceDb(ids.wsB);
+    const live = { id: ids.postB, archivedAt: null };
+    expect(await b.post.count({ where: live })).toBe(1);
+    await b.post.updateMany({ where: { id: ids.postB }, data: { archivedAt: new Date() } });
+    expect(await b.post.count({ where: live })).toBe(0);
+    expect(await db.workspaceDb(ids.wsA).post.count({ where: { id: ids.postB } })).toBe(0);
+    await b.post.updateMany({ where: { id: ids.postB }, data: { archivedAt: null } }); // restore for the next test
+  });
+
   it("B can still see its own rows", async () => {
     const b = db.workspaceDb(ids.wsB);
     expect(await b.postTarget.findFirst({ where: { id: ids.targetB } })).not.toBeNull();
