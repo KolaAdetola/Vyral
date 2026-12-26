@@ -6,7 +6,7 @@
  * the server always works in the user's first workspace (lib/context.ts).
  *
  * Closes on a second tap, Escape (focus returns to the tile), a tap outside, focus leaving it, or
- * a page change. Phones show the square tile, plus the name when it fits.
+ * a page change. On phones the name truncates to fit beside New post and the profile tile.
  */
 import { useId, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
@@ -46,13 +46,12 @@ export function WorkspaceMenu({ name, role }: { name: string; role: string }) {
         onClick={() => setOpen((o) => !o)}
         className={cx(
           "flex min-h-11 max-w-full min-w-11 cursor-pointer items-center gap-2.5 rounded-control border p-1 text-left transition-colors duration-150",
-          "min-[380px]:pr-2.5 hover:border-foreground/45 hover:bg-foreground/4",
+          "pr-2.5 hover:border-foreground/45 hover:bg-foreground/4",
           open ? "border-accent bg-foreground/4" : "border-divider",
         )}
       >
         <Avatar name={name} size={34} />
-        {/* Under 380px wide only the tile fits beside the right-hand buttons. */}
-        <span className="flex min-w-0 flex-col leading-tight max-[379px]:hidden">
+        <span className="flex min-w-0 flex-col leading-tight">
           <span className="truncate text-sm font-semibold min-[760px]:max-w-[170px]">{name}</span>
           <span className="text-xs text-muted">{role}</span>
         </span>
