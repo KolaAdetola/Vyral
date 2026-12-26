@@ -72,3 +72,68 @@ export function planFeatures(p: PlanConfig): string[] {
     p.statsHistory ? "Stats history" : "Latest stats",
   ];
 }
+
+/** The sidebar's posts-left card, worked out from the plan's limit (packages/shared/src/plans.ts). */
+export interface PostsLeftView {
+  /** "4 posts left", "No posts left", "All 10 free posts used", "12 posts". */
+  headline: string;
+  /** Muted words after the headline: "this month", or nothing. */
+  suffix: string;
+  /** The muted line under the bar. */
+  line: string;
+  /** Used over limit for the bar, or null for an unlimited plan. */
+  meter: { used: number; limit: number } | null;
+  /** "Get more posts" (to the billing page): only when billing is on and nothing is left. */
+  getMore: boolean;
+  /** Posts left this month (0 at or over the limit), or null when unlimited. */
+  left: number | null;
+}
+
+export function postsLeftView(u: WorkspaceUsageView): PostsLeftView {
+  const reset = fmtResetDay(u.resetsAt);
+  if (u.limit === null) {
+    const n = u.used;
+    return {
+      headline: `${n} post${n === 1 ? "" : "s"}`,
+      suffix: "this month",
+      line: `Unlimited on the ${u.plan.name} plan. Resets on ${reset}.`,
+      meter: null,
+      getMore: false,
+      left: null,
+    };
+  }
+  const left = Math.max(0, u.limit - u.used);
+  const free = u.plan.priceNgn === 0 ? "free " : "";
+  const used = `${Math.min(u.used, u.limit)} of ${u.limit} ${free}posts used.`;
+  const meter = { used: Math.min(u.used, u.limit), limit: u.limit };
+  if (left > 0) {
+    return {
+      headline: `${left} post${left === 1 ? "" : "s"} left`,
+      suffix: "this month",
+      line: `${used} Resets on ${reset}.`,
+      meter,
+      getMore: false,
+      left,
+    };
+  }
+  // With billing off nothing is blocked (canPublish lets every post through), so don't say "no posts left".
+  if (!u.billingEnabled) {
+    return {
+      headline: `All ${u.limit} ${free}posts used`,
+      suffix: "",
+      line: `Posting stays open during the beta. The count resets on ${reset}.`,
+      meter,
+      getMore: false,
+      left: 0,
+    };
+  }
+  const credits = u.creditBalance > 0 ? ` You have ${u.creditBalance} credit${u.creditBalance === 1 ? "" : "s"}.` : "";
+  return {
+    headline: "No posts left",
+    suffix: "this month",
+    line: `${used} Resets on ${reset}.${credits}`,
+    meter,
+    getMore: true,
+    left: 0,
+  };
+}

@@ -3,7 +3,7 @@ import { PLANS } from "@vywal/shared";
 
 vi.mock("@vywal/db", () => ({ prisma: {}, workspaceDb: vi.fn() }));
 
-const { fmtNaira, fmtResetDay, planFeatures, usageView } = await import("../billing");
+const { fmtNaira, fmtResetDay, planFeatures, postsLeftView, usageView } = await import("../billing");
 
 const NOW = new Date("2026-12-15T12:00:00Z");
 
@@ -50,5 +50,45 @@ describe("plan cards", () => {
   it("formats naira", () => {
     expect(fmtNaira(14000)).toBe("₦14,000");
     expect(fmtNaira(0)).toBe("₦0");
+  });
+});
+
+describe("posts-left card", () => {
+  const view = (plan: string, used: number, billing: boolean, creditBalance = 0) =>
+    postsLeftView(usageView({ plan, creditBalance, used }, NOW, billing));
+
+  it("takes the limit from the plan config, not a fixed number", () => {
+    const free = view("FREE", 6, false);
+    expect(free).toMatchObject({ headline: "4 posts left", suffix: "this month", left: 4, getMore: false });
+    expect(free.meter).toEqual({ used: 6, limit: PLANS.FREE.postsPerMonth });
+    expect(free.line).toBe(`6 of ${PLANS.FREE.postsPerMonth} free posts used. Resets on 1 Jan.`);
+
+    const creator = view("CREATOR", 6, true);
+    expect(creator.left).toBe(PLANS.CREATOR.postsPerMonth! - 6);
+    expect(creator.line).toBe(`6 of ${PLANS.CREATOR.postsPerMonth} posts used. Resets on 1 Jan.`);
+  });
+
+  it("says 1 post, not 1 posts", () => {
+    expect(view("FREE", 9, false).headline).toBe("1 post left");
+  });
+
+  it("at 0 left with billing off, says posting stays open and offers no upgrade", () => {
+    for (const used of [10, 18]) {
+      const v = view("FREE", used, false);
+      expect(v).toMatchObject({ headline: "All 10 free posts used", suffix: "", left: 0, getMore: false });
+      expect(v.line).toBe("Posting stays open during the beta. The count resets on 1 Jan.");
+      expect(v.meter).toEqual({ used: 10, limit: 10 });
+    }
+  });
+
+  it("at 0 left with billing on, says no posts left and links to more", () => {
+    const v = view("FREE", 10, true);
+    expect(v).toMatchObject({ headline: "No posts left", suffix: "this month", left: 0, getMore: true });
+    expect(v.line).toBe("10 of 10 free posts used. Resets on 1 Jan.");
+    expect(view("FREE", 12, true, 3).line).toBe("10 of 10 free posts used. Resets on 1 Jan. You have 3 credits.");
+  });
+
+  it("unlimited plans show the count and no bar", () => {
+    expect(view("MANAGER", 40, true)).toMatchObject({ headline: "40 posts", meter: null, left: null, getMore: false });
   });
 });

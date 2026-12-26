@@ -14,6 +14,7 @@
  * there is no sticky mobile publish bar), and nothing is sent to TikTok or queued until Publish.
  */
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
@@ -201,6 +202,7 @@ export function Composer({
   /** BILLING_ENABLED: without it there are no plan links to follow. */
   billingEnabled?: boolean;
 }) {
+  const router = useRouter();
   const [videos, setVideos] = useState(initialVideos);
   const [videoId, setVideoId] = useState(initialVideos.some((v) => v.id === initialVideoId) ? initialVideoId! : "");
   const [selected, setSelected] = useState<string[]>([]); // nothing pre-selected
@@ -433,6 +435,8 @@ export function Composer({
       const { postId } = await postJson<{ postId: string }>("/api/posts", { ...body, requestId: id });
       clearDraft();
       setPostId(postId);
+      // Re-render the server parts (the sidebar's posts-left card) without reloading the page.
+      router.refresh();
     } catch (e) {
       const err = e as Error & { errorType?: string };
       // Name the platform when the message does, so Reconnect opens the right one.

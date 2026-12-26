@@ -1,6 +1,6 @@
 /**
- * "3 of 10 posts this month": the plan's usage in the sidebar (and a short version in the phone
- * header). Links to /app/billing. Tokens only, no hardcoded colours.
+ * "3 of 10 posts this month": the plan's usage on the Plan and usage page. Links to /app/billing.
+ * Tokens only, no hardcoded colours. (The app shell uses PostsLeftCard.)
  */
 import Link from "next/link";
 import type { WorkspaceUsageView } from "@/lib/billing";
@@ -35,20 +35,6 @@ export function UsageMeter({ usage }: { usage: WorkspaceUsageView }) {
         </span>
       ) : null}
       <span className="text-xs text-muted">{usage.label}</span>
-    </Link>
-  );
-}
-
-/** Phone header: just the count, e.g. "3/10". */
-export function UsageChip({ usage }: { usage: WorkspaceUsageView }) {
-  const text = usage.limit === null ? `${usage.used}` : `${usage.used}/${usage.limit}`;
-  return (
-    <Link
-      href="/app/billing"
-      aria-label={`${usage.label}. Plan and usage`}
-      className="inline-flex min-h-11 items-center px-2 text-sm text-muted no-underline hover:text-foreground"
-    >
-      {text} posts
     </Link>
   );
 }
