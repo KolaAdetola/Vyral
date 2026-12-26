@@ -56,7 +56,7 @@ export function SideNavLinks({ path = "" }: { path?: string }) {
               "flex min-h-[42px] items-center gap-3 px-2.5 no-underline",
               on
                 ? "bg-accent/10 font-semibold text-foreground shadow-[inset_2px_0_0_var(--color-accent)]"
-                : "text-muted hover:text-foreground",
+                : "text-muted transition-colors duration-150 hover:bg-foreground/4 hover:text-foreground",
             )}
           >
             <Icon size={18} aria-hidden />
@@ -76,7 +76,7 @@ export function BottomNavLinks({ path = "" }: { path?: string }) {
   return (
     <nav
       aria-label="Main"
-      className="sticky bottom-0 z-30 grid h-16 grid-cols-5 border-t border-divider bg-background md:hidden"
+      className="sticky bottom-0 z-30 grid h-16 grid-cols-5 border-t border-divider bg-background min-[760px]:hidden"
     >
       {[LIBRARY, POSTS, NEW, STATS, ACCOUNTS].map((item) => {
         const on = item.match(path);

@@ -1,28 +1,27 @@
 import Link from "next/link";
 import { cache, Suspense, type ReactNode } from "react";
-import { LogOut, Plus, Settings, Unlink } from "lucide-react";
+import { connection } from "next/server";
+import { Plus, Unlink } from "lucide-react";
 import { prisma, workspaceDb } from "@vywal/db";
-import { signOut } from "@/lib/auth";
 import { getCurrentContext } from "@/lib/context";
 import { getWorkspaceUsage } from "@/lib/billing";
-import { UsageChip, UsageMeter } from "@/components/usage-meter";
+import { signOutAction } from "@/lib/sign-out";
+import { PostsLeftCard } from "@/components/posts-left-card";
+import { ProfileMenu } from "@/components/profile-menu";
 import { BottomNav, BottomNavLinks, SideNav, SideNavLinks } from "@/components/app-nav";
 import { HomeLink } from "@/components/brand";
-import { Avatar, buttonClass, Corners, PLATFORM, Skeleton, type PlatformKey } from "@/components/ui";
-
-async function doSignOut() {
-  "use server";
-  await signOut({ redirectTo: "/login" });
-}
+import { Avatar, buttonClass, PLATFORM, Skeleton, type PlatformKey } from "@/components/ui";
 
 const ROLE_LABEL = { ADMIN: "Admin", EDITOR: "Editor", VIEWER: "Viewer" } as const;
 
 /** One read per request, shared by the shell's Suspense parts. */
 const loadShell = cache(async () => {
+  // Per request: Auth.js reads the session with crypto, which Next refuses while prerendering.
+  await connection();
   const ctx = await getCurrentContext();
   // User and Workspace are not tenant tables; the ids come from the verified context.
   const [user, workspace, broken] = await Promise.all([
-    prisma.user.findUnique({ where: { id: ctx.userId }, select: { email: true, name: true } }),
+    prisma.user.findUnique({ where: { id: ctx.userId }, select: { email: true, name: true, image: true } }),
     prisma.workspace.findUnique({ where: { id: ctx.workspaceId }, select: { name: true } }),
     workspaceDb(ctx.workspaceId).socialAccount.findFirst({
       where: { status: { in: ["EXPIRED", "REVOKED"] } },
@@ -32,20 +31,20 @@ const loadShell = cache(async () => {
   return {
     userName: user?.name ?? user?.email ?? "You",
     email: user?.email ?? "",
+    image: user?.image ?? null,
     workspaceName: workspace?.name ?? "Workspace",
     role: ROLE_LABEL[ctx.role],
     broken,
   };
 });
 
-const loadUsage = cache(async () => getWorkspaceUsage(await getCurrentContext()));
+const loadUsage = cache(async () => {
+  await connection();
+  return getWorkspaceUsage(await getCurrentContext());
+});
 
 async function SidebarUsage() {
-  return <UsageMeter usage={await loadUsage()} />;
-}
-
-async function HeaderUsage() {
-  return <UsageChip usage={await loadUsage()} />;
+  return <PostsLeftCard usage={await loadUsage()} />;
 }
 
 /** The design's workspace block in the header (no switcher yet: one workspace per user in the MVP). */
@@ -62,16 +61,29 @@ async function WorkspaceBadge() {
   );
 }
 
-async function UserBlock() {
-  const s = await loadShell();
+/** The profile tile and menu. On phones the menu also carries the workspace and posts left. */
+async function Profile() {
+  const [s, usage] = await Promise.all([loadShell(), loadUsage()]);
   return (
-    <div className="flex items-center gap-2.5 border-t border-divider p-2.5">
-      <Avatar name={s.userName} size={32} />
-      <span className="flex min-w-0 flex-1 flex-col leading-tight">
-        <span className="truncate text-sm font-medium">{s.userName}</span>
-        <span className="truncate text-xs text-muted">{s.email}</span>
-      </span>
-    </div>
+    <ProfileMenu
+      name={s.userName}
+      email={s.email}
+      image={s.image}
+      planName={usage.plan.name}
+      signOutAction={signOutAction}
+      mobileExtra={
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center gap-2.5 px-1">
+            <Avatar name={s.workspaceName} size={28} />
+            <span className="flex min-w-0 flex-col leading-tight">
+              <span className="truncate text-sm font-semibold">{s.workspaceName}</span>
+              <span className="text-xs text-muted">{s.role}</span>
+            </span>
+          </div>
+          <PostsLeftCard usage={usage} />
+        </div>
+      }
+    />
   );
 }
 
@@ -93,79 +105,56 @@ async function AccountBanner() {
   );
 }
 
-function SignOutButton({ withLabel }: { withLabel?: boolean }) {
-  return (
-    <form action={doSignOut}>
-      <button
-        type="submit"
-        aria-label={withLabel ? undefined : "Sign out"}
-        className={
-          withLabel
-            ? "flex min-h-[42px] w-full cursor-pointer items-center gap-3 px-2.5 text-muted hover:text-foreground"
-            : "inline-flex size-11 cursor-pointer items-center justify-center text-foreground hover:bg-accent/10"
-        }
-      >
-        <LogOut size={withLabel ? 18 : 20} aria-hidden />
-        {withLabel ? "Sign out" : null}
-      </button>
-    </form>
-  );
-}
-
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex flex-1">
-      <aside className="sticky top-0 hidden h-dvh w-[232px] shrink-0 flex-col gap-1 border-r border-divider px-3.5 py-5 md:flex">
-        <HomeLink className="mx-0.5 mb-2.5 self-start" />
-        <Link href="/app/posts/new" className={buttonClass("primary", "mb-3.5 w-full")}>
-          <Corners />
-          <Plus size={18} aria-hidden />
-          New post
-        </Link>
+      <a
+        href="#main"
+        className={buttonClass(
+          "secondary",
+          "fixed top-2 left-2 z-[60] -translate-y-24 bg-background focus-visible:translate-y-0 motion-safe:transition-transform",
+        )}
+      >
+        Skip to content
+      </a>
+      <aside className="sticky top-0 hidden h-dvh w-[232px] shrink-0 flex-col gap-1 border-r border-divider px-3.5 py-5 min-[760px]:flex">
+        <HomeLink className="mx-0.5 mb-4 self-start" />
         <Suspense fallback={<SideNavLinks />}>
           <SideNav />
         </Suspense>
         <div className="flex-1" />
-        <Suspense fallback={<Skeleton className="h-[62px]" />}>
+        <Suspense fallback={<Skeleton className="h-[104px]" />}>
           <SidebarUsage />
-        </Suspense>
-        <Link
-          href="/app/settings"
-          className="flex min-h-[42px] items-center gap-3 px-2.5 text-muted no-underline hover:text-foreground"
-        >
-          <Settings size={18} aria-hidden />
-          Settings
-        </Link>
-        <SignOutButton withLabel />
-        <Suspense fallback={<Skeleton className="h-[53px]" />}>
-          <UserBlock />
         </Suspense>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-[60px] shrink-0 items-center gap-2 border-b border-divider px-4 md:h-[68px] md:px-8">
-          <Suspense fallback={<Skeleton className="h-11 w-44" />}>
-            <WorkspaceBadge />
-          </Suspense>
-          <div className="flex-1" />
-          <div className="flex items-center md:hidden">
-            <Suspense fallback={null}>
-              <HeaderUsage />
+        <header className="sticky top-0 z-30 flex h-[60px] shrink-0 items-center gap-3 border-b border-divider bg-background px-4 min-[760px]:h-[76px] md:px-8">
+          <div className="hidden min-w-0 min-[760px]:block">
+            <Suspense fallback={<Skeleton className="h-11 w-44" />}>
+              <WorkspaceBadge />
             </Suspense>
-            <Link
-              href="/app/settings"
-              aria-label="Settings"
-              className="inline-flex size-11 items-center justify-center text-foreground hover:bg-accent/10"
-            >
-              <Settings size={20} aria-hidden />
-            </Link>
-            <SignOutButton />
           </div>
+          <div className="flex-1" />
+          {/* Phones have New in the bottom bar, so the top bar there shows only the profile tile. */}
+          <div className="hidden min-[760px]:block">
+            <Link href="/app/posts/new" className={buttonClass("primary", "rounded-[10px]")}>
+              <Plus size={18} aria-hidden />
+              New post
+            </Link>
+          </div>
+          <Suspense fallback={<Skeleton className="h-11 w-32" />}>
+            <Profile />
+          </Suspense>
         </header>
         <Suspense fallback={null}>
           <AccountBanner />
         </Suspense>
-        <main className="mx-auto flex w-full max-w-[1120px] flex-1 flex-col gap-5 px-4 pt-5 pb-10 md:px-8 md:pt-7">
+        <main
+          id="main"
+          tabIndex={-1}
+          className="mx-auto flex w-full max-w-[1120px] flex-1 flex-col gap-5 px-4 pt-5 pb-10 outline-none md:px-8 md:pt-7"
+        >
           {children}
         </main>
         <Suspense fallback={<BottomNavLinks />}>
