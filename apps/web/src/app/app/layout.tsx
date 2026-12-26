@@ -9,7 +9,6 @@ import { signOutAction } from "@/lib/sign-out";
 import { PostsLeftCard } from "@/components/posts-left-card";
 import { ProfileMenu } from "@/components/profile-menu";
 import { WorkspaceMenu } from "@/components/workspace-menu";
-import { MobileDrawer } from "@/components/mobile-drawer";
 import { BottomNav, BottomNavLinks, SideNav, SideNavLinks } from "@/components/app-nav";
 import { HomeLink } from "@/components/brand";
 import { buttonClass, PLATFORM, Skeleton, type PlatformKey } from "@/components/ui";
@@ -55,7 +54,10 @@ async function Workspace() {
   return <WorkspaceMenu name={s.workspaceName} role={s.role} />;
 }
 
-/** The profile tile and menu: name and chevron on desktop, the avatar alone on phones. */
+/**
+ * The profile tile and menu: name and chevron on desktop, the avatar alone on phones. Phones have
+ * no sidebar, so there the menu also shows the posts-left card.
+ */
 async function Profile() {
   const [s, usage] = await Promise.all([loadShell(), loadUsage()]);
   return (
@@ -65,6 +67,7 @@ async function Profile() {
       image={s.image}
       planName={usage.plan.name}
       signOutAction={signOutAction}
+      mobileExtra={<PostsLeftCard usage={usage} />}
     />
   );
 }
@@ -111,10 +114,10 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Phones: workspace | + New, profile avatar, drawer button. Desktop: workspace | New post, profile. */}
+        {/* Phones: workspace | + New, profile avatar (the bottom bar holds the nav). Desktop: workspace | New post, profile. */}
         <header className="sticky top-0 z-30 flex h-[60px] shrink-0 items-center gap-2 border-b border-divider bg-background px-4 min-[760px]:h-[76px] min-[760px]:gap-3 md:px-8">
           <div className="flex min-w-0 flex-1">
-            <Suspense fallback={<Skeleton className="size-11 min-[380px]:w-44" />}>
+            <Suspense fallback={<Skeleton className="h-11 w-44" />}>
               <Workspace />
             </Suspense>
           </div>
@@ -130,14 +133,6 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           </Link>
           <Suspense fallback={<Skeleton className="size-11 min-[760px]:w-32" />}>
             <Profile />
-          </Suspense>
-          {/* The drawer reads the URL, unknown while /app/posts/[id] prerenders: it needs its own Suspense. */}
-          <Suspense fallback={<Skeleton className="size-11 shrink-0 min-[760px]:hidden" />}>
-            <MobileDrawer>
-              <Suspense fallback={<Skeleton className="h-[104px]" />}>
-                <SidebarUsage />
-              </Suspense>
-            </MobileDrawer>
           </Suspense>
         </header>
         <Suspense fallback={null}>

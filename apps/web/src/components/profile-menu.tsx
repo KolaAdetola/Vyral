@@ -5,7 +5,7 @@
  * Settings and Log out. Keyboard and close rules live in lib/profile-menu-state.ts.
  */
 import Link from "next/link";
-import { useEffect, useId, useReducer, useRef, type KeyboardEvent } from "react";
+import { useEffect, useId, useReducer, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronDown, CreditCard, LogOut, Settings } from "lucide-react";
 import { CLOSED, menuReducer, type MenuAction, type MenuState } from "@/lib/profile-menu-state";
 import { Avatar, cx } from "@/components/ui";
@@ -24,6 +24,7 @@ export function ProfileMenu({
   image,
   planName,
   signOutAction,
+  mobileExtra,
 }: {
   name: string;
   email: string;
@@ -31,6 +32,8 @@ export function ProfileMenu({
   /** The workspace's plan ("Free"), or null to hide the tag. */
   planName: string | null;
   signOutAction: () => Promise<void>;
+  /** Shown in the menu on phones only, which have no sidebar (the posts-left card). */
+  mobileExtra?: ReactNode;
 }) {
   const ids = { menu: useId(), tile: useId() };
   const rootRef = useRef<HTMLDivElement>(null);
@@ -70,7 +73,7 @@ export function ProfileMenu({
   });
 
   return (
-    // On phones the menu hangs from the top bar's right edge (the drawer button sits right of this tile).
+    // On phones the menu hangs from the top bar's right edge, so it always fits the screen.
     <div ref={rootRef} className="relative max-[759px]:static">
       <button
         ref={tileRef}
@@ -124,6 +127,11 @@ export function ProfileMenu({
               {email ? <span className="truncate text-sm text-muted">{email}</span> : null}
             </span>
           </div>
+          {mobileExtra ? (
+            <div role="none" className="px-1 pb-2 min-[760px]:hidden">
+              {mobileExtra}
+            </div>
+          ) : null}
           <hr role="none" className="-mx-2 border-divider" />
           <div role="none" className="flex flex-col gap-0.5 py-1.5">
             <Link
