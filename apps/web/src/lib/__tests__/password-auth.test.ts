@@ -20,6 +20,7 @@ import {
   type TokenKind,
 } from "../password-auth";
 import { AUTH_LIMITS, type RateLimitStore } from "../rate-limit";
+import { InviteRequiredError, inviteCodeHash, newInviteCode } from "../invites";
 
 vi.mock("@vywal/db", () => ({ prisma: {} }));
 
@@ -34,14 +35,32 @@ interface TokenRow {
   usedAt: Date | null;
 }
 
+interface InviteRow {
+  email: string | null;
+  codeHash: string;
+  usedBy: string | null;
+}
+
+/** Same open-invite rules as invites.ts: unused, matched by code first, then by email. */
+const openInvite = (invites: InviteRow[], email: string, code: unknown) => {
+  const hash = inviteCodeHash(code);
+  return invites.find((i) => !i.usedBy && hash && i.codeHash === hash) ?? invites.find((i) => !i.usedBy && i.email === email);
+};
+
 function memoryStore() {
   const users: AuthUser[] = [];
+  const invites: InviteRow[] = [];
   const tokens: Record<TokenKind, TokenRow[]> = { verify: [], reset: [] };
   const store: AuthStore = {
     findUserByEmail: async (email) => users.find((u) => u.email === email) ?? null,
-    async createUser({ email, name, passwordHash }) {
+    async createUser({ email, name, passwordHash }, invite) {
       if (users.some((u) => u.email === email)) throw Object.assign(new Error("unique"), { code: "P2002" });
       const u = { id: `u${users.length + 1}`, email, name, passwordHash, emailVerified: null };
+      if (invite) {
+        const row = openInvite(invites, email, invite.code);
+        if (!row) throw new InviteRequiredError(); // nothing is created: the transaction rolls back
+        row.usedBy = u.id;
+      }
       users.push(u);
       return { id: u.id };
     },
@@ -69,7 +88,7 @@ function memoryStore() {
       for (const t of tokens[kind]) if (t.userId === userId && !t.usedAt) t.usedAt = now;
     },
   };
-  return { store, users, tokens };
+  return { store, users, tokens, invites };
 }
 
 /** Same fixed-window rules as the Postgres store. */
@@ -93,14 +112,20 @@ let clock: Date;
 let outbox: EmailMessage[];
 let db: ReturnType<typeof memoryStore>;
 let deps: AuthDeps;
+let inviteOnlyOn: boolean;
 
 beforeEach(() => {
   clock = T0;
   outbox = [];
   db = memoryStore();
+  inviteOnlyOn = false;
   deps = {
     store: db.store,
     limiter: memoryLimiter(),
+    invites: {
+      required: () => inviteOnlyOn,
+      allows: async (email, code) => Boolean(openInvite(db.invites, email, code)),
+    },
     email: () => ({ name: "mock", send: async (m) => void outbox.push(m) }),
     baseUrl: () => "https://vywal.test",
     now: () => clock,
@@ -165,9 +190,9 @@ describe("sign up", () => {
 
   it("a sign-up race on the same email is treated as existing", async () => {
     const create = db.store.createUser;
-    db.store.createUser = async (d) => {
-      await create(d); // the other request wins...
-      return create(d); // ...so ours hits the unique index
+    db.store.createUser = async (d, invite) => {
+      await create(d, invite); // the other request wins...
+      return create(d, invite); // ...so ours hits the unique index
     };
     expect(await signUpAda()).toEqual({ ok: true, email: "ada@example.com" });
     expect(db.users).toHaveLength(1);
@@ -377,5 +402,74 @@ describe("argon2id", () => {
     expect(await verifyPassword(h, GOOD)).toBe(true);
     expect(await verifyPassword(h, `${GOOD}!`)).toBe(false);
     expect(await verifyPassword("not a hash", GOOD)).toBe(false);
+  });
+});
+
+describe("invite-only sign-up (INVITE_ONLY)", () => {
+  const ada = { name: "Ada Obi", email: "ada@example.com", password: GOOD };
+  beforeEach(() => {
+    inviteOnlyOn = true;
+  });
+
+  it("blocks a new email with no invite, creates nothing and sends nothing", async () => {
+    expect(await signUp(deps, ada, IP)).toEqual({ ok: false, error: "invite_only" });
+    expect(db.users).toHaveLength(0);
+    expect(outbox).toHaveLength(0);
+  });
+
+  it("allows an email that was invited, and uses the invite up", async () => {
+    db.invites.push({ email: "ada@example.com", codeHash: newInviteCode().codeHash, usedBy: null });
+    expect(await signUp(deps, { ...ada, email: "ADA@example.com" }, IP)).toEqual({ ok: true, email: "ada@example.com" });
+    expect(db.users).toHaveLength(1);
+    expect(db.invites[0]!.usedBy).toBe("u1");
+    expect(outbox[0]!.subject).toBe("Verify your email for Vywal");
+  });
+
+  it("allows any email with a valid invite code, once", async () => {
+    const { code, codeHash } = newInviteCode();
+    db.invites.push({ email: null, codeHash, usedBy: null });
+    expect(await signUp(deps, ada, IP, code)).toMatchObject({ ok: true });
+    // The same code can't make a second account.
+    expect(await signUp(deps, { ...ada, email: "femi@example.com" }, IP, code)).toEqual({ ok: false, error: "invite_only" });
+    expect(db.users.map((u) => u.email)).toEqual(["ada@example.com"]);
+  });
+
+  it("refuses a made-up or tampered code", async () => {
+    const { code, codeHash } = newInviteCode();
+    db.invites.push({ email: null, codeHash, usedBy: null });
+    expect(await signUp(deps, ada, IP, `${code.slice(0, -1)}x`)).toEqual({ ok: false, error: "invite_only" });
+    expect(await signUp(deps, ada, IP, "not-a-code")).toEqual({ ok: false, error: "invite_only" });
+  });
+
+  it("answers an existing account the same as any other uninvited email (no account leak)", async () => {
+    inviteOnlyOn = false;
+    await signUpAda();
+    inviteOnlyOn = true;
+    outbox = [];
+    const existing = await signUp(deps, ada, IP);
+    const unknown = await signUp(deps, { ...ada, email: "nobody@example.com" }, IP);
+    expect(existing).toEqual(unknown);
+    expect(outbox).toHaveLength(0);
+  });
+
+  it("an invite used up between the check and the insert creates no account", async () => {
+    const { code, codeHash } = newInviteCode();
+    db.invites.push({ email: null, codeHash, usedBy: null });
+    const allows = deps.invites.allows;
+    deps.invites.allows = async (e, c) => {
+      const ok = await allows(e, c);
+      db.invites[0]!.usedBy = "someone-else"; // another tab wins the race
+      return ok;
+    };
+    expect(await signUp(deps, ada, IP, code)).toEqual({ ok: false, error: "invite_only" });
+    expect(db.users).toHaveLength(0);
+  });
+
+  it("existing users keep logging in with their password", async () => {
+    inviteOnlyOn = false;
+    await signUpAda();
+    await verifyEmail(deps, tokenFrom(outbox[0]!));
+    inviteOnlyOn = true;
+    expect(await authorizePassword(deps, { email: "ada@example.com", password: GOOD }, IP)).toMatchObject({ ok: true });
   });
 });

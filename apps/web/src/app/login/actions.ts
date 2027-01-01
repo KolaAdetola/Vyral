@@ -9,6 +9,7 @@
 import { AuthError } from "next-auth";
 import { headers } from "next/headers";
 import { after } from "next/server";
+import { INVITE_ONLY_MESSAGE } from "@/components/invite-only-notice";
 import { signIn, type PasswordSignInCode } from "@/lib/auth";
 import { clientIp } from "@/lib/client-ip";
 import { safeNext } from "@/lib/safe-next";
@@ -29,6 +30,8 @@ export interface AuthFormState {
   sentTo?: string;
   /** Resend: shown under the button. */
   notice?: string;
+  /** Sign up while INVITE_ONLY is on, with no invite: show the waitlist link with `error`. */
+  inviteOnly?: boolean;
   /** Refill what was typed after a failed submit (React resets the form). Never the password. */
   email?: string;
   name?: string;
@@ -50,6 +53,8 @@ function failure(f: AuthFailure): AuthFormState {
       return { error: "We couldn't send the email just now. Try again in a few minutes." };
     case "invalid_token":
       return { error: "This link has expired or was already used." };
+    case "invite_only":
+      return { error: INVITE_ONLY_MESSAGE, inviteOnly: true };
   }
 }
 
@@ -74,7 +79,7 @@ export async function logInAction(_prev: AuthFormState, form: FormData): Promise
 export async function signUpAction(_prev: AuthFormState, form: FormData): Promise<AuthFormState> {
   const input = { name: field(form, "name"), email: field(form, "email"), password: field(form, "password") };
   try {
-    const r = await signUp(defaultAuthDeps(), input, await ip());
+    const r = await signUp(defaultAuthDeps(), input, await ip(), form.get("invite") ?? undefined);
     return r.ok ? { sentTo: r.email } : { ...failure(r), email: input.email, name: input.name };
   } catch (e) {
     console.error("sign up failed", { error: e instanceof Error ? e.name : "unknown" });

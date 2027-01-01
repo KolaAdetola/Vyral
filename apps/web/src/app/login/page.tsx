@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { signIn } from "@/lib/auth";
 import { devLoginEnabled, googleSignInConfigured } from "@/lib/auth";
 import { safeNext } from "@/lib/safe-next";
+import { inviteCodeSchema } from "@vywal/shared";
+import { INVITE_COOKIE, INVITE_COOKIE_MAX_AGE, inviteOnly } from "@/lib/invites";
 import { HomeLink } from "@/components/brand";
+import { InviteOnlyNotice } from "@/components/invite-only-notice";
 import { ForgotPasswordForm, LogInForm, SignUpForm } from "@/components/auth-forms";
 import { Alert, Button, cx, Input, Label, PlatformMark, Skeleton } from "@/components/ui";
 import { forgotPasswordAction, logInAction, resendVerificationAction, signUpAction } from "./actions";
@@ -26,6 +30,17 @@ const ERRORS: Record<string, string> = {
 
 async function signInWithGoogle(formData: FormData) {
   "use server";
+  // An invite code rides along to Google and back in an HttpOnly cookie (auth.ts reads it).
+  const invite = inviteCodeSchema.safeParse(formData.get("invite"));
+  if (invite.success) {
+    (await cookies()).set(INVITE_COOKIE, invite.data, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: INVITE_COOKIE_MAX_AGE,
+    });
+  }
   await signIn("google", { redirectTo: safeNext(formData.get("next")) });
 }
 
@@ -48,14 +63,18 @@ function Divider({ children }: { children: string }) {
 }
 
 /** "Log in" / "Create account": the same page, switched by ?mode=, so each is linkable and Back works. */
-function ModeTabs({ mode, next }: { mode: Mode; next: string }) {
+function ModeTabs({ mode, next, invite }: { mode: Mode; next: string; invite?: string }) {
+  const href = (m: Mode) => {
+    const q = new URLSearchParams();
+    if (m === "signup") q.set("mode", "signup");
+    if (next !== "/app") q.set("next", next);
+    if (invite) q.set("invite", invite);
+    const s = q.toString();
+    return s ? `/login?${s}` : "/login";
+  };
   const tabs = [
-    { label: "Log in", mode: "login" as const, href: next === "/app" ? "/login" : `/login?next=${encodeURIComponent(next)}` },
-    {
-      label: "Create account",
-      mode: "signup" as const,
-      href: next === "/app" ? "/login?mode=signup" : `/login?mode=signup&next=${encodeURIComponent(next)}`,
-    },
+    { label: "Log in", mode: "login" as const, href: href("login") },
+    { label: "Create account", mode: "signup" as const, href: href("signup") },
   ];
   return (
     <nav aria-label="Log in or create an account" className="grid grid-cols-2 border-b border-divider">
@@ -79,10 +98,11 @@ function ModeTabs({ mode, next }: { mode: Mode; next: string }) {
   );
 }
 
-function GoogleButton({ next }: { next: string }) {
+function GoogleButton({ next, invite }: { next: string; invite?: string }) {
   return (
     <form action={signInWithGoogle}>
       <input type="hidden" name="next" value={next} />
+      {invite ? <input type="hidden" name="invite" value={invite} /> : null}
       <Button type="submit" variant="secondary" className="w-full gap-2.5">
         <span aria-hidden className="font-body text-base leading-none font-bold text-google">
           G
@@ -94,11 +114,11 @@ function GoogleButton({ next }: { next: string }) {
 }
 
 /** Google first, then "or with email" (the design's sign-up order). Nothing when Google isn't configured. */
-function GoogleOption({ next }: { next: string }) {
+function GoogleOption({ next, invite }: { next: string; invite?: string }) {
   if (!googleSignInConfigured()) return null;
   return (
     <>
-      <GoogleButton next={next} />
+      <GoogleButton next={next} invite={invite} />
       <Divider>or with email</Divider>
     </>
   );
@@ -127,6 +147,7 @@ function DevSignIn({ next }: { next: string }) {
 
 /** One-off notices from redirects: verify link, reset done, account deleted, Auth.js errors. */
 function Notices({ params }: { params: Record<string, string | string[] | undefined> }) {
+  if (params.error === "InviteOnly") return <InviteOnlyNotice />;
   const error = typeof params.error === "string" ? (ERRORS[params.error] ?? "Sign-in failed. Try again.") : null;
   return (
     <>
@@ -169,6 +190,9 @@ async function AuthContent({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
   const mode = modeOf(params.mode);
   const next = safeNext(params.next);
+  const parsedInvite = inviteCodeSchema.safeParse(params.invite);
+  const invite = parsedInvite.success ? parsedInvite.data : undefined;
+  const gated = inviteOnly();
 
   if (mode === "forgot") {
     return (
@@ -181,19 +205,31 @@ async function AuthContent({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
-      <ModeTabs mode={mode} next={next} />
+      <ModeTabs mode={mode} next={next} invite={invite} />
       {mode === "signup" ? (
         <SignUpForm
           action={signUpAction}
           resendAction={resendVerificationAction}
           next={next}
+          invite={invite}
           intro={
             <>
-              <Intro title="Create your account">Free to start. No card needed.</Intro>
+              <Intro title={invite ? "Your invite is ready" : "Create your account"}>
+                {invite ? "Create your account with Google or email. " : ""}Free during the beta. No card needed.
+              </Intro>
               <Notices params={params} />
+              {gated && !invite && params.error !== "InviteOnly" ? (
+                <p className="text-sm text-pretty text-muted">
+                  Vywal is invite-only right now. Use the link in your invite email, or the address it was sent to.{" "}
+                  <Link href="/#join" className="text-accent-700 hover:text-accent">
+                    Join the waitlist
+                  </Link>{" "}
+                  if you haven&apos;t yet.
+                </p>
+              ) : null}
             </>
           }
-          google={<GoogleOption next={next} />}
+          google={<GoogleOption next={next} invite={invite} />}
         />
       ) : (
         <div className="flex flex-col gap-[18px]">

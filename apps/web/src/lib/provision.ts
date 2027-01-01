@@ -7,7 +7,8 @@
  * Google sign-in is identity only. It never creates or touches a SocialAccount (CLAUDE.md rule 3).
  * User and AuthAccount are not tenant tables, so the bare client is correct here.
  */
-import type { PrismaClient } from "@vywal/db";
+import type { Prisma, PrismaClient } from "@vywal/db";
+import { InviteRequiredError } from "./invites";
 
 export interface SignInIdentity {
   provider: string;
@@ -19,7 +20,15 @@ export interface SignInIdentity {
 
 type Db = Pick<PrismaClient, "$transaction">;
 
-export async function provisionUser(db: Db, identity: SignInIdentity, now = new Date()): Promise<string> {
+export interface ProvisionOptions {
+  /**
+   * Invite-only: called inside the transaction only when a NEW user was just created. False
+   * (the invite was used up meanwhile) rolls the new user back with InviteRequiredError.
+   */
+  claimInvite?: (tx: Prisma.TransactionClient, userId: string, email: string) => Promise<boolean>;
+}
+
+export async function provisionUser(db: Db, identity: SignInIdentity, now = new Date(), options: ProvisionOptions = {}): Promise<string> {
   const email = identity.email.trim().toLowerCase();
   return db.$transaction(async (tx) => {
     const existing = await tx.user.findUnique({ where: { email }, select: { id: true, emailVerified: true } });
@@ -36,6 +45,7 @@ export async function provisionUser(db: Db, identity: SignInIdentity, now = new 
           },
         })
       : await tx.user.create({ data: { email, name: identity.name, image: identity.image, emailVerified: now } });
+    if (!existing && options.claimInvite && !(await options.claimInvite(tx, user.id, email))) throw new InviteRequiredError();
     await tx.authAccount.upsert({
       where: {
         provider_providerAccountId: {

@@ -11,6 +11,10 @@
  * required to log in). CSRF: Auth.js's own token on its endpoints, and Next's origin check on the
  * server actions that call signIn().
  *
+ * Invite-only (INVITE_ONLY, invites.ts): a Google sign-in that would create a NEW user needs an
+ * open invite for that email or the code from an invite link, which the log-in page keeps in a
+ * short-lived HttpOnly cookie across the round trip to Google. Existing users always get in.
+ *
  * Dev sign-in: with AUTH_DEV_LOGIN=true outside production, a "sign in as a seeded user" provider
  * is added so the app can be built and tested with no Google client (docs/NO_COST_MODE.md).
  * It is never available in production, whatever the env says.
@@ -19,8 +23,10 @@ import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import type { Provider } from "next-auth/providers";
+import { cookies } from "next/headers";
 import { prisma } from "@vywal/db";
 import { clientIp } from "./client-ip";
+import { claimInvite, googleSignInGate, INVITE_COOKIE, inviteOnly, prismaInviteGate } from "./invites";
 import { authorizePassword, defaultAuthDeps } from "./password-auth";
 import { provisionUser } from "./provision";
 
@@ -83,6 +89,23 @@ function providers(): Provider[] {
   return list;
 }
 
+/** The invite code carried across the Google round trip, if any. */
+async function inviteCookie(): Promise<string | undefined> {
+  try {
+    return (await cookies()).get(INVITE_COOKIE)?.value;
+  } catch {
+    return undefined;
+  }
+}
+
+async function clearInviteCookie() {
+  try {
+    (await cookies()).delete(INVITE_COOKIE);
+  } catch {
+    // Outside a request that can set cookies: it expires on its own in 30 minutes.
+  }
+}
+
 declare module "next-auth" {
   interface Session {
     user: { id: string; email?: string | null; name?: string | null; image?: string | null };
@@ -105,19 +128,29 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: providers(),
   callbacks: {
     async signIn({ account, profile }) {
-      // Only accept Google accounts with a verified email.
-      if (account?.provider === "google") return profile?.email_verified === true;
+      // Only accept Google accounts with a verified email, and new ones only with an invite.
+      if (account?.provider === "google") {
+        if (profile?.email_verified !== true || !profile.email) return false;
+        return googleSignInGate(prismaInviteGate, profile.email, await inviteCookie());
+      }
       return account?.provider === PASSWORD_PROVIDER || account?.provider === DEV_LOGIN_PROVIDER;
     },
     async jwt({ token, user, account, profile }) {
       if (account?.provider === "google" && profile?.email) {
-        token.uid = await provisionUser(prisma, {
-          provider: "google",
-          providerAccountId: account.providerAccountId,
-          email: profile.email,
-          name: profile.name,
-          image: typeof profile.picture === "string" ? profile.picture : null,
-        });
+        const code = inviteOnly() ? await inviteCookie() : undefined;
+        token.uid = await provisionUser(
+          prisma,
+          {
+            provider: "google",
+            providerAccountId: account.providerAccountId,
+            email: profile.email,
+            name: profile.name,
+            image: typeof profile.picture === "string" ? profile.picture : null,
+          },
+          new Date(),
+          inviteOnly() ? { claimInvite: (tx, userId, email) => claimInvite(tx, { email, code, userId, now: new Date() }) } : {},
+        );
+        if (code) await clearInviteCookie();
       } else if ((account?.provider === PASSWORD_PROVIDER || account?.provider === DEV_LOGIN_PROVIDER) && user?.id) {
         token.uid = user.id;
       }
