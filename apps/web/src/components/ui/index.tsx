@@ -4,6 +4,7 @@
  * Mobile-first: every control is at least 44px tall. Native inputs keep their semantics.
  */
 import type {
+  Ref,
   AnchorHTMLAttributes,
   ButtonHTMLAttributes,
   HTMLAttributes,
@@ -322,7 +323,7 @@ export function Label({ htmlFor, children, className }: { htmlFor: string; child
   );
 }
 
-export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
+export function Input(props: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
   return <input {...props} className={cx(fieldClass, props.className)} />;
 }
 
@@ -330,7 +331,7 @@ export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea {...props} className={cx(fieldClass, "min-h-[130px] resize-y px-3 py-2.5", props.className)} />;
 }
 
-export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
+export function Select(props: SelectHTMLAttributes<HTMLSelectElement> & { ref?: Ref<HTMLSelectElement> }) {
   return <select {...props} className={cx(fieldClass, "cursor-pointer", props.className)} />;
 }
 

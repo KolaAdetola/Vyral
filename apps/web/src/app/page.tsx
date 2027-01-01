@@ -23,13 +23,19 @@ import {
 } from "lucide-react";
 import { VIDEO_LIMITS } from "@vywal/shared";
 import { HomeLink } from "@/components/brand";
+import { JoinLink } from "@/components/join-link";
 import { SiteFooter } from "@/components/site-footer";
 import { Badge, Corners, Kicker, PlatformMark, buttonClass } from "@/components/ui";
+import { WaitlistForm } from "@/components/waitlist-form";
 
 /*
- * design/source/landing.dc.html. Left out until they exist: the pricing table (billing is Phase 2),
- * the waitlist form (no backend; the calls to action go to sign-in) and the live product preview.
+ * design/source/landing.dc.html. Every "Get early access" goes to the waitlist form in #join;
+ * "Log in" stays for people who already have an account. Left out until they exist: the pricing
+ * table (billing is Phase 2) and the live product preview.
  */
+
+/** Public by design, read at build time. Empty in local development: the form then skips the check. */
+const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || undefined;
 
 const MAX_MB = Math.round(VIDEO_LIMITS.maxSizeBytes / (1024 * 1024));
 
@@ -86,7 +92,11 @@ const TRUST = [
     title: "Official permissions",
     text: "Vywal connects through YouTube's and TikTok's own sign-in and asks only for what it needs to post and read stats.",
   },
-  { icon: KeyRound, title: "No passwords, ever", text: "You approve access on the platform's site. Your password stays with them." },
+  {
+    icon: KeyRound,
+    title: "We never see your platform passwords",
+    text: "You approve access on YouTube's or TikTok's own site. Your YouTube and TikTok passwords stay with them.",
+  },
   { icon: Lock, title: "Encrypted tokens", text: "The keys that let Vywal post for you are encrypted at rest and never shown in the app." },
   { icon: Trash2, title: "Leave any time", text: "Disconnect an account whenever you want, and ask us to delete your data." },
 ];
@@ -97,8 +107,8 @@ const FAQS = [
     `MP4 or MOV files, up to ${VIDEO_LIMITS.maxDurationSec} seconds long and up to ${MAX_MB} MB. Vywal checks this before the upload starts, so you know straight away.`,
   ],
   [
-    "Do I need to give Vywal my passwords?",
-    "No. You sign in on YouTube's or TikTok's own page and approve access there. Vywal never sees or stores your password.",
+    "Do I need to give Vywal my YouTube or TikTok password?",
+    "No. You sign in on YouTube's or TikTok's own page and approve access there. Vywal never sees or stores your YouTube or TikTok password.",
   ],
   ["Can I manage several clients?", "Yes. Each client gets a workspace with its own accounts, videos and team members."],
   [
@@ -127,7 +137,7 @@ export default function Landing() {
   return (
     <div className="text-base leading-[1.55]">
       <header className="sticky top-0 z-20 border-b border-divider bg-background">
-        <nav aria-label="Main" className="mx-auto flex h-[60px] max-w-[1184px] items-center gap-5 px-4 md:h-[72px] md:px-8">
+        <nav aria-label="Main" className="mx-auto flex h-[60px] max-w-[1184px] items-center gap-2 px-4 md:h-[72px] md:gap-5 md:px-8">
           <HomeLink className="mr-auto" />
           {[
             ["How it works", "#how"],
@@ -138,21 +148,24 @@ export default function Landing() {
               {label}
             </a>
           ))}
-          <Link href="/login" className={buttonClass("ghost", "hidden md:inline-flex")}>
+          <Link href="/login" className={buttonClass("ghost", "min-w-11")}>
             Log in
           </Link>
-          <Link href="/login" className={buttonClass("primary")}>
+          <JoinLink className={buttonClass("primary")}>
             <Corners />
-            Get early access
-          </Link>
+            <span className="md:hidden">Early access</span>
+            <span className="hidden md:inline">Get early access</span>
+          </JoinLink>
         </nav>
       </header>
 
       <main id="top">
         <section aria-labelledby="hero-h" className="mx-auto flex max-w-[1184px] flex-col gap-6 px-4 pt-10 pb-14 md:px-8 md:pt-[72px] md:pb-24">
-          <Badge tone="accent" icon={Sparkles} className="self-start px-2.5 py-[5px] text-[13px]">
-            Early access is open
-          </Badge>
+          <JoinLink className="self-start no-underline">
+            <Badge tone="accent" icon={Sparkles} className="px-2.5 py-[5px] text-[13px] transition-colors duration-150 hover:text-foreground">
+              Join the waitlist
+            </Badge>
+          </JoinLink>
           <h1 id="hero-h" className="text-[52px] leading-[0.95] tracking-[-0.025em] md:text-[84px]">
             Upload once.
             <br />
@@ -162,10 +175,10 @@ export default function Landing() {
             Publish one video to YouTube and TikTok with a caption made for each, then track every post from one place.
           </p>
           <div className="flex flex-wrap gap-3">
-            <Link href="/login" className={buttonClass("primary", "min-h-12 px-5")}>
+            <JoinLink className={buttonClass("primary", "min-h-12 px-5")}>
               <Corners />
               Get early access
-            </Link>
+            </JoinLink>
             <a href="#how" className={buttonClass("secondary", "min-h-12 px-5")}>
               See how it works
             </a>
@@ -335,18 +348,27 @@ export default function Landing() {
           </div>
         </section>
 
-        <section id="join" aria-labelledby="join-h" className="border-t border-divider bg-field">
-          <div className={`${SECTION} flex flex-col items-start gap-6`}>
-            <h2 id="join-h" className="text-[48px] leading-[0.95] md:text-[72px]">
-              Upload once.
-              <br />
-              Post everywhere.
-            </h2>
-            <p className="text-lg text-muted">Free to start. No card needed.</p>
-            <Link href="/login" className={buttonClass("primary", "min-h-12 px-5")}>
-              <Corners />
-              Get early access
-            </Link>
+        <section id="join" aria-labelledby="join-h" className="scroll-mt-[60px] border-t border-divider bg-field md:scroll-mt-[72px]">
+          <div className={`${SECTION} grid items-start gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]`}>
+            <div className="flex flex-col gap-4">
+              <h2 id="join-h" className="text-[48px] leading-[0.95] md:text-[72px]">
+                Upload once.
+                <br />
+                Post everywhere.
+              </h2>
+              <p className="max-w-[480px] text-lg text-pretty">
+                Join the early-access list. We&apos;ll email you when your invite is ready.
+              </p>
+              <p className="text-muted">Free during the beta. No card needed.</p>
+              <p className="text-sm text-muted">
+                Already invited?{" "}
+                <Link href="/login" className="text-accent-700 hover:text-accent">
+                  Log in or create your account
+                </Link>
+                .
+              </p>
+            </div>
+            <WaitlistForm siteKey={TURNSTILE_SITE_KEY} />
           </div>
         </section>
       </main>

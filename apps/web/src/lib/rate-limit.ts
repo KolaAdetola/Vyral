@@ -1,5 +1,6 @@
 /**
- * Attempt limits for log in, sign up, password reset and verify-email resends, by IP and by email.
+ * Attempt limits for log in, sign up, password reset, verify-email resends and the waitlist, by IP
+ * and by email.
  * Fixed windows counted in Postgres (AuthRateLimit), so they hold across serverless instances with
  * no extra service. Keys are SHA-256 hashes: no IP address or email is stored.
  */
@@ -13,6 +14,8 @@ export const AUTH_LIMITS = {
   signup: { ip: { max: 10, windowMs: 60 * MIN }, email: { max: 3, windowMs: 60 * MIN } },
   reset: { ip: { max: 10, windowMs: 60 * MIN }, email: { max: 3, windowMs: 60 * MIN } },
   verify: { ip: { max: 10, windowMs: 60 * MIN }, email: { max: 3, windowMs: 60 * MIN } },
+  // The landing page's waitlist form. Same store, so it holds across serverless instances too.
+  waitlist: { ip: { max: 10, windowMs: 60 * MIN }, email: { max: 3, windowMs: 60 * MIN } },
 } as const;
 export type AuthAction = keyof typeof AUTH_LIMITS;
 

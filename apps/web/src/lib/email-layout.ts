@@ -35,9 +35,12 @@ export interface EmailContent {
   /** Opening line under the heading, e.g. "Hi Ada,". */
   greeting?: string;
   paragraphs: Paragraph[];
-  button: { href: string; label: string };
+  /** The one call to action. Left out for notices that need none (the waitlist confirmation). */
+  button?: { href: string; label: string };
   /** Small print under the button: how long the link lasts, what to do if it wasn't you. */
   note?: string;
+  /** Waitlist and invite emails: a one-click unsubscribe link in the footer. Sign-in emails have none. */
+  unsubscribe?: string;
 }
 
 const escape = (s: string) =>
@@ -65,7 +68,10 @@ const para = (html: string, extra = "") =>
 export function renderEmail(content: EmailContent): { html: string; text: string } {
   const base = content.baseUrl.replace(/\/+$/, "");
   const host = base.replace(/^https?:\/\//, "");
-  const { button } = content;
+  const { button, unsubscribe } = content;
+  const footerReason = unsubscribe
+    ? "You're getting this because you joined the Vywal waitlist."
+    : "You're getting this because this email address was used on Vywal.";
 
   const body = [
     content.greeting ? para(escape(content.greeting)) : "",
@@ -106,18 +112,30 @@ export function renderEmail(content: EmailContent): { html: string; text: string
     <tr><td class="card" bgcolor="${C.surface}" style="background:${C.surface};border:1px solid ${C.border};padding:36px 32px">
       <h1 class="heading" style="margin:0 0 20px;font-family:${HEADING_FONT};font-size:32px;font-weight:600;line-height:1.1;color:${C.foreground}">${escape(content.heading)}</h1>
       ${body}
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px">
+      ${
+        button
+          ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px">
         <tr><td bgcolor="${C.accent}" style="background:${C.accent}">
           <a href="${escape(button.href)}" style="display:inline-block;padding:14px 26px;font-family:${BODY_FONT};font-size:16px;font-weight:600;line-height:20px;color:${C.background};text-decoration:none">${escape(button.label)}</a>
         </td></tr>
-      </table>
+      </table>`
+          : ""
+      }
       ${content.note ? para(escape(content.note), `font-size:14px;color:${C.muted};margin:0`) : ""}
-      <div style="height:1px;line-height:1px;font-size:1px;background:${C.divider};margin:28px 0 20px">&nbsp;</div>
+      ${
+        button
+          ? `<div style="height:1px;line-height:1px;font-size:1px;background:${C.divider};margin:28px 0 20px">&nbsp;</div>
       <p style="margin:0 0 6px;font-family:${BODY_FONT};font-size:13px;line-height:1.5;color:${C.muted}">Button not working? Copy this link into your browser:</p>
-      <p style="margin:0;font-family:${BODY_FONT};font-size:13px;line-height:1.5;word-break:break-all"><a href="${escape(button.href)}" style="color:${C.accent};text-decoration:underline">${escape(button.href)}</a></p>
+      <p style="margin:0;font-family:${BODY_FONT};font-size:13px;line-height:1.5;word-break:break-all"><a href="${escape(button.href)}" style="color:${C.accent};text-decoration:underline">${escape(button.href)}</a></p>`
+          : ""
+      }
     </td></tr>
     <tr><td style="padding:24px 4px 0;font-family:${BODY_FONT};font-size:13px;line-height:1.55;color:${C.muted}">
-      You're getting this because this email address was used on Vywal.<br>
+      ${footerReason}${
+        unsubscribe
+          ? ` <a href="${escape(unsubscribe)}" style="color:${C.muted};text-decoration:underline">Unsubscribe</a>`
+          : ""
+      }<br>
       &copy; 2026 Vywal &middot; <a href="${escape(base)}" style="color:${C.muted};text-decoration:underline">${escape(host)}</a>
     </td></tr>
   </table>
@@ -130,9 +148,9 @@ export function renderEmail(content: EmailContent): { html: string; text: string
     content.heading,
     content.greeting,
     ...content.paragraphs.map(inlineText),
-    `${button.label}:\n${button.href}`,
+    button ? `${button.label}:\n${button.href}` : undefined,
     content.note,
-    `--\nYou're getting this because this email address was used on Vywal.\n© 2026 Vywal · ${host}`,
+    `--\n${footerReason}${unsubscribe ? `\nUnsubscribe: ${unsubscribe}` : ""}\n© 2026 Vywal · ${host}`,
   ]
     .filter(Boolean)
     .join("\n\n");
