@@ -34,7 +34,7 @@ export default function PrivacyPage() {
     <LegalPage
       current="/privacy"
       title="Privacy policy"
-      updated="26 December 2026"
+      updated="1 January 2027"
       intro="Vywal lets creators upload a video once, publish it to YouTube and TikTok, and see how each post performs. This page explains what we collect, why, who else handles it, and how to delete it."
       sections={[
         {
@@ -93,6 +93,32 @@ export default function PrivacyPage() {
           ),
         },
         {
+          id: "waitlist",
+          title: "Waitlist",
+          body: (
+            <>
+              <p>
+                If you join the waitlist on our home page, we collect your email address and, if you choose to answer,
+                what describes you best and where you post. We also record when you agreed to be emailed.
+              </p>
+              <p>
+                We use them only to email you about your early access (that you&apos;re on the list, and your invite when
+                it&apos;s ready) and to understand who Vywal is for. We don&apos;t share them with anyone except the
+                services that run the waitlist: Supabase stores them, Resend sends the emails, and Cloudflare Turnstile
+                checks that the form is sent by a person, not a bot.
+              </p>
+              <p>
+                We keep your waitlist entry until you&apos;re invited and create your account, or until you unsubscribe
+                and ask us to delete it, and never longer than 12 months. After that it is deleted.
+              </p>
+              <p>
+                Every waitlist and invite email has an unsubscribe link. On that page you can also delete your entry
+                straight away, or email {contact} and we&apos;ll do it for you.
+              </p>
+            </>
+          ),
+        },
+        {
           id: "youtube",
           title: "YouTube and Google",
           body: (
@@ -142,7 +168,8 @@ export default function PrivacyPage() {
                 <li>Supabase, for our database.</li>
                 <li>Cloudflare R2, for storing your videos. Videos are private and only reachable with short-lived links.</li>
                 <li>Vercel and Render, which host the website and the service that publishes your posts.</li>
-                <li>Resend, which sends our verification and password reset emails.</li>
+                <li>Resend, which sends our verification, password reset, waitlist and invite emails.</li>
+                <li>Cloudflare Turnstile, which checks that the waitlist form is sent by a person, not a bot.</li>
                 <li>YouTube and TikTok, which receive the videos and details you choose to publish.</li>
               </ul>
               <p>We may also disclose data if the law requires it.</p>
@@ -166,7 +193,8 @@ export default function PrivacyPage() {
           title: "Cookies",
           body: (
             <p>
-              Vywal uses only the cookies it needs to keep you signed in and to protect sign-in and account connections.
+              Vywal uses only the cookies it needs to keep you signed in, to protect sign-in and account connections, and
+              to keep an invite link working while you sign up with Google.
               We don&apos;t use advertising or tracking cookies.
             </p>
           ),
@@ -179,6 +207,10 @@ export default function PrivacyPage() {
               <ul>
                 <li>Your account, videos, posts and statistics: until you delete them or your account.</li>
                 <li>Access keys for a platform: until you disconnect that account, when they are deleted.</li>
+                <li>
+                  Your waitlist entry: until you&apos;re invited and create your account, or you unsubscribe and delete it,
+                  and never longer than 12 months.
+                </li>
                 <li>
                   When you delete your account, we delete it with your workspace, videos, posts and statistics straight
                   away, and remove Vywal&apos;s access at YouTube and TikTok. Posts already published stay on those
