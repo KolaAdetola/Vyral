@@ -18,6 +18,8 @@ export interface EmailMessage {
   html: string;
   /** The one link in the message. The mock driver prints it; the real one ignores it. */
   link: string;
+  /** Extra headers, e.g. List-Unsubscribe on waitlist and invite emails. */
+  headers?: Record<string, string>;
 }
 
 export interface EmailDriver {
@@ -36,13 +38,13 @@ export class EmailConfigError extends Error {
 export function resendDriver(apiKey: string, from: string, fetchImpl: typeof fetch = fetch): EmailDriver {
   return {
     name: "resend",
-    async send({ to, subject, text, html }) {
+    async send({ to, subject, text, html, headers }) {
       const res = await fetchImpl("https://api.resend.com/emails", {
         method: "POST",
         headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
         // A fresh X-Entity-Ref-ID per email stops Gmail folding a new link into the old thread,
         // where it's easy to open the expired one.
-        body: JSON.stringify({ from, to: [to], subject, text, html, headers: { "X-Entity-Ref-ID": crypto.randomUUID() } }),
+        body: JSON.stringify({ from, to: [to], subject, text, html, headers: { ...headers, "X-Entity-Ref-ID": crypto.randomUUID() } }),
         signal: AbortSignal.timeout(10_000),
       });
       // Status only: the response body can echo the recipient and the message.

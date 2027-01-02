@@ -200,11 +200,15 @@ export const prismaDeletionStore: DeletionStore = {
 
   async deleteRows({ userId, email, workspaceIds }) {
     // Deleting a workspace cascades to every tenant row in it; deleting the user cascades to
-    // memberships, sign-in links and notifications.
+    // memberships, sign-in links, notifications and the invite they used. Their email also leaves
+    // the waitlist and any invite still open for it.
+    const address = email.trim().toLowerCase();
     await prisma.$transaction([
       prisma.workspace.deleteMany({ where: { id: { in: workspaceIds } } }),
       prisma.user.delete({ where: { id: userId } }),
       prisma.verificationToken.deleteMany({ where: { identifier: email } }),
+      prisma.invite.deleteMany({ where: { email: address } }),
+      prisma.waitlistEntry.deleteMany({ where: { email: address } }),
     ]);
   },
 };

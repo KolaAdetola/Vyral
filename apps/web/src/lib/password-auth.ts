@@ -12,6 +12,11 @@
  *  - Tokens are single use, stored as SHA-256 only: verify 24 hours, reset 1 hour.
  *  - Passwords, tokens and links are never logged. Errors are logged by name only.
  *
+ * Invite-only (INVITE_ONLY, invites.ts): a NEW account needs an open invite for the email or a
+ * valid invite code. That check runs before the account lookup and never depends on it, so the
+ * "invite-only" answer can't reveal who has an account. The invite is claimed in the same
+ * transaction that creates the user.
+ *
  * Users and tokens are not tenant tables (no workspace yet), so the bare client is correct here.
  * The first workspace is made on /welcome, exactly as after Google sign-in (workspaces.ts).
  */
@@ -20,6 +25,7 @@ import { forgotPasswordSchema, logInSchema, resetPasswordSchema, signUpSchema, a
 import { accountExistsMessage, resetPasswordMessage, verifyEmailMessage } from "./auth-emails";
 import { createAuthToken, hashToken, RESET_TOKEN_TTL_MS, VERIFY_TOKEN_TTL_MS } from "./auth-tokens";
 import { appBaseUrl, getEmailDriver, type EmailDriver, type EmailMessage } from "./email";
+import { claimInvite, InviteRequiredError, prismaInviteGate, type InviteGate } from "./invites";
 import { dummyPasswordHash, hashPassword, verifyPassword } from "./password";
 import { allowAttempt, prismaRateLimitStore, type RateLimitStore } from "./rate-limit";
 
@@ -35,8 +41,11 @@ export interface AuthUser {
 
 export interface AuthStore {
   findUserByEmail(email: string): Promise<AuthUser | null>;
-  /** Throws a unique violation (code P2002) if the email was taken in the meantime. */
-  createUser(data: { email: string; name: string; passwordHash: string }): Promise<{ id: string }>;
+  /**
+   * Throws a unique violation (code P2002) if the email was taken in the meantime. With `invite`,
+   * the invite is claimed in the same transaction; InviteRequiredError if it was used up meanwhile.
+   */
+  createUser(data: { email: string; name: string; passwordHash: string }, invite: { code: unknown } | null): Promise<{ id: string }>;
   /** Set a new password; also marks the email verified (the reset link proved the inbox). */
   setPassword(userId: string, passwordHash: string, now: Date): Promise<void>;
   markEmailVerified(userId: string, now: Date): Promise<void>;
@@ -52,6 +61,7 @@ export interface AuthStore {
 export interface AuthDeps {
   store: AuthStore;
   limiter: RateLimitStore;
+  invites: InviteGate;
   email(): EmailDriver;
   baseUrl(): string;
   now(): Date;
@@ -64,6 +74,7 @@ export function defaultAuthDeps(): AuthDeps {
   return {
     store: prismaAuthStore,
     limiter: prismaRateLimitStore,
+    invites: prismaInviteGate,
     email: () => getEmailDriver(),
     baseUrl: () => appBaseUrl(),
     now: () => new Date(),
@@ -80,7 +91,8 @@ export type AuthFailure =
   | { ok: false; error: "invalid_input"; fieldErrors: FieldErrors }
   | { ok: false; error: "rate_limited" }
   | { ok: false; error: "email_failed" }
-  | { ok: false; error: "invalid_token" };
+  | { ok: false; error: "invalid_token" }
+  | { ok: false; error: "invite_only" };
 
 function fieldErrors(issues: { path: (string | number)[]; message: string }[]): FieldErrors {
   const out: FieldErrors = {};
@@ -117,21 +129,27 @@ async function sendVerifyLink(deps: AuthDeps, user: { id: string; email: string;
 
 export type SignUpResult = { ok: true; email: string } | AuthFailure;
 
-export async function signUp(deps: AuthDeps, input: unknown, ip: string): Promise<SignUpResult> {
+/** `invite` is the code from an invite link (?invite=), if the visitor came with one. */
+export async function signUp(deps: AuthDeps, input: unknown, ip: string, invite?: unknown): Promise<SignUpResult> {
   const parsed = signUpSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid_input", fieldErrors: fieldErrors(parsed.error.issues) };
   const { name, email, password } = parsed.data;
   if (!(await allowAttempt(deps.limiter, "signup", { ip, email }, deps.now()))) return { ok: false, error: "rate_limited" };
+
+  // Before looking the email up, so this answer is the same whether or not it has an account.
+  const inviteRequired = deps.invites.required();
+  if (inviteRequired && !(await deps.invites.allows(email, invite))) return { ok: false, error: "invite_only" };
 
   // Hash first, whether or not the email is taken, so both paths take the same time.
   const passwordHash = await deps.hash(password);
   const existing = await deps.store.findUserByEmail(email);
   if (!existing) {
     try {
-      const user = await deps.store.createUser({ email, name, passwordHash });
+      const user = await deps.store.createUser({ email, name, passwordHash }, inviteRequired ? { code: invite } : null);
       const sent = await sendVerifyLink(deps, { id: user.id, email, name });
       return sent ? { ok: true, email } : { ok: false, error: "email_failed" };
     } catch (e) {
+      if (e instanceof InviteRequiredError) return { ok: false, error: "invite_only" };
       if (!isUniqueViolation(e)) throw e;
       // Someone else signed up with this email a moment ago: treat it as existing.
     }
@@ -253,8 +271,14 @@ export const prismaAuthStore: AuthStore = {
       where: { email },
       select: { id: true, email: true, name: true, passwordHash: true, emailVerified: true },
     }),
-  createUser: ({ email, name, passwordHash }) =>
-    prisma.user.create({ data: { email, name, passwordHash }, select: { id: true } }),
+  createUser: ({ email, name, passwordHash }, invite) =>
+    invite
+      ? prisma.$transaction(async (tx) => {
+          const user = await tx.user.create({ data: { email, name, passwordHash }, select: { id: true } });
+          if (!(await claimInvite(tx, { email, code: invite.code, userId: user.id, now: new Date() }))) throw new InviteRequiredError();
+          return user;
+        })
+      : prisma.user.create({ data: { email, name, passwordHash }, select: { id: true } }),
   async setPassword(userId, passwordHash, now) {
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { emailVerified: true } });
     await prisma.user.update({

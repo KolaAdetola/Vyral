@@ -13,6 +13,7 @@ import type { ZodType } from "zod";
 import { forgotPasswordSchema, logInSchema, PASSWORD_MIN, resetPasswordSchema, signUpSchema } from "@vywal/shared";
 import type { AuthFormState } from "@/app/login/actions";
 import { Alert, Button, Corners, cx, Input, Spinner } from "@/components/ui";
+import { InviteOnlyNotice } from "@/components/invite-only-notice";
 
 type Action = (prev: AuthFormState, form: FormData) => Promise<AuthFormState>;
 type Errors = Partial<Record<string, string>>;
@@ -274,10 +275,13 @@ export function SignUpForm({
   next,
   intro,
   google,
+  invite,
 }: {
   action: Action;
   resendAction: Action;
   next: string;
+  /** The code from an invite link, sent with the form so the new account can use it. */
+  invite?: string;
   /** Heading + subline, the Google button and the divider: shown with the form, hidden once sent. */
   intro: ReactNode;
   google: ReactNode;
@@ -318,7 +322,8 @@ export function SignUpForm({
       {google}
       <form action={formAction} onSubmit={form.onSubmit} onInput={form.onInput} noValidate className="flex flex-col gap-4">
         <input type="hidden" name="next" value={next} />
-        <FormError message={state.error} />
+        {invite ? <input type="hidden" name="invite" value={invite} /> : null}
+        {state.inviteOnly ? <InviteOnlyNotice /> : <FormError message={state.error} />}
         <TextField name="name" label="Full name" placeholder="e.g. Ada Okafor" autoComplete="name" defaultValue={state.name} error={form.error("name")} />
         <TextField
           name="email"

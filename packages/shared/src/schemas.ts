@@ -335,3 +335,28 @@ export type StatsPostsQuery = z.infer<typeof statsPostsQuerySchema>;
 /** POST /api/posts/:id/archive: remove the post from Vywal (true) or restore it (false). */
 export const archivePostSchema = z.object({ archived: z.boolean({ required_error: "Say whether to remove or restore the post." }) }).strict();
 export type ArchivePostInput = z.infer<typeof archivePostSchema>;
+
+// ── Waitlist (landing page) ──────────────────────────────────────────────────
+
+export const WAITLIST_ROLES = ["creator", "manager", "agency", "other"] as const;
+export type WaitlistRoleInput = (typeof WAITLIST_ROLES)[number];
+export const WAITLIST_PLATFORMS = ["youtube", "tiktok", "instagram", "other"] as const;
+export type WaitlistPlatform = (typeof WAITLIST_PLATFORMS)[number];
+
+/**
+ * The landing page's waitlist form. Role and platforms are optional; an empty select means "not
+ * said". Unknown values are rejected rather than stored. The Turnstile token is checked separately.
+ */
+export const waitlistJoinSchema = z.object({
+  email: emailSchema,
+  role: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.enum(WAITLIST_ROLES).optional()),
+  platforms: z
+    .array(z.enum(WAITLIST_PLATFORMS, { errorMap: () => ({ message: "Pick platforms from the list." }) }))
+    .max(WAITLIST_PLATFORMS.length)
+    .default([])
+    .transform((list) => [...new Set(list)]),
+});
+export type WaitlistJoinInput = z.infer<typeof waitlistJoinSchema>;
+
+/** The single-use code in an invite link (?invite=), same shape as the auth tokens. */
+export const inviteCodeSchema = z.string().regex(/^[\w-]{43}$/, "This invite link isn't valid.");

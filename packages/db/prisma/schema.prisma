@@ -95,6 +95,7 @@ model User {
   videos                  Video[]                  @relation("VideoUploader")
   posts                   Post[]                   @relation("PostCreator")
   notifications           Notification[]
+  invitesUsed             Invite[]                 @relation("InviteUsedBy")
 
   @@map("users")
 }
@@ -417,4 +418,54 @@ model Notification {
   @@index([workspaceId])
   @@index([userId, readAt])
   @@map("notifications")
+}
+
+// ───────────────────────── Waitlist and invites ─────────────────────────
+// Not tenant tables: nobody on the waitlist has a workspace yet, so the bare client is correct.
+
+enum WaitlistRole {
+  CREATOR
+  MANAGER
+  AGENCY
+  OTHER
+}
+
+/// Someone who asked for early access on the landing page. Kept until they're invited and sign up,
+/// or unsubscribe and ask for deletion, and never more than 12 months (see /privacy).
+model WaitlistEntry {
+  id             String        @id @default(cuid())
+  email          String        @unique // trimmed and lowercased before it's stored
+  role           WaitlistRole?
+  platforms      String[]      @default([]) // WAITLIST_PLATFORMS in @vywal/shared
+  consentAt      DateTime      @map("consent_at")
+  source         String        @default("landing")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  invitedAt      DateTime?     @map("invited_at")
+  unsubscribedAt DateTime?     @map("unsubscribed_at")
+
+  invites Invite[]
+
+  @@index([createdAt])
+  @@map("waitlist_entries")
+}
+
+/// Permission to create an account while INVITE_ONLY is on. Matched by email, or by the single-use
+/// code in the invite link. Only the code's SHA-256 hash is stored.
+model Invite {
+  id              String    @id @default(cuid())
+  email           String? // lowercased; null for a code that isn't tied to an address
+  codeHash        String    @unique @map("code_hash")
+  waitlistEntryId String?   @map("waitlist_entry_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  usedAt          DateTime? @map("used_at")
+  usedByUserId    String?   @map("used_by_user_id")
+  revokedAt       DateTime? @map("revoked_at")
+
+  waitlistEntry WaitlistEntry? @relation(fields: [waitlistEntryId], references: [id], onDelete: SetNull)
+  usedBy        User?          @relation("InviteUsedBy", fields: [usedByUserId], references: [id], onDelete: Cascade)
+
+  @@index([email])
+  @@index([waitlistEntryId])
+  @@index([usedByUserId])
+  @@map("invites")
 }
