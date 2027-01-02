@@ -62,8 +62,11 @@ export default function PrivacyPage() {
               <li>Your workspace: its name and who it&apos;s for.</li>
               <li>Your theme choice (System, Light or Dark), if you pick one, so it follows you to each device.</li>
               <li>
-                Your content: the videos you upload, their size and length, and the title, caption and settings you
-                choose for each post.
+                Whether you want product update emails. It&apos;s off unless you turn it on in Settings, and every such email has a link
+                that turns it off again.
+              </li>
+              <li>
+                Your content: the videos you upload, their size and length, and the title, caption and settings you choose for each post.
               </li>
               <li>
                 For each YouTube or TikTok account you connect: its id, name and profile picture, the access keys that
@@ -169,7 +172,7 @@ export default function PrivacyPage() {
                 <li>Supabase, for our database.</li>
                 <li>Cloudflare R2, for storing your videos. Videos are private and only reachable with short-lived links.</li>
                 <li>Vercel and Render, which host the website and the service that publishes your posts.</li>
-                <li>Resend, which sends our verification, password reset, waitlist and invite emails.</li>
+                <li>Resend, which sends our verification, password reset, waitlist, invite and product update emails.</li>
                 <li>Cloudflare Turnstile, which checks that the waitlist form is sent by a person, not a bot.</li>
                 <li>YouTube and TikTok, which receive the videos and details you choose to publish.</li>
               </ul>

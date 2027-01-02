@@ -7,6 +7,7 @@ import { getCurrentContext } from "@/lib/context";
 import { deleteAccount, previewDeletion } from "@/lib/account-deletion";
 import { DeleteAccountButton } from "@/components/delete-account";
 import { ThemeSettings } from "@/components/theme-settings";
+import { EmailUpdates } from "./email-updates";
 import { Alert, Card, PageHeader, Skeleton } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Settings · Vywal" };
@@ -30,7 +31,7 @@ async function SettingsContent() {
   const ctx = await getCurrentContext();
   // User isn't a tenant table; the id comes from the verified session.
   const [user, plan] = await Promise.all([
-    prisma.user.findUnique({ where: { id: ctx.userId }, select: { name: true, email: true } }),
+    prisma.user.findUnique({ where: { id: ctx.userId }, select: { name: true, email: true, productUpdates: true } }),
     previewDeletion(ctx.userId),
   ]);
   if (!user) return null;
@@ -50,10 +51,11 @@ async function SettingsContent() {
         <ThemeSettings />
       </Card>
 
-      <Card
-        title="Your data"
-        description="What Vywal keeps, and how to remove it."
-      >
+      <Card title="Email updates" description="Emails about your account, like sign-in links, always arrive. These are optional.">
+        <EmailUpdates initial={user.productUpdates} />
+      </Card>
+
+      <Card title="Your data" description="What Vywal keeps, and how to remove it.">
         <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm">
           <li>Your name and email, from Google sign-in.</li>
           <li>The videos you upload, and the captions and settings of each post.</li>
