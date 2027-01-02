@@ -268,7 +268,7 @@ function PlatformRow() {
 export default function LoginPage(props: { searchParams: SearchParams }) {
   return (
     <div className="flex flex-1 flex-col md:flex-row">
-      <div className="hidden flex-1 flex-col bg-field p-12 text-paper md:flex">
+      <div className="hidden flex-1 flex-col bg-panel p-12 text-on-panel md:flex">
         <HomeLink size="lg" className="self-start" />
         <div className="my-auto flex max-w-[440px] flex-col gap-5">
           <h2 className="text-[56px] leading-none tracking-[-0.02em]">
@@ -294,7 +294,7 @@ export default function LoginPage(props: { searchParams: SearchParams }) {
         </main>
       </div>
 
-      <section aria-label="About Vywal" className="flex flex-col gap-3 bg-field px-5 pt-7 pb-9 text-paper md:hidden">
+      <section aria-label="About Vywal" className="flex flex-col gap-3 bg-panel px-5 pt-7 pb-9 text-on-panel md:hidden">
         <p className="font-heading text-[30px] leading-none font-semibold tracking-[-0.02em]">
           Upload once. Post everywhere. Track it all.
         </p>

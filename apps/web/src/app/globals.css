@@ -4,6 +4,11 @@
  * Vywal design tokens: the dark product theme from design/source/styles.css and the dark overrides
  * in design/source/app.dc.html (see design/README.md). Defined here once; components use the
  * utilities these create (bg-surface, text-muted, border-divider, ...) and never a raw hex value.
+ *
+ * Dark is the default. The light theme (further down, under :root[data-theme="light"]) gives the
+ * same token names light values, so no component needs to know which theme is on. Every text,
+ * control and focus-ring pair is checked for WCAG AA in both themes by
+ * src/lib/__tests__/theme-contrast.test.ts.
  */
 @theme {
   /* Only these colours exist: Tailwind's default palette is switched off. */
@@ -17,6 +22,14 @@
   --color-hairline: color-mix(in srgb, #e7e9eb 7%, transparent);
   --color-field: #0c141c;
   --color-paper: #f2f2f3;
+  /* Borders that identify a control (inputs, checkboxes, the switch track): at least 3:1. */
+  --color-control: #6d7278;
+  /* The tinted band behind the login brand panel and the landing page's waitlist section. */
+  --color-panel: #0c141c;
+  --color-on-panel: #f2f2f3;
+  /* The Vywal V in the wordmark. */
+  --color-mark: #82a8cd;
+  --color-skeleton: #1c1f22;
 
   --color-accent: #82a8cd;
   --color-accent-100: #1d2d3d;
@@ -82,6 +95,54 @@
     50% {
       opacity: 0.4;
     }
+  }
+}
+
+/*
+ * The light theme: same tokens, light values. Set by data-theme="light" on <html> (src/lib/theme.ts).
+ * The accent darkens to #2d5f8f: the dark theme's #82a8cd is about 2.4:1 on white, too pale for text
+ * and buttons. Its ramp runs the other way (100 is the palest tint, 900 the darkest ink), so
+ * "accent-100 behind accent-900 text" reads the same in both themes.
+ */
+@layer base {
+  :root[data-theme="light"] {
+    color-scheme: light;
+
+    --color-background: #f6f7f8;
+    --color-surface: #ffffff;
+    --color-foreground: #14181b;
+    --color-muted: #5b646b;
+    --color-divider: #dfe3e6;
+    --color-hairline: #eceef0;
+    --color-field: #ffffff;
+    --color-control: #80898f;
+    --color-panel: #e4edf6;
+    --color-on-panel: #14181b;
+    --color-mark: #2c455d;
+    --color-skeleton: #e9ebed;
+
+    --color-accent: #2d5f8f;
+    --color-accent-100: #e4edf6;
+    --color-accent-200: #c9daeb;
+    --color-accent-300: #a3bfdb;
+    --color-accent-400: #6f95bb;
+    --color-accent-500: #3f6f9e;
+    --color-accent-600: #2a5885;
+    --color-accent-700: #1f4a73;
+    --color-accent-800: #183b5c;
+    --color-accent-900: #112a42;
+
+    --color-neutral-100: #e9ebed;
+    --color-neutral-800: #2b3035;
+
+    --color-ok: #17663f;
+    --color-ok-bg: #e3f4ea;
+    --color-warn: #8a5a00;
+    --color-warn-bg: #fbf0d9;
+    --color-err: #b42318;
+    --color-err-bg: #fdeceb;
+
+    --shadow-lg: 0 12px 32px rgb(20 24 27 / 0.16);
   }
 }
 

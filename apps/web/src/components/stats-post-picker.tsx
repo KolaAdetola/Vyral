@@ -368,7 +368,7 @@ export function StatsPostPicker({
                     autoComplete="off"
                     aria-describedby={ids.status}
                     className={cx(
-                      "w-full min-h-11 border border-divider bg-field py-1.5 pr-2.5 pl-8 text-[15px] text-foreground caret-accent",
+                      "w-full min-h-11 border border-control bg-field py-1.5 pr-2.5 pl-8 text-[15px] text-foreground caret-accent",
                       "placeholder:text-muted hover:border-foreground/45 focus-visible:border-accent focus-visible:outline-offset-0",
                     )}
                   />

@@ -46,7 +46,7 @@ export interface WaitlistStore {
   /** Delete the entry and any invite not used yet. */
   remove(id: string): Promise<void>;
   /** Revoke the entry's open invites, store a new one and mark the entry invited, all at once. */
-  recordInvite(id: string, data: { email: string; codeHash: string }, now: Date): Promise<void>;
+  recordInvite(id: string, data: { email: string; codeHash: string; joinedAt: Date }, now: Date): Promise<void>;
   /** Undo recordInvite when the email couldn't be sent. */
   undoInvite(id: string, codeHash: string, previousInvitedAt: Date | null): Promise<void>;
   purgeOlderThan(cutoff: Date): Promise<number>;
@@ -250,7 +250,7 @@ export async function inviteFromWaitlist(deps: Pick<WaitlistDeps, "store" | "ema
 
   const previousInvitedAt = entry.invitedAt;
   const { code, codeHash } = newInviteCode();
-  await deps.store.recordInvite(entry.id, { email: entry.email, codeHash }, deps.now());
+  await deps.store.recordInvite(entry.id, { email: entry.email, codeHash, joinedAt: entry.createdAt }, deps.now());
   const base = deps.baseUrl();
   const secret = deps.secret();
   try {
@@ -338,10 +338,10 @@ export const prismaWaitlistStore: WaitlistStore = {
       prisma.waitlistEntry.deleteMany({ where: { id } }),
     ]);
   },
-  async recordInvite(id, { email, codeHash }, now) {
+  async recordInvite(id, { email, codeHash, joinedAt }, now) {
     await prisma.$transaction([
       prisma.invite.updateMany({ where: { waitlistEntryId: id, usedAt: null, revokedAt: null }, data: { revokedAt: now } }),
-      prisma.invite.create({ data: { email, codeHash, waitlistEntryId: id } }),
+      prisma.invite.create({ data: { email, codeHash, waitlistEntryId: id, waitlistJoinedAt: joinedAt } }),
       prisma.waitlistEntry.update({ where: { id }, data: { invitedAt: now } }),
     ]);
   },

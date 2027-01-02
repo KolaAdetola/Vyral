@@ -69,7 +69,7 @@ export function WorkspaceForm() {
                 aria-hidden
                 className={cx(
                   "size-[18px] shrink-0 rounded-full border-[1.5px] shadow-[inset_0_0_0_4px_var(--color-background)]",
-                  on ? "border-accent bg-accent" : "border-divider",
+                  on ? "border-accent bg-accent" : "border-control",
                 )}
               />
               <span className="flex flex-col">

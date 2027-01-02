@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Download } from "lucide-react";
-import { HomeLink } from "@/components/brand";
 import { Badge, buttonClass, EmptyState, Skeleton } from "@/components/ui";
 import { requireAdmin } from "@/lib/admin";
 import { inviteOnly } from "@/lib/invites";
 import { listWaitlist, statusOf, type WaitlistStatus } from "@/lib/waitlist";
+import { AdminHeader } from "../admin-header";
 import { CreateInviteCode, InviteButton } from "./controls";
 
 export const metadata: Metadata = { title: "Waitlist · Vywal admin", robots: { index: false, follow: false } };
@@ -91,12 +91,7 @@ async function Content() {
 export default function AdminWaitlistPage() {
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="border-b border-divider">
-        <div className="mx-auto flex h-[60px] max-w-[1184px] items-center gap-3 px-4 md:px-8">
-          <HomeLink />
-          <span className="text-sm text-muted">Admin</span>
-        </div>
-      </header>
+      <AdminHeader current="/admin/waitlist" />
       <main className="mx-auto flex w-full max-w-[1184px] flex-col gap-6 px-4 py-8 md:px-8">
         <Suspense fallback={<Skeleton className="h-[420px]" />}>
           <Content />

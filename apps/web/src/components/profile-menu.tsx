@@ -1,17 +1,23 @@
 "use client";
 
 /**
- * The profile tile at the right of the top bar and its menu: who is signed in, Plan & billing,
- * Settings and Log out. Keyboard and close rules live in lib/profile-menu-state.ts.
+ * The profile tile at the right of the top bar and its menu: who is signed in, Admin (admins only),
+ * Plan & billing, Settings, the theme (System, Light, Dark) and Log out. Keyboard and close rules live in lib/profile-menu-state.ts.
  */
 import Link from "next/link";
 import { useEffect, useId, useReducer, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronDown, CreditCard, LogOut, Settings } from "lucide-react";
+import { ChartColumn, ChevronDown, CreditCard, LogOut, Monitor, Moon, Settings, Sun, type LucideIcon } from "lucide-react";
 import { CLOSED, menuReducer, type MenuAction, type MenuState } from "@/lib/profile-menu-state";
 import { Avatar, cx } from "@/components/ui";
 import { useDismiss } from "@/components/use-dismiss";
+import type { ThemeChoice } from "@/lib/theme";
+import { setThemeChoice, useThemeChoice } from "@/lib/use-theme";
 
-const ITEMS = 3;
+export const THEME_OPTIONS: { value: ThemeChoice; label: string; Icon: LucideIcon }[] = [
+  { value: "system", label: "System", Icon: Monitor },
+  { value: "light", label: "Light", Icon: Sun },
+  { value: "dark", label: "Dark", Icon: Moon },
+];
 
 const itemClass = cx(
   "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-control px-2.5 text-left text-[15px] no-underline",
@@ -23,6 +29,7 @@ export function ProfileMenu({
   email,
   image,
   planName,
+  isAdmin = false,
   signOutAction,
   mobileExtra,
 }: {
@@ -31,16 +38,24 @@ export function ProfileMenu({
   image?: string | null;
   /** The workspace's plan ("Free"), or null to hide the tag. */
   planName: string | null;
+  /** Adds the Admin link. The layout sets it only for ADMIN_EMAILS; /admin checks again itself. */
+  isAdmin?: boolean;
   signOutAction: () => Promise<void>;
   /** Shown in the menu on phones only, which have no sidebar (the posts-left card). */
   mobileExtra?: ReactNode;
 }) {
-  const ids = { menu: useId(), tile: useId() };
+  const ids = { menu: useId(), tile: useId(), theme: useId() };
   const rootRef = useRef<HTMLDivElement>(null);
   const tileRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  // Items in order: Admin (admins only), Plan & billing, Settings, System, Light, Dark, Log out.
+  const first = isAdmin ? 1 : 0;
+  const themeAt = first + 2;
+  const logoutAt = themeAt + THEME_OPTIONS.length;
+  const items = logoutAt + 1;
+  const theme = useThemeChoice();
   const [state, dispatch] = useReducer(
-    (s: MenuState, a: MenuAction) => menuReducer(s, a, ITEMS),
+    (s: MenuState, a: MenuAction) => menuReducer(s, a, items),
     CLOSED,
   );
   const firstName = name.trim().split(/\s+/)[0] || name;
@@ -48,7 +63,7 @@ export function ProfileMenu({
   // Move focus after each step, as the state asks.
   useEffect(() => {
     if (state.focus === "item" && state.open) {
-      menuRef.current?.querySelectorAll<HTMLElement>("[role=menuitem]")[state.active]?.focus();
+      menuRef.current?.querySelectorAll<HTMLElement>("[role^=menuitem]")[state.active]?.focus();
     }
     else if (state.focus === "tile") tileRef.current?.focus();
   }, [state]);
@@ -134,9 +149,20 @@ export function ProfileMenu({
           ) : null}
           <hr role="none" className="-mx-2 border-divider" />
           <div role="none" className="flex flex-col gap-0.5 py-1.5">
+            {isAdmin ? (
+              <Link
+                href="/admin"
+                {...common(0)}
+                onClick={() => dispatch({ type: "select" })}
+                className={cx(itemClass, "text-foreground")}
+              >
+                <ChartColumn size={18} aria-hidden className="text-muted" />
+                Admin
+              </Link>
+            ) : null}
             <Link
               href="/app/billing"
-              {...common(0)}
+              {...common(first)}
               onClick={() => dispatch({ type: "select" })}
               className={cx(itemClass, "text-foreground")}
             >
@@ -148,7 +174,7 @@ export function ProfileMenu({
             </Link>
             <Link
               href="/app/settings"
-              {...common(1)}
+              {...common(first + 1)}
               onClick={() => dispatch({ type: "select" })}
               className={cx(itemClass, "text-foreground")}
             >
@@ -157,8 +183,40 @@ export function ProfileMenu({
             </Link>
           </div>
           <hr role="none" className="-mx-2 border-divider" />
+          {/* Choosing a theme repaints at once and keeps the menu open, so the three can be compared. */}
+          <div role="group" aria-labelledby={ids.theme} className="px-1 pt-2 pb-2">
+            <span id={ids.theme} className="block px-1.5 pb-1.5 text-xs text-muted">
+              Theme
+            </span>
+            <div role="none" className="grid grid-cols-3 gap-1">
+              {THEME_OPTIONS.map((t, k) => {
+                const on = theme === t.value;
+                return (
+                  <button
+                    key={t.value}
+                    type="button"
+                    {...common(themeAt + k)}
+                    role="menuitemradio"
+                    aria-checked={on}
+                    onClick={() => setThemeChoice(t.value)}
+                    className={cx(
+                      "flex min-h-11 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-control border px-1 py-1 text-xs",
+                      "focus-visible:outline-offset-0",
+                      on
+                        ? "border-accent bg-accent-100 font-semibold text-accent-900"
+                        : "border-divider text-muted hover:bg-foreground/6 hover:text-foreground",
+                    )}
+                  >
+                    <t.Icon size={16} aria-hidden />
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <hr role="none" className="-mx-2 border-divider" />
           <form role="none" action={signOutAction} className="pt-1.5">
-            <button type="submit" {...common(2)} className={cx(itemClass, "text-err")}>
+            <button type="submit" {...common(logoutAt)} className={cx(itemClass, "text-err")}>
               <LogOut size={18} aria-hidden />
               Log out
             </button>

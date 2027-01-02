@@ -3,6 +3,9 @@ import { cache, Suspense, type ReactNode } from "react";
 import { connection } from "next/server";
 import { Plus, Unlink } from "lucide-react";
 import { prisma, workspaceDb } from "@vywal/db";
+import { isAdminEmail } from "@/lib/admin";
+import { fromDbTheme } from "@/lib/theme";
+import { ThemeSync } from "@/lib/use-theme";
 import { getCurrentContext } from "@/lib/context";
 import { getWorkspaceUsage } from "@/lib/billing";
 import { signOutAction } from "@/lib/sign-out";
@@ -22,7 +25,7 @@ const loadShell = cache(async () => {
   const ctx = await getCurrentContext();
   // User and Workspace are not tenant tables; the ids come from the verified context.
   const [user, workspace, broken] = await Promise.all([
-    prisma.user.findUnique({ where: { id: ctx.userId }, select: { email: true, name: true, image: true } }),
+    prisma.user.findUnique({ where: { id: ctx.userId }, select: { email: true, name: true, image: true, theme: true } }),
     prisma.workspace.findUnique({ where: { id: ctx.workspaceId }, select: { name: true } }),
     workspaceDb(ctx.workspaceId).socialAccount.findFirst({
       where: { status: { in: ["EXPIRED", "REVOKED"] } },
@@ -35,6 +38,9 @@ const loadShell = cache(async () => {
     image: user?.image ?? null,
     workspaceName: workspace?.name ?? "Workspace",
     role: ROLE_LABEL[ctx.role],
+    // Only admins (ADMIN_EMAILS) get the Admin link; /admin checks again on every request.
+    isAdmin: isAdminEmail(user?.email),
+    theme: fromDbTheme(user?.theme),
     broken,
   };
 });
@@ -61,14 +67,18 @@ async function Workspace() {
 async function Profile() {
   const [s, usage] = await Promise.all([loadShell(), loadUsage()]);
   return (
-    <ProfileMenu
-      name={s.userName}
-      email={s.email}
-      image={s.image}
-      planName={usage.plan.name}
-      signOutAction={signOutAction}
-      mobileExtra={<PostsLeftCard usage={usage} />}
-    />
+    <>
+      <ThemeSync saved={s.theme} />
+      <ProfileMenu
+        name={s.userName}
+        email={s.email}
+        image={s.image}
+        planName={usage.plan.name}
+        isAdmin={s.isAdmin}
+        signOutAction={signOutAction}
+        mobileExtra={<PostsLeftCard usage={usage} />}
+      />
+    </>
   );
 }
 
