@@ -25,6 +25,13 @@ enum Role {
 
 // "Who is it for?" on the first-run workspace screen. Nothing reads it yet (plan defaults, analytics later).
 // Pricing plan. Keep in sync with PLAN_KEYS in packages/shared/src/plans.ts.
+/// The colour theme a user picked. SYSTEM follows the device's light or dark setting.
+enum ThemePreference {
+  SYSTEM
+  LIGHT
+  DARK
+}
+
 enum Plan {
   FREE
   CREATOR
@@ -79,14 +86,15 @@ enum PlatformErrorType {
 // Credentials login requires Auth.js JWT sessions, so there is no Session table.
 
 model User {
-  id            String    @id @default(cuid())
-  email         String    @unique
+  id            String           @id @default(cuid())
+  email         String           @unique
   name          String?
   image         String?
-  passwordHash  String?   @map("password_hash") // null for Google-only sign-in
-  emailVerified DateTime? @map("email_verified_at") // field name required by the Auth.js adapter
-  createdAt     DateTime  @default(now()) @map("created_at")
-  updatedAt     DateTime  @updatedAt @map("updated_at")
+  passwordHash  String?          @map("password_hash") // null for Google-only sign-in
+  emailVerified DateTime?        @map("email_verified_at") // field name required by the Auth.js adapter
+  theme         ThemePreference? // null = the default (dark); also kept in the vywal_theme cookie
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
 
   authAccounts            AuthAccount[]
   emailVerificationTokens EmailVerificationToken[]
@@ -452,14 +460,17 @@ model WaitlistEntry {
 /// Permission to create an account while INVITE_ONLY is on. Matched by email, or by the single-use
 /// code in the invite link. Only the code's SHA-256 hash is stored.
 model Invite {
-  id              String    @id @default(cuid())
-  email           String? // lowercased; null for a code that isn't tied to an address
-  codeHash        String    @unique @map("code_hash")
-  waitlistEntryId String?   @map("waitlist_entry_id")
-  createdAt       DateTime  @default(now()) @map("created_at")
-  usedAt          DateTime? @map("used_at")
-  usedByUserId    String?   @map("used_by_user_id")
-  revokedAt       DateTime? @map("revoked_at")
+  id               String    @id @default(cuid())
+  email            String? // lowercased; null for a code that isn't tied to an address
+  codeHash         String    @unique @map("code_hash")
+  waitlistEntryId  String?   @map("waitlist_entry_id")
+  /// When the invited person joined the waitlist. Set only for waitlist invites, and kept after the
+  /// entry itself is deleted at sign-up, so the admin stats can still count waitlist conversions.
+  waitlistJoinedAt DateTime? @map("waitlist_joined_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  usedAt           DateTime? @map("used_at")
+  usedByUserId     String?   @map("used_by_user_id")
+  revokedAt        DateTime? @map("revoked_at")
 
   waitlistEntry WaitlistEntry? @relation(fields: [waitlistEntryId], references: [id], onDelete: SetNull)
   usedBy        User?          @relation("InviteUsedBy", fields: [usedByUserId], references: [id], onDelete: Cascade)

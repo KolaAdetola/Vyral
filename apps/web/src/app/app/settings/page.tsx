@@ -6,6 +6,7 @@ import { auth, signOut } from "@/lib/auth";
 import { getCurrentContext } from "@/lib/context";
 import { deleteAccount, previewDeletion } from "@/lib/account-deletion";
 import { DeleteAccountButton } from "@/components/delete-account";
+import { ThemeSettings } from "@/components/theme-settings";
 import { Alert, Card, PageHeader, Skeleton } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Settings · Vywal" };
@@ -43,6 +44,10 @@ async function SettingsContent() {
           <dt className="text-muted">Email</dt>
           <dd className="break-all">{user.email}</dd>
         </dl>
+      </Card>
+
+      <Card title="Appearance" description="Dark is the default. Your choice follows you to every device you sign in on.">
+        <ThemeSettings />
       </Card>
 
       <Card

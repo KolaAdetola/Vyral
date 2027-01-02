@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -13,6 +12,7 @@ import {
   platformDriver,
   YOUTUBE_CALLBACK_PATH,
 } from "@vywal/shared/server";
+import { VywalMark } from "@/components/brand";
 import { buttonClass, Card, Corners, Spinner } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Mock Google consent · Vywal" };
@@ -43,7 +43,7 @@ async function Consent({ searchParams }: { searchParams: SearchParams }) {
   return (
     <Card>
       <div className="flex flex-col items-center gap-3 text-center">
-        <Image src="/brand/vywal-mark.svg" alt="" width={48} height={48} />
+        <VywalMark size={48} />
         <h1 className="text-[28px]">Vywal wants to access your Google Account</h1>
         <p className="text-sm text-muted">Channel: {MOCK_YOUTUBE_CHANNEL.title}</p>
       </div>

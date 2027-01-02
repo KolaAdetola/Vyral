@@ -348,7 +348,7 @@ export default function Landing() {
           </div>
         </section>
 
-        <section id="join" aria-labelledby="join-h" className="scroll-mt-[60px] border-t border-divider bg-field md:scroll-mt-[72px]">
+        <section id="join" aria-labelledby="join-h" className="scroll-mt-[60px] border-t border-divider bg-panel md:scroll-mt-[72px]">
           <div className={`${SECTION} grid items-start gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]`}>
             <div className="flex flex-col gap-4">
               <h2 id="join-h" className="text-[48px] leading-[0.95] md:text-[72px]">

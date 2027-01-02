@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Barlow, Barlow_Condensed } from "next/font/google";
 import { mockModeInfo } from "@vywal/shared/server";
+import { SERVER_THEME, THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 // Barlow for body text, Barlow Condensed 600 for headings and buttons (design/README.md).
@@ -40,7 +41,18 @@ function MockModeBanner() {
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en" className={`${barlow.variable} ${barlowCondensed.variable} h-full antialiased`}>
+    // Dark unless the theme cookie says otherwise: the script in <head> sets data-theme before the
+    // first paint (src/lib/theme.ts), so there's no flash. It changes <html>'s attributes, hence
+    // suppressHydrationWarning.
+    <html
+      lang="en"
+      data-theme={SERVER_THEME}
+      suppressHydrationWarning
+      className={`${barlow.variable} ${barlowCondensed.variable} h-full antialiased`}
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="flex min-h-full flex-col">
         <MockModeBanner />
         <div className="flex flex-1 flex-col">{children}</div>

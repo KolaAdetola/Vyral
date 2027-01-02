@@ -57,7 +57,8 @@ function Turnstile({ siteKey, resetKey }: { siteKey: string; resetKey: unknown }
       sitekey: siteKey,
       action: "waitlist",
       appearance: "interaction-only",
-      theme: "dark",
+      // Match the page: the theme script has set data-theme on <html> by now.
+      theme: document.documentElement.dataset.theme === "light" ? "light" : "dark",
       size: "flexible",
     });
     return () => {

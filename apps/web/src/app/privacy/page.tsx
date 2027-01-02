@@ -60,6 +60,7 @@ export default function PrivacyPage() {
                 verified.
               </li>
               <li>Your workspace: its name and who it&apos;s for.</li>
+              <li>Your theme choice (System, Light or Dark), if you pick one, so it follows you to each device.</li>
               <li>
                 Your content: the videos you upload, their size and length, and the title, caption and settings you
                 choose for each post.
@@ -194,8 +195,8 @@ export default function PrivacyPage() {
           body: (
             <p>
               Vywal uses only the cookies it needs to keep you signed in, to protect sign-in and account connections, and
-              to keep an invite link working while you sign up with Google.
-              We don&apos;t use advertising or tracking cookies.
+              to keep an invite link working while you sign up with Google. One more remembers your theme (System, Light
+              or Dark) so pages open in it. We don&apos;t use advertising or tracking cookies.
             </p>
           ),
         },

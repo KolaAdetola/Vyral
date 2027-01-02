@@ -2,6 +2,8 @@ import { PrismaClient } from "@prisma/client";
 
 export * from "@prisma/client";
 export { encryptToken, decryptToken } from "./crypto";
+// Cross-workspace, read-only aggregates for the admin page only. See the file header before using it.
+export { ADMIN_RANGES, dailyRows, getAdminStats, maskEmail, type AdminRange, type AdminStats, type AdminStatsDb } from "./admin-stats";
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
