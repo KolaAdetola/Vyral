@@ -3,10 +3,11 @@
 /**
  * Admin-only: show one recent user's full email. The admin page masks every email (k****@gmail.com);
  * this is the "Reveal" button. It checks ADMIN_EMAILS again on the server (a server action is a
- * public endpoint), and each reveal is logged with who asked and which user id, never the email.
+ * public endpoint), and each reveal goes in the audit log with who asked and which user id, never the email.
  */
 import { prisma } from "@vywal/db";
 import { requireAdmin } from "@/lib/admin";
+import { audit } from "@/lib/admin-audit";
 
 export interface RevealResult {
   email?: string;
@@ -20,10 +21,6 @@ export async function revealEmailAction(userId: string): Promise<RevealResult> {
     where: { id: userId },
     select: { email: true },
   });
-  console.info("admin: email revealed", {
-    admin,
-    user: userId,
-    found: Boolean(user),
-  });
+  await audit(admin, "email.reveal", { target: userId, meta: { found: Boolean(user) } });
   return user ? { email: user.email } : { error: "That user wasn't found." };
 }

@@ -7,6 +7,8 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@vywal/db";
 import { requireAdmin } from "@/lib/admin";
+import { audit } from "@/lib/admin-audit";
+import { countRecipients, createCampaign, defaultCampaignDeps } from "@/lib/email-campaigns";
 import { appBaseUrl, getEmailDriver } from "@/lib/email";
 import { inviteLink, newInviteCode } from "@/lib/invites";
 import { inviteFromWaitlist, prismaWaitlistStore, unsubscribeSecret } from "@/lib/waitlist";
@@ -32,7 +34,7 @@ export async function inviteEntryAction(_prev: AdminActionState, form: FormData)
     id,
   );
   // Who did what, never to whom: the audit line carries the entry id only.
-  console.info("admin: waitlist invite", { admin, entry: id, ok: r.ok });
+  await audit(admin, "waitlist.invite", { target: id, meta: { ok: r.ok } });
   revalidatePath("/admin/waitlist");
   return r.ok ? { ok: true, message: `Invite sent to ${r.email}.` } : { ok: false, message: INVITE_ERRORS[r.error] };
 }
@@ -42,7 +44,43 @@ export async function createInviteCodeAction(): Promise<AdminActionState> {
   const admin = await requireAdmin();
   const { code, codeHash } = newInviteCode();
   await prisma.invite.create({ data: { codeHash } });
-  console.info("admin: invite code created", { admin });
+  await audit(admin, "waitlist.invite_code");
   revalidatePath("/admin/waitlist");
   return { ok: true, link: inviteLink(appBaseUrl(), code) };
+}
+
+// ── Invite selected: a Beta-invite campaign, sent by the worker ─────────────
+
+/** The invite email's default words, as the per-row invite sends them. */
+const BULK_INVITE = {
+  subject: "Your Vywal invite is ready",
+  preheader: "Create your Vywal account with this link.",
+  body: "You asked for early access to Vywal, and your spot is ready.\n\nCreate your account with the button below, using Google or this email address. Vywal is free during the beta.",
+} as const;
+
+const selected = (ids: unknown): string[] =>
+  Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 64).slice(0, 500) : [];
+
+/** How many of the selected people can be invited now (not unsubscribed, not suppressed). */
+export async function countSelectedAction(ids: unknown): Promise<{ count?: number; error?: string }> {
+  await requireAdmin();
+  const r = await countRecipients(defaultCampaignDeps(), { audience: "SELECTED_WAITLIST", selectedIds: selected(ids) });
+  return r.ok ? { count: r.count } : { error: Object.values(r.errors)[0] ?? "Check the selection." };
+}
+
+export async function inviteSelectedAction(
+  ids: unknown,
+  confirmedCount: unknown,
+): Promise<{ id?: string; error?: string; count?: number }> {
+  const admin = await requireAdmin();
+  const r = await createCampaign(
+    defaultCampaignDeps(),
+    admin,
+    { audience: "SELECTED_WAITLIST", template: "BETA_INVITE", ...BULK_INVITE, selectedIds: selected(ids) },
+    confirmedCount,
+  );
+  if (!r.ok) return { error: Object.values(r.errors)[0] ?? "Check the selection.", count: r.count };
+  revalidatePath("/admin/waitlist");
+  revalidatePath("/admin/emails");
+  return { id: r.id };
 }

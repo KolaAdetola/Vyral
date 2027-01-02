@@ -1,102 +1,101 @@
-import type { Metadata } from "next";
+/**
+ * /admin/waitlist: waitlist numbers, joins per day, and the list itself, with Invite per row,
+ * Invite selected (a Beta-invite campaign), a one-off invite link, and the waitlist CSV.
+ */
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Download } from "lucide-react";
-import { Badge, buttonClass, EmptyState, Skeleton } from "@/components/ui";
-import { requireAdmin } from "@/lib/admin";
+import { maskEmail } from "@vywal/db";
+import { LineChart } from "@/components/admin/line-chart";
+import { AdminPageHeader, day, int, one, Panel, Stat, Stats, type SearchParams } from "@/components/admin/kit";
+import { buttonClass, EmptyState, Skeleton } from "@/components/ui";
+import { adminStats, parseRange, rangeText } from "@/lib/admin-data";
 import { inviteOnly } from "@/lib/invites";
-import { listWaitlist, statusOf, type WaitlistStatus } from "@/lib/waitlist";
-import { AdminHeader } from "../admin-header";
-import { CreateInviteCode, InviteButton } from "./controls";
+import { listWaitlist } from "@/lib/waitlist";
+import { CreateInviteCode } from "./controls";
+import { WaitlistTable } from "./waitlist-table";
 
-export const metadata: Metadata = { title: "Waitlist · Vywal admin", robots: { index: false, follow: false } };
-
-const STATUS: Record<WaitlistStatus, { label: string; tone: "neutral" | "accent" | "outline" }> = {
-  waiting: { label: "Waiting", tone: "neutral" },
-  invited: { label: "Invited", tone: "accent" },
-  unsubscribed: { label: "Unsubscribed", tone: "outline" },
-};
 const ROLE: Record<string, string> = { CREATOR: "Creator", MANAGER: "Manager", AGENCY: "Agency", OTHER: "Other" };
-const day = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Lagos" });
+const PLATFORM: Record<string, string> = { youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram", other: "Other" };
 
-async function Content() {
+async function Content({ searchParams }: { searchParams: SearchParams }) {
   await connection();
-  await requireAdmin();
+  const range = parseRange(one((await searchParams).range));
+  // adminStats checks ADMIN_EMAILS before anything is read, including the list below.
+  const s = await adminStats(range);
   const rows = await listWaitlist(500);
-  const counts = { waiting: 0, invited: 0, unsubscribed: 0 } as Record<WaitlistStatus, number>;
-  for (const r of rows) counts[statusOf(r)] += 1;
+  const w = s.waitlist;
 
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-[34px] md:text-[40px]">Waitlist</h1>
-          <p className="text-muted">
-            {rows.length} {rows.length === 1 ? "person" : "people"}: {counts.waiting} waiting, {counts.invited} invited,{" "}
-            {counts.unsubscribed} unsubscribed. Invite-only sign-up is {inviteOnly() ? "on" : "off"}.
-          </p>
-        </div>
-        <a href="/admin/waitlist/export" className={buttonClass("secondary")} download>
-          <Download size={16} aria-hidden />
-          Download CSV
-        </a>
-      </div>
+      <AdminPageHeader
+        title="Waitlist"
+        path="/admin/waitlist"
+        range={range}
+        description={`Numbers for ${rangeText(range)}; the list is everyone on it now. Invite-only sign-up is ${inviteOnly() ? "on" : "off"}.`}
+        actions={
+          <a href="/admin/waitlist/export" className={buttonClass("secondary")} download>
+            <Download size={16} aria-hidden />
+            Waitlist CSV
+          </a>
+        }
+      />
+      <Stats>
+        <Stat label="Joined" value={int(w.joined)} hint={`${int(w.onListNow)} on the list now`} />
+        <Stat label="Invited" value={int(w.invited)} />
+        <Stat label="Signed up after invite" value={int(w.signedUp)} />
+        <Stat label="Conversion" value={w.conversionPct === null ? "None yet" : `${w.conversionPct}%`} hint="Signed up ÷ invited" />
+        <Stat label="Unsubscribed" value={int(w.unsubscribed)} />
+      </Stats>
+      <Panel title="Joins per day">
+        <LineChart data={w.joinsPerDay} label="Waitlist joins per day" unit="joins" />
+      </Panel>
 
-      <CreateInviteCode />
-
-      {rows.length === 0 ? (
-        <EmptyState title="No one on the waitlist yet">People who join from the landing page show up here.</EmptyState>
-      ) : (
-        <div className="overflow-x-auto border border-divider">
-          <table className="w-full min-w-[720px] border-collapse text-left text-sm">
-            <caption className="sr-only">Waitlist entries, newest first</caption>
-            <thead className="border-b border-divider text-[13px] text-muted">
-              <tr>
-                <th scope="col" className="px-3 py-2.5 font-medium">Email</th>
-                <th scope="col" className="px-3 py-2.5 font-medium">Role</th>
-                <th scope="col" className="px-3 py-2.5 font-medium">Platforms</th>
-                <th scope="col" className="px-3 py-2.5 font-medium">Joined</th>
-                <th scope="col" className="px-3 py-2.5 font-medium">Status</th>
-                <th scope="col" className="px-3 py-2.5 font-medium">
-                  <span className="sr-only">Action</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => {
-                const status = statusOf(r);
-                return (
-                  <tr key={r.id} className="border-b border-hairline align-top last:border-b-0">
-                    <td className="px-3 py-3 break-all">{r.email}</td>
-                    <td className="px-3 py-3 text-muted">{r.role ? ROLE[r.role] : "Not said"}</td>
-                    <td className="px-3 py-3 text-muted">{r.platforms.length ? r.platforms.join(", ") : "Not said"}</td>
-                    <td className="px-3 py-3 whitespace-nowrap tabular-nums">{day(r.createdAt)}</td>
-                    <td className="px-3 py-3">
-                      <Badge tone={STATUS[status].tone}>{STATUS[status].label}</Badge>
-                    </td>
-                    <td className="px-3 py-3">
-                      {status === "unsubscribed" ? null : <InviteButton id={r.id} label={status === "invited" ? "Resend invite" : "Invite"} />}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+      <section aria-labelledby="the-list" className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="flex flex-col gap-0.5">
+            <h2 id="the-list" className="text-[22px]">
+              The list
+            </h2>
+            <p className="text-[13px] text-muted">
+              {int(rows.length)} {rows.length === 1 ? "person" : "people"}, newest first. Emails are masked here and in campaign records.
+            </p>
+          </div>
+          <CreateInviteCode />
         </div>
-      )}
+        {rows.length === 0 ? (
+          <EmptyState title="No one on the waitlist yet">People who join from the landing page show up here.</EmptyState>
+        ) : (
+          <WaitlistTable
+            rows={rows.map((r) => ({
+              id: r.id,
+              maskedEmail: maskEmail(r.email),
+              role: r.role ? ROLE[r.role] : "Not said",
+              platforms: r.platforms.length ? r.platforms.map((p) => PLATFORM[p] ?? p).join(", ") : "Not said",
+              joined: day(r.createdAt.toISOString()),
+              invited: r.invitedAt ? day(r.invitedAt.toISOString()) : null,
+              unsubscribed: r.unsubscribedAt ? day(r.unsubscribedAt.toISOString()) : null,
+            }))}
+          />
+        )}
+      </section>
     </>
   );
 }
 
-export default function AdminWaitlistPage() {
+export default function AdminWaitlistPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <div className="flex min-h-dvh flex-col">
-      <AdminHeader current="/admin/waitlist" />
-      <main className="mx-auto flex w-full max-w-[1184px] flex-col gap-6 px-4 py-8 md:px-8">
-        <Suspense fallback={<Skeleton className="h-[420px]" />}>
-          <Content />
-        </Suspense>
-      </main>
-    </div>
+    <Suspense
+      fallback={
+        <>
+          <Skeleton className="h-[72px]" />
+          <Skeleton className="h-[96px]" />
+          <Skeleton className="h-[300px]" />
+          <Skeleton className="h-[360px]" />
+        </>
+      }
+    >
+      <Content searchParams={searchParams} />
+    </Suspense>
   );
 }
