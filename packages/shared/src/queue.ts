@@ -6,6 +6,7 @@ export const QUEUES = {
   publish: "publish-target",
   metrics: "fetch-metrics",
   refreshTokens: "refresh-tokens",
+  emailCampaign: "email-campaign",
 } as const;
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 
@@ -71,3 +72,29 @@ export const PUBLISH_JOB_OPTIONS: JobOptions = {
   retryDelaySec: 30,
   retryBackoff: true,
 };
+
+/** One job per admin email campaign (/admin/emails). The worker sends its emails in order. */
+export interface EmailCampaignJobData {
+  campaignId: string;
+}
+
+/** A crashed run retries after a minute; sends already made are never repeated (EmailSend status). */
+export const EMAIL_CAMPAIGN_JOB_OPTIONS: JobOptions = {
+  retryLimit: 3,
+  retryDelaySec: 60,
+  retryBackoff: true,
+};
+
+/** Campaign emails a day (EMAIL_DAILY_CAP). Resend's free plan allows 100, and sign-in emails need some. */
+export const EMAIL_DAILY_CAP_DEFAULT = 90;
+/** Campaign emails a second (EMAIL_SEND_RATE), under Resend's API rate limit. */
+export const EMAIL_SEND_RATE_DEFAULT = 2;
+
+const positive = (raw: string | undefined, fallback: number) => {
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+export const emailDailyCap = (env: Record<string, string | undefined> = process.env) =>
+  Math.floor(positive(env.EMAIL_DAILY_CAP, EMAIL_DAILY_CAP_DEFAULT));
+export const emailSendRate = (env: Record<string, string | undefined> = process.env) =>
+  Math.min(positive(env.EMAIL_SEND_RATE, EMAIL_SEND_RATE_DEFAULT), 10);

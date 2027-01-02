@@ -13,7 +13,7 @@
 import { prisma, type Prisma } from "@vywal/db";
 import { inviteCodeSchema } from "@vywal/shared";
 import { isProduction } from "@vywal/shared/server";
-import { createAuthToken, hashToken } from "./auth-tokens";
+import { hashToken } from "./auth-tokens";
 
 type Env = Record<string, string | undefined>;
 
@@ -35,13 +35,8 @@ export function inviteCodeHash(code: unknown): string | null {
   return parsed.success ? hashToken(parsed.data) : null;
 }
 
-export function newInviteCode(): { code: string; codeHash: string } {
-  const { token, tokenHash } = createAuthToken();
-  return { code: token, codeHash: tokenHash };
-}
-
-/** What an invite link points at. */
-export const inviteLink = (baseUrl: string, code: string) => `${baseUrl}/login?mode=signup&invite=${encodeURIComponent(code)}`;
+/** Codes and links are made in @vywal/shared/server, shared with the worker's campaign invites. */
+export { inviteLink, newInviteCode } from "@vywal/shared/server";
 
 export interface InviteGate {
   /** Is invite-only on right now? */

@@ -4,18 +4,12 @@
  * gets a 404, so the admin pages don't even show that they exist. Nothing links to them.
  */
 import { notFound } from "next/navigation";
+import { adminEmails } from "@vywal/shared/server";
 import { auth } from "./auth";
 
-type Env = Record<string, string | undefined>;
+export { adminEmails };
 
-export function adminEmails(env: Env = process.env): Set<string> {
-  return new Set(
-    (env.ADMIN_EMAILS ?? "")
-      .split(",")
-      .map((e) => e.trim().toLowerCase())
-      .filter((e) => e.includes("@")),
-  );
-}
+type Env = Record<string, string | undefined>;
 
 export function isAdminEmail(email: string | null | undefined, env: Env = process.env): boolean {
   if (!email) return false;
