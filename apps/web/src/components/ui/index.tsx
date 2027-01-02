@@ -245,7 +245,7 @@ export function Spinner({ label = "Loading", size = 18 }: { label?: string; size
 
 /** Pulsing placeholder block for loading states. */
 export function Skeleton({ className }: { className?: string }) {
-  return <div aria-hidden className={cx("animate-pulse bg-surface", className)} />;
+  return <div aria-hidden className={cx("animate-pulse bg-skeleton", className)} />;
 }
 
 // ── Platforms and people ───────────────────────────────────────────────────
@@ -310,7 +310,7 @@ export function Avatar({
 // ── Form fields ────────────────────────────────────────────────────────────
 
 const fieldClass = cx(
-  "w-full min-h-11 rounded-control border border-divider bg-field px-2.5 py-1.5 text-[15px] text-foreground caret-accent",
+  "w-full min-h-11 rounded-control border border-control bg-field px-2.5 py-1.5 text-[15px] text-foreground caret-accent",
   "placeholder:text-muted hover:border-foreground/45 focus-visible:border-accent focus-visible:outline-offset-0",
   "disabled:cursor-not-allowed disabled:opacity-50",
 );
@@ -360,7 +360,7 @@ export function Checkbox({
         <input
           id={id}
           type="checkbox"
-          className="peer size-5 cursor-[inherit] appearance-none border-[1.5px] border-divider bg-transparent checked:border-accent checked:bg-accent"
+          className="peer size-5 cursor-[inherit] appearance-none border-[1.5px] border-control bg-transparent checked:border-accent checked:bg-accent"
           checked={checked}
           disabled={disabled}
           onChange={(e) => onChange(e.target.checked)}
@@ -404,7 +404,7 @@ export function Switch({
       onClick={() => onChange(!checked)}
       className="flex min-h-11 cursor-pointer items-center gap-3 text-left disabled:cursor-not-allowed disabled:opacity-50"
     >
-      <span aria-hidden className={cx("relative h-6 w-11 shrink-0 transition-colors", checked ? "bg-accent" : "bg-divider")}>
+      <span aria-hidden className={cx("relative h-6 w-11 shrink-0 transition-colors", checked ? "bg-accent" : "bg-control")}>
         <span
           className={cx(
             "absolute top-[3px] left-[3px] size-[18px] bg-background transition-transform",
