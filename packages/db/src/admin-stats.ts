@@ -82,14 +82,21 @@ export interface AdminStats {
   health: {
     /** False when pg-boss's tables couldn't be read (no worker has ever started against this database). */
     available: boolean;
+    /** Jobs due to run now and waiting for the worker. */
     queued: number;
+    /** Jobs set to start later (a paused campaign's 00:05 resume). Never a sign of trouble. */
+    scheduled: number;
     active: number;
     failed: number;
     lastHeartbeat: string | null;
     lastCompleted: string | null;
     /** Jobs have waited over 15 minutes and nothing has finished in the last 15 minutes. */
     stalled: boolean;
+    /** The 10 most recent failed jobs: queue name, when, and an error code. Never a message or the job's data. */
+    failedJobs: { queue: string; at: string | null; code: string }[];
   };
+  /** The 5 most recent posts: when, where to, and how it went. Never a title, caption or file name. */
+  recentPosts: { at: string; platforms: string[]; status: "PUBLISHED" | "FAILED" | "PARTIAL" | "IN_PROGRESS" }[];
   recentUsers: {
     id: string;
     maskedEmail: string;
@@ -152,18 +159,34 @@ const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / who
 const num = (v: bigint | number | null | undefined) => (v == null ? 0 : Number(v));
 const PLAN_ORDER = ["FREE", "CREATOR", "MANAGER"];
 
-async function queueHealth(db: AdminStatsDb, now: Date): Promise<AdminStats["health"]> {
+const SAFE_CODE = /^[A-Za-z0-9_]{1,64}$/;
+
+/** A failed job's error code: one of ours (PlatformError types), else a short code, else UNKNOWN. */
+export function jobErrorCode(type: string | null | undefined, code: string | null | undefined, known: readonly string[]): string {
+  if (type && known.includes(type)) return type;
+  if (code && SAFE_CODE.test(code)) return code;
+  return "UNKNOWN";
+}
+
+async function queueHealth(db: AdminStatsDb, now: Date, errorTypes: readonly string[]): Promise<AdminStats["health"]> {
   try {
-    const states = await db.$queryRawUnsafe<{ state: string; n: number }[]>(
-      "SELECT state::text AS state, count(*)::int AS n FROM pgboss.job GROUP BY state",
+    // `later`: not due yet (start_after in the future), so the worker isn't behind on it.
+    const states = await db.$queryRawUnsafe<{ state: string; later: boolean; n: number }[]>(
+      "SELECT state::text AS state, (start_after > now()) AS later, count(*)::int AS n FROM pgboss.job GROUP BY state, later",
     );
     const [beat] = await db.$queryRawUnsafe<{ at: Date | null }[]>("SELECT max(heartbeat_on) AS at FROM pgboss.instance WHERE stopped_on IS NULL");
     const [done] = await db.$queryRawUnsafe<{ at: Date | null }[]>("SELECT max(completed_on) AS at FROM pgboss.job WHERE state = 'completed'");
     const [oldest] = await db.$queryRawUnsafe<{ at: Date | null }[]>(
       "SELECT min(created_on) AS at FROM pgboss.job WHERE state IN ('created', 'retry') AND start_after <= now()",
     );
-    const n = (s: string) => num(states.find((r) => r.state === s)?.n);
-    const queued = n("created") + n("retry");
+    // Only these three fields are read from a failed job: never its data, message or stack.
+    const failedRows = await db.$queryRawUnsafe<{ name: string; at: Date | null; type: string | null; code: string | null }[]>(
+      "SELECT name, completed_on AS at, output->>'type' AS type, output->>'code' AS code FROM pgboss.job WHERE state = 'failed' ORDER BY completed_on DESC NULLS LAST LIMIT 10",
+    );
+    const n = (s: string, later?: boolean) =>
+      states.filter((r) => r.state === s && (later === undefined || Boolean(r.later) === later)).reduce((t, r) => t + num(r.n), 0);
+    const queued = n("created", false) + n("retry", false);
+    const scheduled = n("created", true) + n("retry", true);
     const lastCompleted = done?.at ? new Date(done.at) : null;
     const oldestQueued = oldest?.at ? new Date(oldest.at) : null;
     const stalled =
@@ -174,14 +197,20 @@ async function queueHealth(db: AdminStatsDb, now: Date): Promise<AdminStats["hea
     return {
       available: true,
       queued,
+      scheduled,
       active: n("active"),
       failed: n("failed"),
       lastHeartbeat: beat?.at ? new Date(beat.at).toISOString() : null,
       lastCompleted: lastCompleted?.toISOString() ?? null,
       stalled,
+      failedJobs: failedRows.map((r) => ({
+        queue: String(r.name).slice(0, 64),
+        at: r.at ? new Date(r.at).toISOString() : null,
+        code: jobErrorCode(r.type, r.code, errorTypes),
+      })),
     };
   } catch {
-    return { available: false, queued: 0, active: 0, failed: 0, lastHeartbeat: null, lastCompleted: null, stalled: false };
+    return { available: false, queued: 0, scheduled: 0, active: 0, failed: 0, lastHeartbeat: null, lastCompleted: null, stalled: false, failedJobs: [] };
   }
 }
 
@@ -193,7 +222,7 @@ export async function getAdminStats(
   db: AdminStatsDb,
   range: AdminRange,
   now: Date,
-  { freePostsPerMonth }: { freePostsPerMonth: number },
+  { freePostsPerMonth, errorTypes = [] }: { freePostsPerMonth: number; errorTypes?: readonly string[] },
 ): Promise<AdminStats> {
   const since = rangeStart(range, now);
   const inRange = since ? { gte: since } : undefined;
@@ -303,6 +332,13 @@ export async function getAdminStats(
     else buckets.high += 1;
   }
 
+  // ── Recent posts: dates, platforms and statuses only ──
+  const latestPosts = await db.post.findMany({
+    orderBy: { createdAt: "desc" },
+    take: 5,
+    select: { createdAt: true, targets: { select: { status: true, socialAccount: { select: { platform: true } } } } },
+  });
+
   // ── Recent users ──
   const recent = await db.user.findMany({
     orderBy: { createdAt: "desc" },
@@ -389,7 +425,21 @@ export async function getAdminStats(
       workspaces,
       postsThisMonth: buckets,
     },
-    health: await queueHealth(db, now),
+    health: await queueHealth(db, now, errorTypes),
+    recentPosts: latestPosts.map((p) => {
+      const statuses = p.targets.map((t) => t.status);
+      const done = statuses.filter((x) => x === "PUBLISHED").length;
+      const bad = statuses.filter((x) => x === "FAILED").length;
+      const status =
+        statuses.length > 0 && done === statuses.length
+          ? "PUBLISHED"
+          : statuses.length > 0 && bad === statuses.length
+            ? "FAILED"
+            : done + bad === statuses.length && statuses.length > 0
+              ? "PARTIAL"
+              : "IN_PROGRESS";
+      return { at: p.createdAt.toISOString(), platforms: [...new Set(p.targets.map((t) => t.socialAccount.platform))].sort(), status };
+    }),
     recentUsers: recent.map((u) => ({
       id: u.id,
       maskedEmail: maskEmail(u.email),

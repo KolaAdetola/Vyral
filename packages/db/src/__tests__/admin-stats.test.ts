@@ -56,8 +56,22 @@ const target = (status: string, createdAt: string, extra: Record<string, unknown
 
 function leakyDb(): AdminStatsDb {
   const users = [user("u1", "2027-01-14T09:00:00Z"), user("u2", "2027-01-10T09:00:00Z", { authAccounts: [] })];
-  const targets = [target("PUBLISHED", "2027-01-14T10:00:00Z"), target("FAILED", "2027-01-13T10:00:00Z"), target("QUEUED", "2027-01-15T10:00:00Z")];
-  const posts = [{ id: "p1", createdBy: "u1", createdAt: d("2027-01-14T10:00:00Z"), sharedCaption: SECRET.caption, sharedTitle: SECRET.title, workspaceId: "w1" }];
+  const targets = [
+    target("PUBLISHED", "2027-01-14T10:00:00Z"),
+    target("FAILED", "2027-01-13T10:00:00Z"),
+    target("QUEUED", "2027-01-15T10:00:00Z"),
+  ];
+  const posts = [
+    {
+      id: "p1",
+      createdBy: "u1",
+      createdAt: d("2027-01-14T10:00:00Z"),
+      sharedCaption: SECRET.caption,
+      sharedTitle: SECRET.title,
+      workspaceId: "w1",
+      targets: targets.slice(0, 2),
+    },
+  ];
   const video = { fileName: SECRET.fileName, r2Key: SECRET.r2Key, sizeBytes: 50_000_000n };
   const db = {
     user: { count: async () => users.length, findMany: async () => users },
@@ -84,7 +98,25 @@ function leakyDb(): AdminStatsDb {
     workspace: { count: async () => 2, findMany: async () => [{ id: "w1", name: SECRET.accountName }, { id: "w2", name: SECRET.accountName }] },
     membership: { findMany: async () => [{ userId: "u2", user: { email: SECRET.email } }] },
     $queryRawUnsafe: async (sql: string) => {
-      if (sql.includes("GROUP BY state")) return [{ state: "created", n: 4 }, { state: "active", n: 1 }, { state: "failed", n: 2 }];
+      if (sql.includes("state = 'failed'"))
+        return [
+          {
+            name: "publish",
+            at: d("2027-01-15T10:00:00Z"),
+            type: "AUTH_EXPIRED",
+            code: SECRET.errorMessage,
+            data: { token: SECRET.access },
+          },
+          { name: "metrics", at: d("2027-01-15T09:00:00Z"), type: SECRET.errorMessage, code: "quota_exceeded" },
+          { name: "publish", at: null, type: null, code: SECRET.access },
+        ];
+      if (sql.includes("GROUP BY state"))
+        return [
+          { state: "created", later: false, n: 4 },
+          { state: "created", later: true, n: 3 }, // a paused campaign's resume tomorrow: not waiting
+          { state: "active", later: false, n: 1 },
+          { state: "failed", later: false, n: 2 },
+        ];
       if (sql.includes("heartbeat_on")) return [{ at: d("2027-01-15T11:59:00Z") }];
       if (sql.includes("completed_on")) return [{ at: d("2027-01-15T11:00:00Z") }];
       return [{ at: d("2027-01-15T11:10:00Z"), data: { token: SECRET.access } }];
@@ -95,7 +127,7 @@ function leakyDb(): AdminStatsDb {
 
 describe("getAdminStats", () => {
   it("returns no titles, captions, file names, tokens, account names, full emails or hashes", async () => {
-    const stats = await getAdminStats(leakyDb(), "30d", NOW, { freePostsPerMonth: 10 });
+    const stats = await getAdminStats(leakyDb(), "30d", NOW, { freePostsPerMonth: 10, errorTypes: ["AUTH_EXPIRED", "RATE_LIMITED"] });
     const json = JSON.stringify(stats);
     for (const value of Object.values(SECRET)) expect(json).not.toContain(value);
     expect(json).not.toMatch(/SECRET/);
@@ -124,8 +156,19 @@ describe("getAdminStats", () => {
     expect(s.usage).toMatchObject({ storageBytes: 50_000_000, avgFileBytes: 50_000_000, workspaces: 2, postsThisMonth: { limit: 10, zero: 1, low: 0, high: 0, atLimit: 1 } });
     expect(s.waitlist).toMatchObject({ onListNow: 2, invited: 1, signedUp: 1, conversionPct: 100 });
     // Queued for 50 minutes with nothing finished for an hour: the worker looks stuck.
-    expect(s.health).toMatchObject({ available: true, queued: 4, active: 1, failed: 2, stalled: true });
+    expect(s.health).toMatchObject({ available: true, queued: 4, scheduled: 3, active: 1, failed: 2, stalled: true });
     expect(s.recentUsers.map((u) => u.method)).toEqual(["google", "email"]);
+    // One published and one failed target: partly published. Platforms only, never the caption.
+    expect(s.recentPosts).toEqual([{ at: "2027-01-14T10:00:00.000Z", platforms: ["YOUTUBE"], status: "PARTIAL" }]);
+  });
+
+  it("shows failed jobs by queue and a safe error code only", async () => {
+    const s = await getAdminStats(leakyDb(), "7d", NOW, { freePostsPerMonth: 10, errorTypes: ["AUTH_EXPIRED"] });
+    expect(s.health.failedJobs).toEqual([
+      { queue: "publish", at: "2027-01-15T10:00:00.000Z", code: "AUTH_EXPIRED" },
+      { queue: "metrics", at: "2027-01-15T09:00:00.000Z", code: "quota_exceeded" },
+      { queue: "publish", at: null, code: "UNKNOWN" },
+    ]);
   });
 
   it("reports the queue as unavailable when pg-boss's tables can't be read", async () => {
