@@ -15,9 +15,9 @@
  *
  * Not tenant tables (nobody on the list has a workspace), so the bare client is correct here.
  */
-import { createHmac, timingSafeEqual } from "node:crypto";
-import { prisma, type WaitlistRole } from "@vywal/db";
+import { prisma, recordWaitlistInvite, undoWaitlistInvite, type WaitlistRole } from "@vywal/db";
 import { waitlistJoinSchema, type WaitlistJoinInput } from "@vywal/shared";
+import { signatureMatches, unsubscribeHeaders, unsubscribeLink, unsubscribeSecret } from "@vywal/shared/server";
 import { appBaseUrl, getEmailDriver, type EmailDriver, type EmailMessage } from "./email";
 import { renderEmail } from "./email-layout";
 import { inviteLink, newInviteCode } from "./invites";
@@ -87,32 +87,8 @@ const ROLE: Record<NonNullable<WaitlistJoinInput["role"]>, WaitlistRole> = {
 
 // ── Unsubscribe links ──────────────────────────────────────────────────────
 
-/** Derived from AUTH_SECRET, so no new secret is needed; changing AUTH_SECRET retires old links. */
-export function unsubscribeSecret(env: Record<string, string | undefined> = process.env): string {
-  const base = env.AUTH_SECRET?.trim();
-  if (!base) throw new Error("AUTH_SECRET must be set to sign unsubscribe links");
-  return createHmac("sha256", base).update("vywal:waitlist-unsubscribe:v1").digest("hex");
-}
-
-export function unsubscribeSignature(secret: string, entryId: string): string {
-  return createHmac("sha256", secret).update(entryId).digest("base64url");
-}
-
-export function signatureMatches(secret: string, entryId: string, signature: unknown): boolean {
-  if (typeof signature !== "string" || signature.length > 64) return false;
-  const expected = Buffer.from(unsubscribeSignature(secret, entryId));
-  const given = Buffer.from(signature);
-  return given.length === expected.length && timingSafeEqual(given, expected);
-}
-
-export const unsubscribeLink = (baseUrl: string, secret: string, entryId: string) =>
-  `${baseUrl}/unsubscribe?id=${encodeURIComponent(entryId)}&t=${unsubscribeSignature(secret, entryId)}`;
-
-/** RFC 8058 one-click unsubscribe, which Gmail and Yahoo show as an "Unsubscribe" button. */
-const unsubscribeHeaders = (baseUrl: string, secret: string, entryId: string) => ({
-  "List-Unsubscribe": `<${baseUrl}/api/unsubscribe?id=${encodeURIComponent(entryId)}&t=${unsubscribeSignature(secret, entryId)}>`,
-  "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-});
+// Signing lives in @vywal/shared/server so the worker's campaign emails use the same links.
+export { signatureMatches, unsubscribeLink, unsubscribeSecret, unsubscribeSignature } from "@vywal/shared/server";
 
 // ── Emails ─────────────────────────────────────────────────────────────────
 
@@ -338,19 +314,8 @@ export const prismaWaitlistStore: WaitlistStore = {
       prisma.waitlistEntry.deleteMany({ where: { id } }),
     ]);
   },
-  async recordInvite(id, { email, codeHash, joinedAt }, now) {
-    await prisma.$transaction([
-      prisma.invite.updateMany({ where: { waitlistEntryId: id, usedAt: null, revokedAt: null }, data: { revokedAt: now } }),
-      prisma.invite.create({ data: { email, codeHash, waitlistEntryId: id, waitlistJoinedAt: joinedAt } }),
-      prisma.waitlistEntry.update({ where: { id }, data: { invitedAt: now } }),
-    ]);
-  },
-  async undoInvite(id, codeHash, previousInvitedAt) {
-    await prisma.$transaction([
-      prisma.invite.deleteMany({ where: { codeHash, usedAt: null } }),
-      prisma.waitlistEntry.updateMany({ where: { id }, data: { invitedAt: previousInvitedAt } }),
-    ]);
-  },
+  recordInvite: (id, data, now) => recordWaitlistInvite(prisma, id, data, now),
+  undoInvite: (id, codeHash, previousInvitedAt) => undoWaitlistInvite(prisma, id, codeHash, previousInvitedAt),
   async purgeOlderThan(cutoff) {
     const r = await prisma.waitlistEntry.deleteMany({ where: { createdAt: { lt: cutoff } } });
     return r.count;

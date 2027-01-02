@@ -53,3 +53,13 @@ export function assertDriversAllowed(env: Env = process.env): void {
     throw new Error("PLATFORM_DRIVER=mock is for development only and refuses to run in production");
   }
 }
+
+/** ADMIN_EMAILS (comma separated, any case) as a set of lowercased addresses. Empty: nobody is an admin. */
+export function adminEmails(env: Env = process.env): Set<string> {
+  return new Set(
+    (env.ADMIN_EMAILS ?? "")
+      .split(",")
+      .map((e) => e.trim().toLowerCase())
+      .filter((e) => e.includes("@")),
+  );
+}

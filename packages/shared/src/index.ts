@@ -7,3 +7,5 @@ export * from "./upload-plan";
 export * from "./telemetry";
 export * from "./plans";
 export * from "./passwords";
+export * from "./email-layout";
+export * from "./campaign-email";

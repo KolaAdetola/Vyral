@@ -2,9 +2,33 @@
 import { flushSentry, reportJobError } from "./instrument";
 import { createServer } from "node:http";
 import { decryptToken, encryptToken } from "@vywal/db";
-import { QUEUES, type MetricsJobData, type PublishJobData } from "@vywal/shared";
-import { PgBossQueue, assertDriversAllowed, getStorage, mockModeInfo } from "@vywal/shared/server";
+import {
+  EMAIL_CAMPAIGN_JOB_OPTIONS,
+  QUEUES,
+  emailDailyCap,
+  emailSendRate,
+  type EmailCampaignJobData,
+  type MetricsJobData,
+  type PublishJobData,
+} from "@vywal/shared";
+import {
+  PgBossQueue,
+  adminEmails,
+  appBaseUrl,
+  assertDriversAllowed,
+  emailHash,
+  getEmailDriver,
+  getStorage,
+  inviteLink,
+  mockModeInfo,
+  newInviteCode,
+  unsubscribeHeaders,
+  unsubscribeLink,
+  unsubscribeSecret,
+} from "@vywal/shared/server";
 import { createAdapters } from "./adapters";
+import { handleEmailCampaign } from "./jobs/email-campaign";
+import { prismaCampaignStore } from "./jobs/email-campaign-store";
 import { handleMetrics } from "./jobs/metrics";
 import { prismaMetricsStore } from "./jobs/metrics-store";
 import { handlePublish, type Logger } from "./jobs/publish";
@@ -84,7 +108,33 @@ async function startJobs() {
       log,
     }),
   );
-  log.info("worker: listening for publish and metrics jobs");
+  const admins = adminEmails();
+  const linkKind = (kind: "WAITLIST" | "USER") => (kind === "WAITLIST" ? "waitlist" : "user") as "waitlist" | "user";
+  await queue.work<EmailCampaignJobData>(
+    QUEUES.emailCampaign,
+    handleEmailCampaign({
+      store: prismaCampaignStore({ hash: (email) => emailHash(email), adminEmails: admins }),
+      email: () => getEmailDriver(),
+      baseUrl: () => appBaseUrl(),
+      links: {
+        unsubscribe: (kind, id) => unsubscribeLink(appBaseUrl(), unsubscribeSecret(process.env, linkKind(kind)), id, linkKind(kind)),
+        headers: (kind, id) => unsubscribeHeaders(appBaseUrl(), unsubscribeSecret(process.env, linkKind(kind)), id, linkKind(kind)),
+      },
+      newInvite: (base) => {
+        const { code, codeHash } = newInviteCode();
+        return { link: inviteLink(base, code), codeHash };
+      },
+      isAdminAddress: (email) => admins.has(email.trim().toLowerCase()),
+      enqueueResume: (data, startAfter, singletonKey) =>
+        queue!.enqueue(QUEUES.emailCampaign, data, { ...EMAIL_CAMPAIGN_JOB_OPTIONS, startAfter, singletonKey }),
+      cap: emailDailyCap(),
+      rate: emailSendRate(),
+      now: () => new Date(),
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      log,
+    }),
+  );
+  log.info("worker: listening for publish, metrics and email campaign jobs");
 }
 
 startJobs().catch((e: Error) => {

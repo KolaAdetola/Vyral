@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { dailyRows } from "@vywal/db";
 import { currentAdmin } from "@/lib/admin";
+import { audit } from "@/lib/admin-audit";
 import { adminStats, parseRange } from "@/lib/admin-data";
 import { csvCell } from "@/lib/waitlist";
 
@@ -14,11 +15,7 @@ export async function GET(request: NextRequest) {
   if (!admin) return new NextResponse("Not found", { status: 404 });
   const range = parseRange(request.nextUrl.searchParams.get("range"));
   const rows = dailyRows(await adminStats(range));
-  console.info("admin: daily numbers exported", {
-    admin,
-    range,
-    rows: rows.length,
-  });
+  await audit(admin, "export.daily", { meta: { range, count: rows.length } });
   const header = ["Day (Lagos)", "New users", "Waitlist joins", "Posts", "Targets published", "Targets failed"];
   const lines = [header, ...rows.map((r) => [r.day, r.newUsers, r.waitlistJoins, r.posts, r.published, r.failed])].map((cells) =>
     cells.map((c) => csvCell(String(c))).join(","),

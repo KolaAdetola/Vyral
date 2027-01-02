@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { currentAdmin } from "@/lib/admin";
+import { audit } from "@/lib/admin-audit";
 import { listWaitlist, waitlistCsv } from "@/lib/waitlist";
 
 /**
@@ -10,7 +11,7 @@ export async function GET() {
   const admin = await currentAdmin();
   if (!admin) return new NextResponse("Not found", { status: 404 });
   const rows = await listWaitlist();
-  console.info("admin: waitlist exported", { admin, rows: rows.length });
+  await audit(admin, "export.waitlist", { meta: { count: rows.length } });
   const day = new Date().toISOString().slice(0, 10);
   return new NextResponse(waitlistCsv(rows), {
     headers: {

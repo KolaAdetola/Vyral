@@ -27,6 +27,12 @@ The web app (`apps/web`) runs on Vercel. The worker (`apps/worker`) runs separat
 | `PRICE_USD_CREATOR`, `PRICE_USD_MANAGER`, `PRICE_USD_CREDIT_PACK` | Optional USD prices shown under the naira ones on /app/billing |
 | `YOUTUBE_AUDIT_PASSED` | Leave unset until the YouTube API audit passes, then `true` on both web and worker |
 | `TIKTOK_AUDIT_PASSED` | Leave unset until TikTok audits Vywal, then `true`. Until then the composer only offers "Only me" on TikTok |
+| `APP_URL` | The live address, e.g. `https://<domain>`. Used for the links inside emails; it must be the same domain as `EMAIL_FROM` |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Sign-in, invite and waitlist emails. `EMAIL_FROM` is a sender on a domain verified in Resend |
+| `ADMIN_EMAILS` | Comma-separated emails that may open `/admin`. Empty means nobody can |
+| `INVITE_ONLY` | `true` for the closed beta (also the default in production when unset) |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile on the waitlist form. The site key is read at build time |
+| `EMAIL_DAILY_CAP`, `EMAIL_SEND_RATE` | Optional; only the worker sends campaigns, but the web app reads the cap to show today's allowance. Keep them equal on both |
 
 Sentry (optional, free Developer plan; nothing is sent while the DSNs are unset):
 
@@ -69,7 +75,7 @@ A Render **Web Service** from the repo root (leave **Root Directory** blank).
 - `build` generates the Prisma client and typechecks; it emits nothing. `start` runs the TypeScript with `tsx`, as `dev` does, because `@vywal/db` and `@vywal/shared` ship as TypeScript source.
 - Set `NODE_ENV=production` in the Start Command, not as a Render environment variable: during the build it would make pnpm skip devDependencies, and `prisma generate` and `tsc` need them.
 - If the build says `pnpm: command not found`, put `corepack enable && ` in front of the Build Command (the root `packageManager` pins pnpm).
-- The worker listens on `PORT`, which Render sets. `/health` answers `ok` even when the job runner failed to start (so the service doesn't crash-loop): after a deploy, check the log for `worker: listening for publish and metrics jobs`. A missing setting is logged as `worker: failed to start jobs: ...`.
+- The worker listens on `PORT`, which Render sets. `/health` answers `ok` even when the job runner failed to start (so the service doesn't crash-loop): after a deploy, check the log for `worker: listening for publish, metrics and email campaign jobs`. A missing setting is logged as `worker: failed to start jobs: ...`.
 - Free instances sleep after about 15 idle minutes; cron-job.org pings `/health` (see `docs/TECH_DOC.md`).
 
 Worker environment variables:
@@ -85,5 +91,9 @@ Worker environment variables:
 | `YOUTUBE_AUDIT_PASSED`, `BILLING_ENABLED` | Optional; match the web app |
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | Optional |
 | `STORAGE_DRIVER`, `PLATFORM_DRIVER` | Optional; leave unset (`r2`, `real`). `local` and `mock` refuse to run in production |
+| `RESEND_API_KEY`, `EMAIL_FROM`, `APP_URL` | Required for admin email campaigns (the worker sends them). Same values as the web app. Without them a campaign stops as "Stopped" and nobody is emailed |
+| `AUTH_SECRET` | Required for email campaigns. **Exactly the web app's value**: it keys the address hashes that stop double sends and keep bounced addresses out, and signs the unsubscribe links |
+| `ADMIN_EMAILS` | Same as the web app, so an admin can be sent a single campaign email |
+| `EMAIL_DAILY_CAP`, `EMAIL_SEND_RATE` | Optional; default 90 a day and 2 a second. See `docs/ADMIN.md` |
 
-At least one platform must be configured or the job runner won't start. Not used by the worker: `YOUTUBE_REDIRECT_URI`, the `AUTH_*` variables, `APP_URL`, `LOCAL_STORAGE_DIR`, `STORAGE_SIGNING_SECRET`.
+At least one platform must be configured or the job runner won't start. Not used by the worker: `YOUTUBE_REDIRECT_URI`, the `AUTH_GOOGLE_*` variables, `LOCAL_STORAGE_DIR`, `STORAGE_SIGNING_SECRET`.

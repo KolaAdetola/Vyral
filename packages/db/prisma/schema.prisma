@@ -86,15 +86,17 @@ enum PlatformErrorType {
 // Credentials login requires Auth.js JWT sessions, so there is no Session table.
 
 model User {
-  id            String           @id @default(cuid())
-  email         String           @unique
-  name          String?
-  image         String?
-  passwordHash  String?          @map("password_hash") // null for Google-only sign-in
-  emailVerified DateTime?        @map("email_verified_at") // field name required by the Auth.js adapter
-  theme         ThemePreference? // null = the default (dark); also kept in the vywal_theme cookie
-  createdAt     DateTime         @default(now()) @map("created_at")
-  updatedAt     DateTime         @updatedAt @map("updated_at")
+  id             String           @id @default(cuid())
+  email          String           @unique
+  name           String?
+  image          String?
+  passwordHash   String?          @map("password_hash") // null for Google-only sign-in
+  emailVerified  DateTime?        @map("email_verified_at") // field name required by the Auth.js adapter
+  theme          ThemePreference? // null = the default (dark); also kept in the vywal_theme cookie
+  /// Opted in to occasional product update emails (Settings). Off until the user turns it on.
+  productUpdates Boolean          @default(false) @map("product_updates")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
 
   authAccounts            AuthAccount[]
   emailVerificationTokens EmailVerificationToken[]
@@ -479,4 +481,118 @@ model Invite {
   @@index([waitlistEntryId])
   @@index([usedByUserId])
   @@map("invites")
+}
+
+// ── Admin: email campaigns and the audit log ──────────────────────────────────
+// Platform-level tables, read and written only by /admin and the worker. Not tenant data: no
+// workspaceId. No table here stores a recipient's email address: sends keep a keyed hash and a
+// masked copy (see emailHash in @vywal/shared/server).
+
+enum EmailTemplate {
+  BETA_INVITE
+  ANNOUNCEMENT
+  PLAIN
+}
+
+enum EmailAudience {
+  WAITLIST_NOT_INVITED
+  WAITLIST_ALL
+  PRODUCT_UPDATES
+  SINGLE
+  SELECTED_WAITLIST
+}
+
+enum EmailCampaignStatus {
+  QUEUED
+  SENDING
+  PAUSED_CAP // the daily cap was reached; the job resumes the next Lagos day
+  DONE
+  FAILED
+}
+
+enum EmailRecipientKind {
+  WAITLIST
+  USER
+}
+
+enum EmailSendStatus {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+  SKIPPED // unsubscribed (or opted out) after the campaign was created
+  BOUNCED // TODO(resend-webhook): set from Resend's bounce webhook once it's wired
+  COMPLAINED // TODO(resend-webhook): set from Resend's complaint webhook once it's wired
+}
+
+model EmailCampaign {
+  id          String              @id @default(cuid())
+  subject     String
+  preheader   String
+  template    EmailTemplate
+  audience    EmailAudience
+  /// The admin's own text (paragraphs split by blank lines), kept so the worker can send it.
+  body        String
+  buttonLabel String?             @map("button_label")
+  buttonUrl   String?             @map("button_url")
+  replyTo     String?             @map("reply_to")
+  status      EmailCampaignStatus @default(QUEUED)
+  /// The admin's email (from ADMIN_EMAILS) who sent it.
+  createdBy   String              @map("created_by")
+  createdAt   DateTime            @default(now()) @map("created_at")
+  /// When the last email went out (the campaign finished).
+  sentAt      DateTime?           @map("sent_at")
+  /// When a paused campaign resumes (set with PAUSED_CAP).
+  resumeAt    DateTime?           @map("resume_at")
+  recipients  Int                 @default(0)
+  sent        Int                 @default(0)
+  failed      Int                 @default(0)
+  skipped     Int                 @default(0)
+
+  sends EmailSend[]
+
+  @@index([createdAt])
+  @@map("email_campaigns")
+}
+
+model EmailSend {
+  id            String             @id @default(cuid())
+  campaignId    String             @map("campaign_id")
+  recipientKind EmailRecipientKind @map("recipient_kind")
+  /// The waitlist entry or user it goes to. The address is read from there at send time.
+  recipientId   String             @map("recipient_id")
+  emailHash     String             @map("email_hash")
+  maskedEmail   String             @map("masked_email")
+  status        EmailSendStatus    @default(PENDING)
+  /// A short code only (HTTP_429, UNSUBSCRIBED, INTERRUPTED...), never a provider message.
+  errorCode     String?            @map("error_code")
+  /// When a run claimed it (PENDING to SENDING). A claim older than a few minutes means that run died.
+  claimedAt     DateTime?          @map("claimed_at")
+  sentAt        DateTime?          @map("sent_at")
+  createdAt     DateTime           @default(now()) @map("created_at")
+
+  campaign EmailCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, emailHash])
+  @@index([campaignId, status])
+  @@index([status, sentAt])
+  @@index([emailHash])
+  @@map("email_sends")
+}
+
+model AdminAuditEvent {
+  id        String   @id @default(cuid())
+  /// The admin's email.
+  admin     String
+  /// e.g. email.send, email.test, email.reveal, waitlist.invite, export.waitlist
+  action    String
+  /// An id or a count, never a recipient's address.
+  target    String?
+  /// Small facts about the action: audience, recipient count, template.
+  meta      Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@index([action, createdAt])
+  @@map("admin_audit_events")
 }

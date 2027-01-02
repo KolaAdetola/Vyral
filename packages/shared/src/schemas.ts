@@ -360,3 +360,111 @@ export type WaitlistJoinInput = z.infer<typeof waitlistJoinSchema>;
 
 /** The single-use code in an invite link (?invite=), same shape as the auth tokens. */
 export const inviteCodeSchema = z.string().regex(/^[\w-]{43}$/, "This invite link isn't valid.");
+
+// ── Admin email campaigns (/admin/emails) ────────────────────────────────────
+
+export const EMAIL_TEMPLATES = ["BETA_INVITE", "ANNOUNCEMENT", "PLAIN"] as const;
+export type EmailTemplateKey = (typeof EMAIL_TEMPLATES)[number];
+/** SELECTED_WAITLIST is made only by "Invite selected" on the Waitlist page, never picked in Compose. */
+export const EMAIL_AUDIENCES = ["WAITLIST_NOT_INVITED", "WAITLIST_ALL", "PRODUCT_UPDATES", "SINGLE", "SELECTED_WAITLIST"] as const;
+export type EmailAudienceKey = (typeof EMAIL_AUDIENCES)[number];
+export const WAITLIST_AUDIENCES: ReadonlySet<EmailAudienceKey> = new Set(["WAITLIST_NOT_INVITED", "WAITLIST_ALL", "SELECTED_WAITLIST"]);
+
+export const EMAIL_SUBJECT_MAX = 120;
+export const EMAIL_PREHEADER_MAX = 150;
+export const EMAIL_BODY_MAX = 5000;
+export const EMAIL_PARAGRAPHS_MAX = 20;
+export const EMAIL_BUTTON_LABEL_MAX = 40;
+export const EMAIL_SELECTED_MAX = 500;
+
+/** The body's paragraphs: split on blank lines, each trimmed, empty ones dropped. */
+export function emailParagraphs(body: string): string[] {
+  return body
+    .split(/\r?\n\s*\r?\n/)
+    .map((p) => p.replace(/\s*\r?\n\s*/g, " ").trim())
+    .filter(Boolean);
+}
+
+const optionalText = (max: number, message: string) =>
+  z
+    .string()
+    .trim()
+    .max(max, message)
+    .optional()
+    .transform((v) => (v ? v : undefined));
+
+/**
+ * A campaign as the admin composes it. Checked in the browser and again in the server action;
+ * the worker only ever reads rows this produced.
+ */
+export const emailCampaignSchema = z
+  .object({
+    audience: z.enum(EMAIL_AUDIENCES, { errorMap: () => ({ message: "Choose who gets this email." }) }),
+    template: z.enum(EMAIL_TEMPLATES, { errorMap: () => ({ message: "Choose a template." }) }),
+    subject: z
+      .string({ required_error: "Add a subject." })
+      .trim()
+      .min(1, "Add a subject.")
+      .max(EMAIL_SUBJECT_MAX, `Keep the subject to ${EMAIL_SUBJECT_MAX} characters or fewer.`),
+    preheader: z
+      .string()
+      .trim()
+      .max(EMAIL_PREHEADER_MAX, `Keep the preview text to ${EMAIL_PREHEADER_MAX} characters or fewer.`)
+      .default(""),
+    body: z
+      .string({ required_error: "Write the message." })
+      .trim()
+      .min(1, "Write the message.")
+      .max(EMAIL_BODY_MAX, `Keep the message to ${EMAIL_BODY_MAX} characters or fewer.`)
+      .refine((b) => emailParagraphs(b).length <= EMAIL_PARAGRAPHS_MAX, `Use ${EMAIL_PARAGRAPHS_MAX} paragraphs or fewer.`),
+    buttonLabel: optionalText(EMAIL_BUTTON_LABEL_MAX, `Keep the button label to ${EMAIL_BUTTON_LABEL_MAX} characters or fewer.`),
+    buttonUrl: optionalText(500, "That link is too long."),
+    replyTo: z
+      .union([z.literal(""), emailSchema])
+      .optional()
+      .transform((v) => (v ? v : undefined)),
+    singleEmail: z
+      .union([z.literal(""), emailSchema])
+      .optional()
+      .transform((v) => (v ? v : undefined)),
+    selectedIds: z.array(z.string().min(1).max(64)).max(EMAIL_SELECTED_MAX).optional(),
+  })
+  .superRefine((c, ctx) => {
+    const issue = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+    if (c.template === "BETA_INVITE" && !WAITLIST_AUDIENCES.has(c.audience) && c.audience !== "SINGLE") {
+      issue("template", "Beta invites go to waitlist members only.");
+    }
+    if (c.audience === "SINGLE" && !c.singleEmail) issue("singleEmail", "Enter the address to send to.");
+    if (c.audience === "SELECTED_WAITLIST" && !c.selectedIds?.length) issue("selectedIds", "Select at least one person.");
+    if (c.template === "PLAIN" && (c.buttonLabel || c.buttonUrl)) issue("buttonUrl", "A plain message has no button.");
+    if (c.template !== "BETA_INVITE" && Boolean(c.buttonLabel) !== Boolean(c.buttonUrl)) {
+      issue(c.buttonLabel ? "buttonUrl" : "buttonLabel", "Add both a button label and a link, or neither.");
+    }
+    if (c.buttonUrl && c.template !== "BETA_INVITE") {
+      let ok = false;
+      try {
+        ok = new URL(c.buttonUrl).protocol === "https:";
+      } catch {
+        ok = false;
+      }
+      if (!ok) issue("buttonUrl", "Use a full https:// link.");
+    }
+  });
+export type EmailCampaignInput = z.infer<typeof emailCampaignSchema>;
+
+/** Just the audience fields, for counting recipients while the admin is still writing. */
+export const campaignAudienceSchema = z
+  .object({
+    audience: z.enum(EMAIL_AUDIENCES, { errorMap: () => ({ message: "Choose who gets this email." }) }),
+    singleEmail: z
+      .union([z.literal(""), emailSchema])
+      .optional()
+      .transform((v) => (v ? v : undefined)),
+    selectedIds: z.array(z.string().min(1).max(64)).max(EMAIL_SELECTED_MAX).optional(),
+  })
+  .superRefine((c, ctx) => {
+    if (c.audience === "SINGLE" && !c.singleEmail)
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["singleEmail"], message: "Enter the address to send to." });
+    if (c.audience === "SELECTED_WAITLIST" && !c.selectedIds?.length)
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["selectedIds"], message: "Select at least one person." });
+  });

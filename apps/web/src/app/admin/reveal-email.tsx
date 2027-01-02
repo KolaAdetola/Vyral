@@ -26,7 +26,7 @@ export function RevealEmail({ userId, masked }: { userId: string; masked: string
 
   return (
     <span className="flex min-w-0 items-center gap-1">
-      <span className="min-w-0 break-all" aria-live="polite">
+      <span className="min-w-0 font-mono text-[13px] break-all" aria-live="polite">
         {email ?? masked}
       </span>
       <button

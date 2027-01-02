@@ -30,6 +30,7 @@ const QUEUE_POLICIES: Record<QueueName, "standard" | "exclusive"> = {
   [QUEUES.publish]: "exclusive",
   [QUEUES.metrics]: "exclusive",
   [QUEUES.refreshTokens]: "exclusive",
+  [QUEUES.emailCampaign]: "exclusive",
 };
 
 /** Map our queue-agnostic options onto pg-boss's. Pure, so it is unit-tested. */
